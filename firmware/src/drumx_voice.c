@@ -19,6 +19,7 @@
  * Envelopes per block (Q30 values, Q16 factors, dv_kb), ramped linearly inside it; the pitch ramps too. A hit
  * that has rung out (-84 dB) stops computing (live 0) and writes zeros. Only 32-bit products. */
 enum { DV_KICK, DV_SNARE, DV_CLAP, DV_HATC, DV_HATO, DV_TOM, DV_RIM, DV_BELL, DV_NLANE };   /* the kit's lanes */
+#define DX_FOLD_MAX 190   /* ESPER: FOLD 0..190, 150 % (127: 100 %, JIANT's top; a user preset keeps a byte, v + 64) */
 enum { DXW_SINE, DXW_FM, DXW_METAL, DXW_BELL };
 enum { DXF_LP, DXF_BP, DXF_HP };
 #define DX_MODE(w, f, snap) ((uint8_t)((w) | (f) << 2 | (snap) << 4))
@@ -243,7 +244,7 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, dx_voice_t *v, 
     dinc = ((int32_t)(inc1 >> 4) * 2 - inc) / (int32_t)n;
     if (og) {                                            /* the oscillator */
         uint32_t ph = v->ph;
-        int32_t fold = clamp(warp, 0, 127);
+        int32_t fold = clamp(warp, 0, DX_FOLD_MAX);
         fm = clamp(fm, 0, 127);
         warp = fm || lfb || lay ? 0x100 : 0;            /* (FM ENV, FEEDBK, LAYER: the loop below; the flag stripped there) */
         if (wave == DXW_SINE && q[DXP_COLOR] && !warp) {   /* drive x1 .. x2.5 into the soft clip */
@@ -291,7 +292,14 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, dx_voice_t *v, 
         if (L->mode & DX_DRIVE)                         /* (JIANT 0.4) DRIVE: x3 into the soft clip, the level near */
             for (i = 0; i < n; i++)
                 y[i] = (softclip(y[i] * 3) * 22000) >> 15;
-        if (fold) {                                      /* (JIANT 0.5) FOLD: after the envelope, so it follows it */
+        if (fold > 127) {                                /* ESPER: FOLD past 100 %: x5.9 .. x24 into as many folds as */
+            int32_t g = 95 + ((fold - 127) * 37 >> 3);   /* it takes (a triangle of period 4 x 16384; up to 127 the */
+            for (i = 0; i < n; i++) {                    /* same as the three folds below). It aliases: that's the point */
+                int32_t v = (int32_t)(((uint32_t)((y[i] * g) >> 4) + 16384u) & 65535u);
+                v = v < 32768 ? v - 16384 : 49152 - v;
+                y[i] = (v * 3) >> 1;
+            }
+        } else if (fold) {                               /* (JIANT 0.5) FOLD: after the envelope, so it follows it */
             int32_t g = 16 + (fold * 5 >> 3);            /* (JIANT 0.5: x1 .. x5.9, Q4; was x16.9: aliased hiss) */
             for (i = 0; i < n; i++) {
                 int32_t v = clamp((y[i] * g) >> 4, -5 * 16384, 5 * 16384), a;

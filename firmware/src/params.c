@@ -154,7 +154,11 @@ static const param_desc_t GP[G_COUNT] = {
     [G_CLOCK] = PE("CLK", N_CLOCK, 0),
     [G_TUNE] = PD("TUNE", F_INT, -50, 50, 0),     /* cents; edited on MENU > AUDIO TUNE (1.2: menu_items.c MI_TUNE) */
     [G_DTIME] = PE("TIME", N_DIV, 1),
+#if BOARD_SMK37
+    [G_DFDBK] = PD("FDBK", F_PCT, 0, 160, 60),     /* ESPER: past 100 % (127), runaway (fx.c fx_buses) */
+#else
     [G_DFDBK] = PD("FDBK", F_PCT, 0, 120, 60),
+#endif
     [G_DCOLOR] = PD("COLR", F_PCT, 0, 127, 70),
     [G_DMIX] = PD("MIX", F_PCT, 0, 127, 90),
     [G_RSIZE] = PD("SIZE", F_PCT, 0, 127, 90),

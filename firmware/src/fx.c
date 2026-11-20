@@ -523,7 +523,16 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
                      uint32_t n)
 {
     uint32_t i, dl = delay_samples(), dm = fx.rtype == 2u ? DLY_LEN / 2u - 1u : DLY_LEN - 1u;   /* HALL: front half */
+#if BOARD_SMK37
+    /* ESPER: FDBK as before up to 120 (x0.84); 121..127 up to x1 (100 %), 128..160 past it (x1.31): a runaway. From
+     * 121 the loop goes through the soft clip instead of the clamp: it grows into a saturated drone, not a hard
+     * square, and the master's limiter is after it */
+    int32_t fv = song.g[G_DFDBK], hot = fv > 120;
+    int32_t fb = fv <= 120 ? fv * 230 : fv <= 127 ? 27600 + (fv - 120) * 738 : 32768 + (fv - 127) * 312;
+    int32_t col = 2000 + song.g[G_DCOLOR] * 240;
+#else
     int32_t fb = song.g[G_DFDBK] * 230, col = 2000 + song.g[G_DCOLOR] * 240;
+#endif
     int32_t dmix = song.g[G_DMIX] * 258;
     int32_t cdepth = song.g[G_CDEPTH] * 6, rt;
     uint32_t cinc = LFO_INC[song.g[G_CRATE] & 127] / CTL;
@@ -543,6 +552,11 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         /* delay with a low-passed feedback */
         x = dly_buf[(fx.dly_w - dl) & dm];
         fx.dly_lp += mulq15(x - fx.dly_lp, col);
+#if BOARD_SMK37
+        if (hot)
+            dly_buf[fx.dly_w & dm] = (int16_t)softclip((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb));
+        else
+#endif
         dly_buf[fx.dly_w & dm] =
             (int16_t)clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);
         fx.dly_w++;

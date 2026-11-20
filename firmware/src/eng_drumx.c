@@ -379,7 +379,7 @@ static const engine_t ENG_DRUM = {
         {"DECY", F_PCT, 0, 127, 64, 0, 0},
         {"NOIS", F_PCT, 0, 127, 64, 0, 0},
         {"MRPH", F_PCT, 0, 127, 64, 0, 0},
-        {"FOLD", F_PCT, 0, 127, 0, 0, 0},
+        {"FOLD", F_PCT, 0, DX_FOLD_MAX, 0, 0, 0},       /* (ESPER: past 100 %, drumx_voice.c dx_run) */
         {"FM", F_PCT, 0, 127, 0, 0, 0},
     },
     .presets = DRUM_PRESETS,

@@ -905,6 +905,82 @@ int main(int argc, char **argv)
         menu_put(MI_COLOR, 0);
         result("themes: MENU > COLOR's 8 ESPER themes, each its own frame colour", ok && ec.red == red0, 0);
     }
+    {   /* over the top: DRUM-X FOLD to 150 %, the delay's FDBK to 126 % (a runaway, soft-clipped in its loop) */
+        char v[8];
+        const char *u;
+        uint32_t i, x127, x190, sel0 = song.sel;
+        int16_t fb0 = song.g[G_DFDBK], mix0 = song.g[G_DMIX], dly0 = trk[3].p[P_DLY], fold0 = trk[3].p[P_E6];
+        float hit, dead, wild, top;
+        int ok;
+        if (song.playing)
+            tap(16);
+        run_ms(1500);
+        param_format(param_desc_of(ENGI_DRUM, P_E6), param_desc_of(ENGI_DRUM, P_E6)->max, v, &u);
+        ok = str_eq(v, "150") && str_eq(u, "%");
+        param_format(&GP[G_DFDBK], GP[G_DFDBK].max, v, &u);
+        ok = ok && str_eq(v, "126");
+        param_format(&GP[G_DFDBK], 127, v, &u);
+        result("over the top: FOLD reaches 150 %, FDBK 126 % (127 is 100 %)", ok && str_eq(v, "100"), 0);
+        trk[3].p[P_DLY] = 0;
+        for (i = 0; i < 2u; i++) {                 /* the kick's sign changes over 80 ms: more folds, more of them */
+            uint32_t k, n = 0, m;
+            float last = 0;
+            trk[3].p[P_E6] = i ? 190 : 127;
+            run_ms(600);
+            web_smk_pad(0, 110);
+            for (k = 0; k < 3528u; k += m) {
+                m = 3528u - k < 128u ? 3528u - k : 128u;
+                web_render(m);
+                for (uint32_t j = 0; j < m; j++) {
+                    n += (out_l[j] < 0) != (last < 0) && (out_l[j] > 0.002f || out_l[j] < -0.002f);
+                    if (out_l[j] > 0.002f || out_l[j] < -0.002f)
+                        last = out_l[j];
+                }
+            }
+            web_smk_pad(0, 0);
+            *(i ? &x190 : &x127) = n;
+        }
+        {
+            char why[48];
+            snprintf(why, sizeof why, "sign changes %u at 100 %%, %u at 150 %%", x127, x190);
+            result("over the top: FOLD past 100 % folds the kick further", x190 > x127 + x127 / 4u, why);
+        }
+        trk[3].p[P_E6] = fold0;
+        song.g[G_DMIX] = 110;
+        for (i = 0; i < 2u; i++) {                 /* a snare into the delay, then no more input: it dies, or runs away */
+            song.g[G_DFDBK] = i ? 160 : 60;
+            trk[3].p[P_DLY] = 0;
+            run_ms(3000);                          /* (the last one's echoes gone, or saturated: FDBK 60 first) */
+            trk[3].p[P_DLY] = 127;
+            web_smk_pad(1, 110);
+            hit = level_ms(150);
+            web_smk_pad(1, 0);
+            trk[3].p[P_DLY] = 0;
+            run_ms(4000);
+            top = level_ms(1000);
+            if (i)
+                wild = top;
+            else
+                dead = top;
+            (void)hit;
+        }
+        {
+            char why[64];
+            snprintf(why, sizeof why, "after 4 s: %.4f at FDBK 60, %.4f at 160", dead, wild);
+            result("over the top: FDBK past 100 % keeps ringing (a runaway), 60 % dies away",
+                   dead < 0.01f && wild > 0.05f, why);
+            result("over the top: the runaway stays bounded (the loop's soft clip, the master's limiter)",
+                   wild == wild && wild <= 1.0f, why);
+        }
+        song.g[G_DFDBK] = 60;
+        run_ms(200);
+        song.g[G_DFDBK] = fb0;
+        song.g[G_DMIX] = mix0;
+        trk[3].p[P_DLY] = dly0;
+        song.sel = (uint8_t)sel0;
+        memset(dly_buf, 0, sizeof dly_buf);       /* (the runaway's drone gone for what runs next) */
+        fx.dly_lp = 0;
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }
