@@ -1126,6 +1126,106 @@ int main(int argc, char **argv)
         trk[3].p[P_REV] = rv0;
         trk[3].p[P_DLY] = dly0;
     }
+    {   /* over the top 3: DRUM-X MRPH past A and B; TAPE past 100 % (a faster wow, a warble, dropouts) */
+        char v[8], why[112];
+        const char *u;
+        float c0, c1, c2, r0, r1, r2;
+        int16_t mr0 = trk[3].p[P_E5], tape0 = song.g[G_TAPE], rt0 = song.g[G_RTYPE], rs0 = song.g[G_RSIZE];
+        int16_t rv0 = trk[3].p[P_REV], dly0 = trk[3].p[P_DLY];
+        uint32_t ok;
+        if (song.playing)
+            tap(16);
+        trk[3].p[P_DLY] = trk[3].p[P_REV] = 0;
+        run_ms(1500);
+        param_format(param_desc_of(ENGI_DRUM, P_E5), DX_MR_MAX, v, &u);
+        ok = str_eq(v, "150") && param_desc_of(ENGI_DRUM, P_E5)->min == DX_MR_MIN;
+        param_format(&GP[G_TAPE], GP[G_TAPE].max, v, &u);
+        result("over the top 3: MRPH -50 % .. 150 %, TAPE to 150 %", ok && str_eq(v, "150"), 0);
+        trk[3].p[P_E5] = 127;                      /* the snare (A and B apart): at B, past B, past A */
+        ot_hit(1, 80, &c0, &r0);
+        trk[3].p[P_E5] = DX_MR_MAX;
+        ot_hit(1, 80, &c1, &r1);
+        trk[3].p[P_E5] = DX_MR_MIN;
+        ot_hit(1, 80, &c2, &r2);
+        snprintf(why, sizeof why, "sign changes / RMS: B %.0f %.4f, past B %.0f %.4f, past A %.0f %.4f", c0, r0, c1, r1, c2, r2);
+        result("over the top 3: MRPH past B and past A each sound apart from B",
+               (c1 > c0 * 1.1f || c1 < c0 * 0.9f || r1 > r0 * 1.1f || r1 < r0 * 0.9f) &&
+               (c2 > c0 * 1.1f || c2 < c0 * 0.9f || r2 > r0 * 1.1f || r2 < r0 * 0.9f) && r1 == r1 && r2 == r2, why);
+        trk[3].p[P_E5] = mr0;
+        /* TAPE: TUBE self-oscillating (a steady tone) through it, 2 s at 127 and at 190: the spread of the tone's
+         * periods (the wow and flutter as pitch), and its 20 ms level's lowest over its median (a dropout) */
+        song.g[G_RTYPE] = 3;
+        song.g[G_RSIZE] = 160;
+        song.g[G_RTUNE] = 64;
+        trk[3].p[P_REV] = 127;
+        web_smk_pad(1, 110);
+        run_ms(100);
+        web_smk_pad(1, 0);
+        trk[3].p[P_REV] = 0;
+        run_ms(4000);                              /* (the drone settled) */
+        {   /* the pitch: each rising zero crossing interpolated, the frequency of every 50 ms; its spread over the
+             * mean. TAPE 0 (the measurement's own), 127, 190 */
+            float jit[3], dip[3], top = 0;
+            for (uint32_t i = 0; i < 3u; i++) {
+                static float win[200], fr[100];
+                uint32_t k, j, m, nw = 0, nf = 0, nc = 0;
+                float last = 0, e = 0, lo = 1e9f, med = 0, t0 = 0, t1 = 0, fm = 0, fv = 0;
+                song.g[G_TAPE] = i == 0u ? 0 : i == 1u ? 127 : 190;
+                run_ms(500);
+                for (k = 0; k < 88200u; k += m) {
+                    m = 88200u - k < 128u ? 88200u - k : 128u;
+                    web_render(m);
+                    for (j = 0; j < m; j++) {
+                        float x = out_l[j];
+                        uint32_t at = k + j;
+                        top = (x < 0 ? -x : x) > top ? (x < 0 ? -x : x) : top;
+                        e += x * x;
+                        if (at % 882u == 881u) {
+                            if (nw < 200u)
+                                win[nw++] = sqrtf(e / 882.f);
+                            e = 0;
+                        }
+                        if (last < 0 && x >= 0) {
+                            float t = (float)at - x / (x - last);
+                            if (!nc)
+                                t0 = t;
+                            t1 = t;
+                            nc++;
+                        }
+                        if (at % 2205u == 2204u) {     /* 50 ms */
+                            if (nc > 2u && nf < 100u)
+                                fr[nf++] = (float)(nc - 1u) / (t1 - t0);
+                            nc = 0;
+                        }
+                        last = x;
+                    }
+                }
+                for (k = 0; k < nw; k++) {
+                    lo = win[k] < lo ? win[k] : lo;
+                    med += win[k];
+                }
+                med /= nw ? (float)nw : 1.f;
+                for (k = 0; k < nf; k++)
+                    fm += fr[k];
+                fm /= nf ? (float)nf : 1.f;
+                for (k = 0; k < nf; k++)
+                    fv += (fr[k] - fm) * (fr[k] - fm);
+                jit[i] = nf && fm > 0 ? sqrtf(fv / (float)nf) / fm : 0;
+                dip[i] = med > 0 ? lo / med : 1;
+            }
+            snprintf(why, sizeof why, "pitch spread %.4f / %.4f / %.4f, lowest 20 ms %.2f / %.2f (TAPE 0 / 127 / 190)",
+                     jit[0], jit[1], jit[2], dip[1], dip[2]);
+            result("over the top 3: TAPE past 100 % warbles harder and drops out, bounded",
+                   jit[2] > jit[1] * 1.5f && jit[1] > jit[0] && dip[2] < dip[1] * 0.8f && top == top && top <= 1.0f, why);
+        }
+        song.g[G_TAPE] = tape0;
+        song.g[G_RSIZE] = rs0;
+        rev_clear();
+        fx.sp_lp = 0;
+        song.g[G_RTYPE] = rt0;
+        trk[3].p[P_REV] = rv0;
+        trk[3].p[P_DLY] = dly0;
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

@@ -20,6 +20,7 @@ static int32_t tp_buf[2][TP_LEN] __attribute__((section(".pool")));
 static struct {
     uint32_t w, ph_wow, ph_flut, hold_n;
     int32_t d_prev, drift, drift_to, rng, hiss_lp[2], lp1[2], lp2[2], hold[2];
+    int32_t drop_g, drop_to, drop_n;                    /* ESPER: a dropout's gain (Q15), its aim, blocks left */
     uint8_t on;
 } tp;
 
@@ -36,6 +37,7 @@ static void tape_block(int32_t *l, int32_t *r, uint32_t n)
         memset(&tp, 0, sizeof tp);
         tp.rng = 0x2545F491;
         tp.d_prev = TP_C;
+        tp.drop_g = tp.drop_to = 32768;
         tp.on = 1;
     }
     if (c) {                                            /* CRSH: hold every h-th sample, drop `sh` bits */
@@ -62,10 +64,38 @@ static void tape_block(int32_t *l, int32_t *r, uint32_t n)
         /* wow + flutter: the delay at this block's end (Q8), reached linearly over the block */
         int32_t dw = t * t * 2, df = t * 3, drv = 4096 + t * 24, mk = (4096 << 12) / drv, kl = 28200 - t * 121;
         int32_t hz = (t * t) >> 6, d1, dd, d;
-        if ((tp.ph_wow >> 29) != ((tp.ph_wow + TP_WOW_INC) >> 29))   /* the wow's depth wanders: a new aim 4 times */
+        uint32_t wow_inc = TP_WOW_INC;
+#if BOARD_SMK37
+        int32_t dg, dgd, ylim;
+        if (t > 127) {                                  /* ESPER: past 100 % (the line's swing is full at 127: the */
+            int32_t o = t - 127;                        /* wow's depth stays, its speed and the rest go on) */
+            dw = 127 * 127 * 2;
+            wow_inc = TP_WOW_INC + TP_WOW_INC * (uint32_t)o * 3u / 63u;   /* the wow 0.5 .. 2 Hz: seasick */
+            df = 127 * 3 + o * 40;                      /* flutter: 1.5 .. ~11 samples at 7 Hz, a warble */
+            drv = 4096 + 127 * 24 + o * 160;            /* the saturation x1.75 .. ~4.2 */
+            mk = (4096 << 12) / drv;
+            kl = 28200 - 127 * 121;                     /* the high cut held at 127's (past it, mud) */
+            hz = (127 * 127) >> 6;                      /* the hiss too */
+            if (tp.drop_n > 0) {                        /* dropouts: the oxide gone for 40 .. 225 ms, the level */
+                if (--tp.drop_n == 0)                   /* down to 15 .. 52 %, more often further up (~1 a second */
+                    tp.drop_to = 32768;                 /* at 150 %; a block is 32 samples, 1378 a second) */
+            } else if ((noise32(&tp.rng) & 65535u) < (uint32_t)o * 3u / 4u) {
+                uint32_t r = noise32(&tp.rng);
+                tp.drop_to = 5000 + (int32_t)(r & 8191u) + (int32_t)((r >> 13) & 4095u);
+                tp.drop_n = 55 + (int32_t)((r >> 24) & 255u);
+            }
+        } else
+            tp.drop_to = 32768;
+        dgd = (tp.drop_to - tp.drop_g) / 8 / (int32_t)n;   /* (an eighth of the way a block: no click) */
+        ylim = (int32_t)((0x7FFFFFFFu / (uint32_t)drv) << 1);   /* ((y >> 1) * drv in 32 bits; flat out there) */
+        if (ylim > (1 << 21))
+            ylim = 1 << 21;
+        dg = tp.drop_g;
+#endif
+        if ((tp.ph_wow >> 29) != ((tp.ph_wow + wow_inc) >> 29))   /* the wow's depth wanders: a new aim 4 times */
             tp.drift_to = (int32_t)(noise32(&tp.rng) >> 18) - 8192; /* a cycle, +-25 %, reached over ~1.5 s (a */
         tp.drift += (tp.drift_to - tp.drift) >> 11;                 /* faster step would be a pitch glitch) */
-        tp.ph_wow += TP_WOW_INC;
+        tp.ph_wow += wow_inc;
         tp.ph_flut += TP_FLUT_INC;
         d1 = TP_C + mulq15(osc_sine(tp.ph_wow), (dw * (32768 + tp.drift)) >> 15)
                   + mulq15(osc_sine(tp.ph_flut), df);
@@ -83,14 +113,28 @@ static void tape_block(int32_t *l, int32_t *r, uint32_t n)
                 s0 = b[(tp.w - di) & TP_MASK];
                 s1 = b[(tp.w - di - 1u) & TP_MASK];
                 y = s0 + (((s1 - s0) >> 1) * f >> 7);   /* (>> 1 first: |s| may reach 2^21) */
+#if BOARD_SMK37
+                y = ((softclip(((clamp(y, -ylim, ylim) >> 1) * drv) >> 12) * mk) >> 12) << 1;   /* (ESPER: ylim, drv's) */
+#else
                 y = ((softclip(((clamp(y, -(1 << 21), 1 << 21) >> 1) * drv) >> 12) * mk) >> 12) << 1;   /* the saturation */
+#endif
                 tp.lp1[k] += mulq15(y - tp.lp1[k], kl);     /* the high cut, two poles */
                 tp.lp2[k] += mulq15(tp.lp1[k] - tp.lp2[k], kl);
                 tp.hiss_lp[k] += ((((int32_t)((nz >> (16u * k)) & 0xFFFFu) - 32768) * hz >> 17) - tp.hiss_lp[k]) >> 1;
+#if BOARD_SMK37
+                ch[k][i] = mulq16(tp.lp2[k], (uint32_t)dg << 1) + tp.hiss_lp[k];   /* (ESPER: a dropout) */
+#else
                 ch[k][i] = tp.lp2[k] + tp.hiss_lp[k];
+#endif
             }
+#if BOARD_SMK37
+            dg += dgd;
+#endif
             tp.w++;
         }
         tp.d_prev = d1;
+#if BOARD_SMK37
+        tp.drop_g = dg;
+#endif
     }
 }

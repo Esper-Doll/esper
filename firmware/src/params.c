@@ -196,7 +196,11 @@ static const param_desc_t GP[G_COUNT] = {
     /* inert: they set the GM drum part (level, reverb send), which is gone (drums are the DRUM engine
      * on any part). On no page; kept so the ids and G_COUNT, which the project format and the
      * editor protocol depend on, do not move */
+#if BOARD_SMK37
+    [G_TAPE] = PD("TAPE", F_PCT, 0, 190, 0),       /* GHOULBOX: the mix through a worn cassette (tape.c; ESPER: to 150 %) */
+#else
     [G_TAPE] = PD("TAPE", F_PCT, 0, 127, 0),       /* GHOULBOX: the mix through a worn cassette (tape.c) */
+#endif
 #if BOARD_SMK37
     [G_CRSH] = PD("CRSH", F_PCT, 0, 190, 0),       /* .. and a cheap sampler's bits and rate (ESPER: to 150 %, tape.c) */
 #else

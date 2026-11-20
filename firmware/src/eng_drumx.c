@@ -346,11 +346,14 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     dx_ln_cur = lane;                                    /* (the lane's LAYER, the kit's: drumx_voice.c dx_run) */
     dx_lay[lane] = dk_lay[lane];
     dx_drv[lane] = dk_drv[lane];
-    mr = clamp(p[P_E5], 0, 127);                         /* (ESPER) the mod wheel takes MRPH from the knob's value to
+    mr = clamp(p[P_E5], DX_MR_MIN, DX_MR_MAX);           /* (ESPER) the mod wheel takes MRPH from the knob's value to
                                                           * the far end (B from below the middle, A from above), read
-                                                          * every block: a ringing hit morphs too */
-    if (t->mw)
-        mr += ((mr < 64 ? 127 - mr : -mr) * (int32_t)t->mw) / 127;
+                                                          * every block: a ringing hit morphs too. A knob past A or B:
+                                                          * the far end past the other one (-50 % .. 150 %) */
+    if (t->mw) {
+        int32_t lo = mr > 127 ? DX_MR_MIN : 0, hi = mr < 0 ? DX_MR_MAX : 127;
+        mr += ((mr < 64 ? hi - mr : lo - mr) * (int32_t)t->mw) / 127;
+    }
     dx_run(&dk_lane[lane], &L->x, mr, L->st * 16 + (p[P_E1] - 64) * 3, p[P_E3] - 64, p[P_E2] - 64,
            p[P_E4] - 64, p[P_E6], p[P_E7], y, n);
     if ((drum_mute[(uint32_t)(t - trk) % NPART] >> lane) & 1u)
@@ -390,7 +393,7 @@ static const engine_t ENG_DRUM = {
         {"TONE", F_PCT, 0, 127, 64, 0, 0},
         {"DECY", F_PCT, 0, 127, 64, 0, 0},
         {"NOIS", F_PCT, 0, 127, 64, 0, 0},
-        {"MRPH", F_PCT, 0, 127, 64, 0, 0},
+        {"MRPH", F_PCT, DX_MR_MIN, DX_MR_MAX, 64, 0, 0},   /* (ESPER: past A and B, drumx_voice.c dx_run) */
         {"FOLD", F_PCT, 0, DX_FOLD_MAX, 0, 0, 0},       /* (ESPER: past 100 %, drumx_voice.c dx_run) */
         {"FM", F_PCT, 0, DX_FM_MAX, 0, 0, 0},           /* (ESPER: past 100 %, drumx_voice.c dx_run) */
     },
