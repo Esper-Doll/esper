@@ -2149,6 +2149,9 @@ static void torch_draw(int32_t x, int32_t y, uint32_t f)
  * that shows the scope (draw_graph's default: not WHEEL's drawbars, a sample, FM6's or DIGITAL's charts) */
 static int torch_page(void)
 {
+#if BOARD_SMK37
+    return 0;                                           /* ESPER: no torches */
+#else
     const page_t *pg = cur_page();
     uint32_t e = TSEL->eng_req % NENGINES;
     if (large_kind() == LK_TALL)                        /* MENU > LARGE's strip: too short for a 30 px torch */
@@ -2165,6 +2168,7 @@ static int torch_page(void)
     default:
         return 0;
     }
+#endif
 }
 static void torch_tick(void)                          /* only the two torch rectangles, every 8 UI frames */
 {

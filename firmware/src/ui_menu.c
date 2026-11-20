@@ -120,11 +120,12 @@ static int32_t menu_document(int32_t y, int draw)
 {
     uint32_t i;
     if (draw) {
-        cv_alpha(6, y + 2, GB_LOGO_S_W, GB_LOGO_S_H, GB_LOGO_S, ramp(T_THEME, T_BG));   /* GHOULBOX's wordmark */
 #if BOARD_SMK37
+        cv_text(6, y + 2, &AF_L, "ESPER", T_THEME);   /* ESPER's name in place of GHOULBOX's wordmark (credited below) */
         cv_text(6, y + 38, &AF_S, "ESPER for the SMK-37", T_TEXT);   /* ESPER on GHOULBOX (core.h) */
         cv_text(6, y + 58, &AF_M, "ESPER " ESPER_VERSION " GB " GHOULBOX_VERSION, T_THEME);
 #else
+        cv_alpha(6, y + 2, GB_LOGO_S_W, GB_LOGO_S_H, GB_LOGO_S, ramp(T_THEME, T_BG));   /* GHOULBOX's wordmark */
         cv_text(6, y + 38, &AF_S, "Dungeon synth firmware", T_TEXT);
         cv_text(6, y + 58, &AF_M, GHOULBOX_VERSION, T_THEME);
 #endif

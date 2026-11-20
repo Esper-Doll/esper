@@ -136,8 +136,41 @@ static uint32_t ux_luma(uint16_t c)        /* 0..255 */
     return ((c >> 11) * 255u / 31u * 54u + ((c >> 5) & 63u) * 255u / 63u * 183u + (c & 31u) * 255u / 31u * 19u) >> 8;
 }
 
+#if BOARD_SMK37
+/* ESPER: one look, whatever MENU > COLOR says: black, red, a pinkish white; the accent (the one active thing: the knob
+ * just turned, the cursor, the playhead) is the selected track's colour (ui_draw.c style_apply sets esper_accent) */
+static uint16_t esper_accent = RGB(255, 43, 214);
+static void esper_palette(void)
+{
+    ux.mono = 0;
+    ux.bg = RGB(0, 0, 0);
+    ux.surf = ux.style ? ux.bg : RGB(14, 0, 2);
+    ux.text = RGB(255, 228, 228);
+    ux.theme = RGB(255, 32, 32);
+    ux.accent = esper_accent;
+    ux.mid = RGB(170, 16, 16);
+    ux.dim = RGB(80, 0, 0);
+    ux.line = RGB(52, 0, 0);
+    ux.sel = RGB(150, 0, 0);
+    ux.tint = RGB(34, 0, 0);
+    ux.ink = RGB(0, 0, 0);
+    ux.raise = RGB(40, 4, 6);
+    ux.key = RGB(220, 24, 24);
+    ux.lane = RGB(30, 0, 2);
+    ux.grid = RGB(36, 6, 6);
+    ux.stone = ux.surf;
+    ux.edge = RGB(110, 0, 0);
+    ux.light = 0;
+    ux.rec = RGB(255, 255, 255);                         /* (REC: white, apart from every red) */
+    ux.gen++;
+}
+#endif
 static void palette_set(uint32_t i)
 {
+#if BOARD_SMK37
+    (void)i;
+    esper_palette();
+#else
     const ui_pal_t *p = &UI_PALETTES[i % NPALETTES];
     i %= NPALETTES;
     ux.mono = i == UI_GREY_INDEX;
@@ -164,6 +197,7 @@ static void palette_set(uint32_t i)
         ux.edge = UI_BW_GREY;
     }
     ux.gen++;                                    /* the text ramps change with the coverage curve */
+#endif
 }
 
 /* settings store a tagged id; ids below 20 are the palettes of earlier firmware */
@@ -255,6 +289,10 @@ static void cv_frame(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
  * caller's coordinates plus (ox, oy), so a redraw matches and a window drawn as two canvases has no seam */
 static void cv_stone(int32_t x, int32_t y, int32_t w, int32_t h, int32_t ox, int32_t oy)
 {
+#if BOARD_SMK37
+    (void)ox, (void)oy;
+    cv_rect(x, y, w, h, T_SURF);                         /* ESPER: no stone, a flat black panel */
+#else
     int32_t i, j;
     uint16_t s = swap16(T_SURF), k = swap16(T_STONE);
     for (j = 0; j < h; j++) {
@@ -272,12 +310,31 @@ static void cv_stone(int32_t x, int32_t y, int32_t w, int32_t h, int32_t ox, int
         }
     }
     GFX_HOOK_PIXELS((uint32_t)(w * h));
+#endif
 }
 
 /* GHOULBOX: an RPG window. border 3: the EDGE line, a STONE line, a THEME line, then stone; border 1: one THEME
  * line, then stone. ACCENT studs (border x border) on the corners. Its inner area is a lint cell */
 static void cv_window(int32_t x, int32_t y, int32_t w, int32_t h, int32_t border)
 {
+#if BOARD_SMK37
+    /* ESPER: a panel of red pixel lines on black, the same insets as the window (the layouts stay): border 3, a THEME
+     * line, a gap, a DIM line; border 1, a THEME line; a notch of black at each corner, a red pixel set in it */
+    int32_t b = border == 1 ? 1 : 3;
+    cv_rect(x + b, y + b, w - 2 * b, h - 2 * b, T_SURF);
+    cv_frame(x, y, w, h, T_THEME);
+    if (b == 3) {
+        cv_frame(x + 1, y + 1, w - 2, h - 2, T_BG);
+        cv_frame(x + 2, y + 2, w - 4, h - 4, T_DIM);
+        cv_rect(x, y, 2, 2, T_BG), cv_rect(x + w - 2, y, 2, 2, T_BG);
+        cv_rect(x, y + h - 2, 2, 2, T_BG), cv_rect(x + w - 2, y + h - 2, 2, 2, T_BG);
+        cv_pset(x + 1, y + 1, T_THEME), cv_pset(x + w - 2, y + 1, T_THEME);
+        cv_pset(x + 1, y + h - 2, T_THEME), cv_pset(x + w - 2, y + h - 2, T_THEME);
+        GFX_HOOK_CELL(x + b, y + b + cv_oy, x + w - b, y + h - b + cv_oy);
+    } else {
+        GFX_HOOK_CELL(x, y + cv_oy, x + w, y + h + cv_oy);
+    }
+#else
     int32_t b = border == 1 ? 1 : 3;
     cv_stone(x + b, y + b, w - 2 * b, h - 2 * b, 0, 0);
     if (b == 3) {
@@ -295,6 +352,7 @@ static void cv_window(int32_t x, int32_t y, int32_t w, int32_t h, int32_t border
         GFX_HOOK_CELL(x + b, y + b + cv_oy, x + w - b, y + h - b + cv_oy);   /* 1 px lines lie in its icons' empty */
     else                                                /* margins (24 px icons: ink rows 3..20), so its cell is the */
         GFX_HOOK_CELL(x, y + cv_oy, x + w, y + h + cv_oy);   /* whole window) */
+#endif
 }
 
 /* GHOULBOX: a small picture from rows of characters: '.' leaves the canvas, '0'..'9' are pal[0..9] */
@@ -313,6 +371,18 @@ static void cv_sprite(int32_t x, int32_t y, const char *const *rows, uint32_t h,
 /* GHOULBOX: the sword cursor, 14 x 7, pointing right: pommel and grip (EDGE), guard (THEME), blade (TEXT) */
 static int32_t cv_sword(int32_t x, int32_t y)
 {
+#if BOARD_SMK37
+    static const char *const E[7] = {"..00..........",       /* ESPER: a red arrowhead, the sword's place and width */
+                                     "...000........",
+                                     "....0000......",
+                                     ".....000000...",
+                                     "....0000......",
+                                     "...000........",
+                                     "..00.........."};
+    const uint16_t ep[1] = {T_ACCENT};
+    cv_sprite(x, y, E, 7u, ep);
+    return 14;
+#else
     static const char *const R[7] = {"....2.........",
                                      "....2.........",
                                      "....2.0000000.",
@@ -323,6 +393,7 @@ static int32_t cv_sword(int32_t x, int32_t y)
     const uint16_t pal[3] = {T_TEXT, T_EDGE, T_THEME};
     cv_sprite(x, y, R, 7u, pal);
     return 14;
+#endif
 }
 
 static void cv_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)

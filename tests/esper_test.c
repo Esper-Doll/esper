@@ -11,6 +11,7 @@
 
 static int fails, todos;
 static const char *shots;
+static int shot_now;                                   /* (1: the screen as it is, no time run first) */
 
 static void run_ms(uint32_t ms)
 {
@@ -47,7 +48,8 @@ static void shot(const char *name)
     uint32_t i;
     if (!shots)
         return;
-    run_ms(40);
+    if (!shot_now)
+        run_ms(40);
     snprintf(path, sizeof path, "%s/%s.ppm", shots, name);
     if (!(f = fopen(path, "wb")))
         return;
@@ -563,6 +565,98 @@ static void check_phase1(void)
     check_pads();
 }
 
+/* GALLERY=1 (with SHOTS): every screen that is not the ring, for the look */
+static void page_shot(const char *title, const char *name)
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, title); i++)
+        ;
+    if (i == NPAGES)
+        return;
+    ui.home = 0;
+    ui.menu = 0;
+    ui.page = (uint8_t)i;
+    page_entered();
+    ui.force = 1;
+    run_ms(200);
+    shot(name);
+}
+static void hold_shot(uint32_t id, const char *name)  /* a layer: its button held */
+{
+    web_smk_buttons(1u << id);
+    run_ms(500);
+    shot(name);
+    web_smk_buttons(0);
+    run_ms(300);
+    go_home();
+    run_ms(100);
+}
+static void gallery(void)
+{
+    uint32_t t;
+    if (song.playing)
+        tap(16);
+    web_test_heavy();
+    go_home();
+    while (song.sel)
+        tap(SMK_BTN_KNOB_BANK);
+    draw_splash();
+    shot_now = 1;
+    shot("g00_splash");
+    shot_now = 0;
+    ui.force = 1;
+    run_ms(100);
+    for (t = 0; t < 5u; t++) {                     /* the menu's tabs */
+        char n[16] = "g01_menu0";
+        ui.menu = 1;
+        ui.force = 1;
+        run_ms(100);
+        n[8] = (char)('0' + t);
+        shot(n);
+        web_smk_knob(5, 1);
+        run_ms(60);
+    }
+    ui.menu = 0;
+    go_home();
+    page_shot("PRESETS", "g02_presets");
+    page_shot("USER", "g03_user");
+    page_shot("PHRASES", "g04_phrases");
+    page_shot("PROJECT", "g05_project");
+    page_shot("TOOLS", "g06_tools");
+    page_shot("SONG", "g07_song");
+    page_shot("MIXER", "g08_mixer");
+    page_shot("STEP", "g09_step_t1");
+    page_shot("AUTOMATION", "g10_automation");
+    page_shot("MOD", "g11_mod");
+    page_shot("OPERATOR", "g12_fm_operator");
+    page_shot("OP ENV", "g13_fm_openv");
+    page_shot("LFO DEST", "g14_lfo_dest");
+    go_home();
+    tap(SMK_BTN_KNOB_BANK), tap(SMK_BTN_KNOB_BANK), tap(SMK_BTN_KNOB_BANK);   /* T4 drums */
+    page_shot("STEP", "g15_drum_grid");
+    go_home();
+    hold_shot(14, "g16_layer_fx");
+    hold_shot(10, "g17_layer_glo");
+    hold_shot(8, "g18_layer_scl");
+    hold_shot(13, "g19_layer_edit");
+    hold_shot(17, "g20_layer_rec");
+    while (song.sel)
+        tap(SMK_BTN_KNOB_BANK);
+    ui.confirm = CF_CLEAR_SONG;                    /* a dialog */
+    ui.force = 1;
+    run_ms(150);
+    shot("g21_confirm");
+    ui.confirm = 0;
+    ui.force = 1;
+    name_open(NK_USER_SAVE, 0);                    /* NAME */
+    run_ms(200);
+    shot("g22_name");
+    name_close();
+    ui.force = 1;
+    go_home();
+    run_ms(200);
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -573,6 +667,11 @@ int main(int argc, char **argv)
     run_ms(800);
     check_bench();
     check_baseline();
+    if (getenv("GALLERY")) {
+        gallery();
+        printf("gallery done\n");
+        return 0;
+    }
     check_phase1();
     ring_shots();
     /* ABOUT (the identity and the credits): the document view, set directly (the menu's own path is GHOULBOX's) */

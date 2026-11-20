@@ -1216,10 +1216,28 @@ static void draw_columns(void)
  * (settings_init before it) */
 static void draw_splash(void)
 {
+#if BOARD_SMK37
+    /* ESPER: the octagram, the name */
+    static const int16_t P[8][2] = {{120, 30}, {184, 56}, {210, 120}, {184, 184}, {120, 210}, {56, 184}, {30, 120},
+                                    {56, 56}};
+    uint32_t i, y;
+    lcd_fill(0, 0, 240, 240, T_BG);
+    for (y = 0; y < 240u; y += 120u) {
+        cv_begin(240, 120, T_BG);
+        cv_oy = -(int32_t)y;
+        for (i = 0; i < 8u; i++)
+            cv_line(P[i][0], P[i][1], P[(i + 3u) % 8u][0], P[(i + 3u) % 8u][1], T_SEL);
+        cv_text_in(0, 96, 240, &AF_L, "ESPER", T_THEME, T_BG);
+        cv_text_in(0, 132, 240, &AF_S, "SMK-37", T_MID, T_BG);
+        cv_oy = 0;
+        cv_blit(0, y);
+    }
+#else
     lcd_fill(0, 0, 240, 240, T_BG);
     draw_art_box(34, GB_SKULL_W, GB_SKULL_H, GB_SKULL, T_TEXT);    /* GHOULBOX: bone */
     draw_art_box(100, GB_LOGO_W, GB_LOGO_H, GB_LOGO, T_THEME);
     draw_text_box(0, 166, 240, &AF_S, "DUNGEON SYNTH", T_MID, 1);
+#endif
     lcd_sync();
 }
 
@@ -1389,8 +1407,21 @@ static void draw_confirm(void)
 }
 
 /* the stored STYLE (ui_style: the menu, a settings import, a restore) into gfx.c's copy: the tokens again, all redrawn */
+#if BOARD_SMK37
+static uint16_t esper_tcol(uint32_t i);                 /* (esper_ring.c) */
+#endif
 static void style_apply(void)
 {
+#if BOARD_SMK37
+    uint16_t ea = esper_tcol(song.sel % NTRK);
+    if (ea == RGB(255, 32, 32))                         /* (the drums' red is the frame's: their accent a light coral) */
+        ea = RGB(255, 150, 140);
+    if (esper_accent != ea) {                           /* ESPER: the accent is the selected track's colour */
+        esper_accent = ea;
+        palette_set(settings.palette);
+        ui.force = 1;
+    }
+#endif
     if (ui_style > ST_LINE)                             /* 2, the retired PIXEL: LINE; unknown: FLAT */
         ui_style = ui_style == 2u ? ST_LINE : ST_FLAT;
     if (ux.style != ui_style) {
