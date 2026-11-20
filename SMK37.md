@@ -28,21 +28,21 @@ the FM-1's names (HOME, SAVE, OCT-, OCT+, ...).
 | --- | --- |
 | Keys F3..G5 (the middle 27) | the FM-1's 27 keys, with velocity |
 | Keys C3..E3 and G#5..C6 (the outer 10) | more notes for the selected track, as keys (its chord, the drone latch, velocity); with HOME > KEYS SPLIT, C3..E3 play the split track, with LAYER both tracks |
-| 16 pads | ESPER: the drum track (the first DRUM track) on every page but SEQ: its 8 sounds two pads each, side by side, KICK SNARE CLAP HAT CL on the bottom row, HAT OP TOM RIM BELL on the top; the left pad A, the right B (the sound's other GM note: KICK 35, SNARE 40, HAT CL 44, TOM 50, BELL 53; CLAP, HAT OP, RIM a ghost at half the velocity). Each sound its colour, B dimmer, a held pad bright. On SEQ > STEP: the 16 steps (a tap puts the cursor there, the keys write it; lit in the track's colour, the playhead white, past LEN dark), with the drums selected GHOULBOX's DRUM grid. Without a DRUM track, in NAME and in a layer: GHOULBOX's white keys. An armed drum track records the pads |
+| 16 pads | ESPER: the drum track (T4, DRUM-X) on every page but SEQ: a column a drum, KICK SNARE CLAP HAT CL HAT OP TOM RIM BELL from left to right; the top row the drum, the pad below it the same drum an octave down. Each drum its colour, the lower pad dimmer, a held pad bright, a muted lane nearly dark. On SEQ > STEP: the 16 steps (a tap puts the cursor there, the keys write it; lit in the track's colour, the playhead white, past LEN dark), with the drums selected GHOULBOX's DRUM grid. Without a DRUM track, in NAME and in a layer: GHOULBOX's white keys. An armed drum track records the pads |
 | Keys | ESPER: the last melodic track selected, on every page (on SEQ the selected track's, whose steps they write); the wheels bend that track |
 | K1..K4 (top row) | ESPER: KNOB 1..4 of the page |
-| K5..K8 (bottom row) | ESPER: KNOB 5..8: the page's partner (ENV DEST under ENV, LFO 2 under LFO, EDIT 2 under EDIT 1, ...); on HOME the track's LEVEL, PAN, REV, MUTE; with a cranked GURDY, K8 on HOME is the crank. In the menu K5 moves the row and K6 the tab. MASTER is no knob (fader bank E, to come) |
+| K5..K8 (bottom row) | ESPER: KNOB 5..8: the page's partner (ENV DEST under ENV, LFO 2 under LFO, EDIT 2 under EDIT 1, ...); on HOME the track's LEVEL, PAN, REV, DLY; with a cranked GURDY, K8 on HOME is the crank. In the menu K5 moves the row and K6 the tab. MASTER is no knob (it is on fader bank E) |
 | FX, SCALE, CHORD, NOTE REPEAT, PARA, GLOBE | FX, SCL, ENV, LFO, EDIT, GLO |
 | PATCH / BT | HOME / SAVE. ESPER: a PATCH tap always goes HOME; MIXER and CLOCK + KEYS are GLOBE's pages now (SONG, MIXER, CLOCK) |
 | ARP / SEQ | ARP / SEQ |
 | SEQ PLAY / SEQ REC | PLAY / REC |
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
 | KNOB BANK | ESPER: the next track (4 wraps to 1); in the menu, closes it. PATCH held opens the menu |
-| < / > | ESPER: on HOME the selected track's previous / next sound (on a DRUM track its kits); elsewhere the previous / next page of the section (the screen says which: "<> SOUND", "<> KIT", "<> 2/3"); in the menu, the previous / next row |
+| < / > | ESPER: on HOME the selected track's previous / next sound (on T4 its kits), in the full-screen preset selector; elsewhere the previous / next page of the section (the screen says which: "<> SOUND", "<> KIT", "<> 2/3"); in the menu, the previous / next row |
 | FADER BANK | ESPER: E MAIN (at power-on: MASTER, DIST of every track, REV send of every track, the delay's MIX), then A LEVEL, B PAN, C REV send, D DLY send of tracks 1..4 (lit off bank E) |
 | Faders 1..4 | ESPER: soft takeover: a fader sets its value only once it reaches (or crosses) it; until then the header says where it is ("MASTER 90  FADER 40 UP"). A value changed by a knob or a sound load lets go of its fader. E's DIST and REV scale the tracks' own values (not saved) |
 | Pitch wheel | pitch bend of the selected track (its MIDI channel's bend range, 2 semitones unless set); also sent as MIDI |
-| Mod wheel | the selected track's mod wheel (CC1, the MOD matrix's MODW source); also sent as MIDI |
+| Mod wheel | the selected track's mod wheel (CC1, the MOD matrix's MODW source); also sent as MIDI. ESPER: on DRUM-X it sweeps MRPH from the knob's value to the far end |
 | OCTAVE- + OCTAVE+ held at power-on | HARDWARE CALIBRATION: teach the buttons and knobs again |
 | OCTAVE- held at power-on | the USB RESCUE |
 | OCTAVE- + OCTAVE+ held 5 s | UPDATE MODE |

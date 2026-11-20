@@ -1,13 +1,34 @@
 # ESPER on the M-Vave SMK-37 Pro
 
-ESPER is GHOULBOX's controls and screen reworked for the SMK-37 Pro: 8 knobs a page on a ring, a drum track on
+ESPER is GHOULBOX's controls and screen reworked for the SMK-37 Pro: 8 knobs a page on a ring, DRUM-X on T4 and
 the pads, fader bank E, soft takeover, a red and black pixel look. It builds from this tree with `BOARD=smk37`
-(the FM-1 build is unchanged, byte for byte). Controls: [SMK37.md](SMK37.md). GPL-3.0, on GHOULBOX, Felucca and the
-SMK-37 port (their notices and credits stand; the ABOUT screen lists them).
+(the FM-1 build is unchanged, byte for byte). Controls: [SMK37.md](SMK37.md). GPL-3.0, on GHOULBOX, Felucca, the
+SMK-37 port and JIANT's DRUM-X (their notices and credits stand; the ABOUT screen lists them).
 
-Status: phase 1 is built and tested in the emulator (`tests/esper_test.c`, every acceptance check). It has **not
-been built with the JieLi toolchain or run on a keyboard yet**: the first build tells whether it fits (image, RAM,
-pool), and the first flash is a test.
+Status: built with the JieLi toolchain and running on an SMK-37 Pro; everything below works on the keyboard. The
+host bench (`tests/esper_test.c`) passes every check, and the browser emulator runs the same firmware.
+
+## What's in it
+
+- **The ring.** HOME's 8 knobs K1..K8 clockwise from 12 o'clock, the setting turned in the centre, the track dots
+  by the bottom knob. HOME K8 is the DLY send. KNOB BANK steps through the four tracks; < / > on HOME open the
+  full-screen preset selector (the engine on top, the sound on a bar in the track's colour, sliding to the next).
+- **T4 the drum track, DRUM-X.** JIANT's DRUM-X voice in DRUM's place (same lanes, grid, mutes, GM map, choke):
+  KIT TUNE TONE DECY NOIS MRPH FOLD FM, the 9 factory kits plus FOUNDRY, RUST BELT and PISTON. DRUM lives on T4 only.
+  Every lane of every kit is level-matched (within 2 dB). The mod wheel sweeps MRPH.
+- **DRUM A / DRUM B** (EDIT, 8 knobs each): the struck pad's lane, its A and B patches (WAVE FILT PM / SNAP DRIVE
+  LAYER). The edited kit is saved with the project.
+- **The pads.** A column per drum: the top row the drum, the pad below it an octave down (dimmer). On SEQ > STEP,
+  the 16 steps.
+- **SEQ > MUTATE** (pattern and sound, ORBIT / DRIFT, every 1..32 bars) and **SEQ > EUCLID** on T4 (HITS ROT ACCNT
+  STEPS on the struck lane), both from JIANT; MUTATE is saved with the project.
+- **REVERB TYPEs 3 and 4: TUBE and STRING**, the volca drum's waveguide resonator (TUNE, SIZE as ring time, DAMP as
+  body). TUNE is saved with the project.
+- **MENU > COLOR:** 8 themes (ESPER ACID COBALT AMBER RUST TOXIC ICE MONO).
+- **Faders:** bank E at power-on, soft takeover (a fader takes over once it reaches its value; the header says
+  where it is).
+- **Fonts:** Jacquard 12 for names, Pixelify Sans for values (both SIL OFL 1.1).
+- **No scenes:** power-on is Felucca's four parts.
 
 ## Build on a Windows PC (WSL2)
 
@@ -25,8 +46,8 @@ USB MIDI).
    cd ~
    git clone --branch ghoulbox-smk37 https://github.com/genkigenki/Felucca.git
    cd Felucca
-   git fetch /mnt/c/Users/YOU/Downloads/esper.bundle esper:esper   # the bundle from the ESPER session, or a pushed branch
-   git checkout esper
+   git fetch /mnt/c/Users/YOU/Downloads/esper-drumx2.bundle drumx-2:drumx-2   # the latest bundle, or a pushed branch
+   git checkout drumx-2
    ```
 4. **The JieLi toolchain and the AC79 SDK** (once):
    ```sh
@@ -43,7 +64,7 @@ USB MIDI).
    error if the image does not fit its slot (619,520 B), RAM passes 96 KiB or the pool's spare drops under 8 KiB.
    Keep that output: it is the flash / RAM report.
 
-## Test in the browser emulator first
+## Test in the browser emulator
 
 1. Emscripten (once, in Ubuntu):
    ```sh
@@ -59,9 +80,6 @@ USB MIDI).
    ```
 3. Open <http://localhost:8790/> in Chrome or Edge on Windows, press **Switch on**. Knobs: drag or scroll; pads:
    click (shift: soft); keys: click or A W S E D F T G Y H U J K; arrows: `<` `>`; space: SEQ PLAY.
-4. Check the eight phase-1 points by hand: all 8 knobs on a page; no jumps on page, track or fader bank changes;
-   arrows (sounds on HOME, pages elsewhere); PATCH home; KNOB BANK through the four tracks; fader bank E at power-on;
-   the pads (drums everywhere, steps on SEQ); the pads' colours.
 
 The same firmware runs headless in `tests/esper_test.c` (no Emscripten needed):
 ```sh
@@ -70,7 +88,7 @@ cc -O1 -ffp-contract=off -w -DBOARD_SMK37=1 -Ibuild/gen -Ifirmware/src -Ifirmwar
 python3 tests/esper_shots.py build/esper_shots    # the screens as PNGs (GALLERY=1: every screen)
 ```
 
-## Before the first flash
+## Before flashing (first time)
 
 1. **The way back.** Have M-Vave's stock firmware package for your model (SMK-37 Pro: `SMK-37_Pro_016.fwsc`, V016)
    and M-Vave's updater **M-UPGRADE** on the PC, and know they work. The installed package keeps the keyboard's model
@@ -97,12 +115,9 @@ Keep the USB cable in until the keyboard has restarted. `--info` prints the conn
 
 Back to stock: `py ...\tools\fm1_install.py SMK-37_Pro_016.fwsc`, or M-UPGRADE with the stock package.
 
-## After the first flash: what to look at
+## After a flash: a quick check
 
 - the splash (the octagram, ESPER), then HOME's ring;
-- the pads: the drums only once a track uses the DRUM engine (a fresh GHOULBOX scene may have none: load a DRUM kit
-  on a track, e.g. HOME arrows on T4, or a project with drums);
-- the screen's speed: the ring redraws ~12 times a second (~25 while a knob turns); stutter, a slow knob or audio
-  dropouts mean it costs too much (MENU > INFO shows the CPU);
-- army green (track 3) on the real LCD: visible enough?
-- the faders: a fader takes over only once it reaches its value; the header says where it is.
+- T4 plays DRUM-X, and the pads light a column per drum;
+- the screen keeps up: no stutter, slow knobs or audio dropouts (MENU > INFO shows the CPU);
+- the faders take over only once they reach their value.
