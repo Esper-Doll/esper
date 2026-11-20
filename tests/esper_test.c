@@ -1226,6 +1226,83 @@ int main(int argc, char **argv)
         trk[3].p[P_REV] = rv0;
         trk[3].p[P_DLY] = dly0;
     }
+    {   /* recording: REC on T1, the pads still record into the drum track */
+        static step_t keep4[NSTEP], keep0[NSTEP];
+        uint32_t i, lanes = 0, low = 0, other = 0, ok;
+        char why[96];
+        memcpy(keep4, trk[3].step, sizeof keep4);
+        memcpy(keep0, trk[0].step, sizeof keep0);
+        if (song.playing)
+            tap(16);
+        song.rec = 0;
+        go_home();
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+        for (i = 0; i < NSTEP; i++) {
+            trk[3].step[i].time = ST_REST;
+            trk[3].step[i].n = trk[3].step[i].hit = trk[3].step[i].acc = 0;
+        }
+        tap(17);                                   /* SEQ REC on T1: arms it, the transport starts */
+        run_ms(300);
+        web_smk_pad(0, 110);                       /* KICK (top row) */
+        run_ms(80);
+        web_smk_pad(0, 0);
+        run_ms(250);
+        web_smk_pad(9, 110);                       /* SNARE an octave down (bottom row) */
+        run_ms(80);
+        web_smk_pad(9, 0);
+        run_ms(200);
+        ok = song.rec == (1u << NTRK) - 1u;         /* (REC is one switch: every track armed) */
+        for (i = 0; i < NSTEP; i++) {
+            lanes |= trk[3].step[i].hit;
+            for (uint32_t k = 0; k < trk[3].step[i].n; k++)
+                low |= trk[3].step[i].note[k] == DRUM_LANE_NOTE[1] - 12u;
+        }
+        snprintf(why, sizeof why, "T4's hits 0x%02x, the low snare %s", lanes, low ? "there" : "missing");
+        result("recording: REC (one switch, every track armed) on T1: the pads record into the drum track",
+               ok && (lanes & 1u) && low, why);
+        tap(17);                                   /* disarm: all of them */
+        ok = song.rec == 0u;
+        if (song.playing)
+            tap(16);
+        run_ms(100);
+        /* the drums selected (T4), REC: the keys still play the last melodic track and record into it */
+        while (song.sel != 3u)
+            tap(SMK_BTN_KNOB_BANK);
+        {
+            uint32_t kt = esper_play_t, got = 0;
+            static step_t keepk[NSTEP];
+            memcpy(keepk, trk[kt].step, sizeof keepk);
+            for (i = 0; i < NSTEP; i++) {
+                trk[kt].step[i].time = ST_REST;
+                trk[kt].step[i].n = 0;
+            }
+            tap(17);
+            run_ms(300);
+            web_smk_key(SMK_KEY_F3 + 7u, 110);
+            run_ms(120);
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(200);
+            for (i = 0; i < NSTEP; i++)
+                got |= trk[kt].step[i].time == ST_NOTE && trk[kt].step[i].n;
+            ui.force = 1;
+            run_ms(100);
+            shot("21_keys_tag");
+            snprintf(why, sizeof why, "keys' track T%u, %s", kt + 1u, got ? "recorded" : "nothing recorded");
+            result("recording: the drums selected, the keys record into their own track (shown as KEYS Tn on HOME)",
+                   ok && kt != 3u && got, why);
+            tap(17);
+            if (song.playing)
+                tap(16);
+            song.rec = 0;
+            run_ms(100);
+            memcpy(trk[kt].step, keepk, sizeof keepk);
+        }
+        memcpy(trk[3].step, keep4, sizeof keep4);
+        memcpy(trk[0].step, keep0, sizeof keep0);
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

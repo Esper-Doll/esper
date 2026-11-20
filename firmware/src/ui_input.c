@@ -672,7 +672,14 @@ static int rec_tap(void)                                /* 1: the arming changed
         ui_message("[SEQ] TO RECORD");
         return 0;
     }
+#if BOARD_SMK37
+    /* ESPER: REC is one switch: on, every track is armed, so what you play records into the track that sounds it (the
+     * pads into the drum track, the keys into theirs, a knob's automation into its track); the sequencer's own
+     * playback never records. Off, all of them */
+    song.rec = song.rec ? 0u : (uint8_t)((1u << NTRK) - 1u);
+#else
     song.rec ^= bit;
+#endif
     ui.force = 1;                                     /* also refresh the status on MENU / ABOUT */
     if ((song.rec & bit) && !song.playing && !seq_counting() && roll_on()) {
         ui_message(ui_prefs2 & (PREF_CHORD_ADD >> 16) ? "KEYS ADD TO STEP" : "KEYS WRITE STEPS");   /* step recording:

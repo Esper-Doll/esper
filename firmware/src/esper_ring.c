@@ -504,9 +504,18 @@ static void esper_strip(int32_t y0, uint32_t hot)
     fmt_int(b, song.g[G_BPM]);
     cv_text_r(236, 1, &AF_S, b, E_RED, E_BLACK);
     /* the footer: the tracks' dots left of the bottom knob */
-    cv_text(4, 222, &AF_S, "ESPER", E_DARK);
+    {   /* the keys' track: a bar under its dot; when it is not the selected one (the drums selected), named too */
+        uint32_t kt = esper_key_trk() % NTRK;
+        if (kt != sel) {
+            str_cpy(b, "KEYS T", sizeof b);
+            fmt_int(b + 6, (int32_t)kt + 1);
+            cv_text(4, 222, &AF_S, b, esper_tcol(kt));
+        } else
+            cv_text(4, 222, &AF_S, "ESPER", E_DARK);
+        cv_rect(58 + (int32_t)kt * 12 - 3, 236, 7, 2, esper_tcol(kt));
+    }
     for (i = 0; i < NTRK; i++)
-        esper_disc(50 + (int32_t)i * 12, 230, i == sel ? 4 : 2, i == sel ? esper_tcol(i) : pk[i] > 16 ? esper_dim(esper_tcol(i), 160u) : E_DARK);
+        esper_disc(58 + (int32_t)i * 12, 230, i == sel ? 4 : 2, i == sel ? esper_tcol(i) : pk[i] > 16 ? esper_dim(esper_tcol(i), 160u) : E_DARK);
     if (ui.home) {                               /* what < / > do here: the sounds (the kits on DRUM) */
         cv_text_r(236, 222, &AF_S, esper_is_drum(sel) ? "<> KIT" : "<> SOUND", E_MID, E_BLACK);
     } else {                                     /* .. the pages */

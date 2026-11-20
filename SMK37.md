@@ -28,14 +28,14 @@ the FM-1's names (HOME, SAVE, OCT-, OCT+, ...).
 | --- | --- |
 | Keys F3..G5 (the middle 27) | the FM-1's 27 keys, with velocity |
 | Keys C3..E3 and G#5..C6 (the outer 10) | more notes for the selected track, as keys (its chord, the drone latch, velocity); with HOME > KEYS SPLIT, C3..E3 play the split track, with LAYER both tracks |
-| 16 pads | ESPER: the drum track (T4, DRUM-X) on every page but SEQ: a column a drum, KICK SNARE CLAP HAT CL HAT OP TOM RIM BELL from left to right; the top row the drum, the pad below it the same drum an octave down. Each drum its colour, the lower pad dimmer, a held pad bright, a muted lane nearly dark. On SEQ > STEP: the 16 steps (a tap puts the cursor there, the keys write it; lit in the track's colour, the playhead white, past LEN dark), with the drums selected GHOULBOX's DRUM grid. Without a DRUM track, in NAME and in a layer: GHOULBOX's white keys. An armed drum track records the pads |
-| Keys | ESPER: the last melodic track selected, on every page (on SEQ the selected track's, whose steps they write); the wheels bend that track |
+| 16 pads | ESPER: the drum track (T4, DRUM-X) on every page but SEQ: a column a drum, KICK SNARE CLAP HAT CL HAT OP TOM RIM BELL from left to right; the top row the drum, the pad below it the same drum an octave down. Each drum its colour, the lower pad dimmer, a held pad bright, a muted lane nearly dark. On SEQ > STEP: the 16 steps (a tap puts the cursor there, the keys write it; lit in the track's colour, the playhead white, past LEN dark), with the drums selected GHOULBOX's DRUM grid. Without a DRUM track, in NAME and in a layer: GHOULBOX's white keys. While recording, the pads record into the drum track |
+| Keys | ESPER: the last melodic track selected, on every page (on SEQ the selected track's, whose steps they write); the wheels bend that track. With the drums selected, HOME's footer shows it (KEYS T3, a bar under its dot) |
 | K1..K4 (top row) | ESPER: KNOB 1..4 of the page |
 | K5..K8 (bottom row) | ESPER: KNOB 5..8: the page's partner (ENV DEST under ENV, LFO 2 under LFO, EDIT 2 under EDIT 1, ...); on HOME the track's LEVEL, PAN, REV, DLY; with a cranked GURDY, K8 on HOME is the crank. In the menu K5 moves the row and K6 the tab. MASTER is no knob (it is on fader bank E) |
 | FX, SCALE, CHORD, NOTE REPEAT, PARA, GLOBE | FX, SCL, ENV, LFO, EDIT, GLO |
 | PATCH / BT | HOME / SAVE. ESPER: a PATCH tap always goes HOME; MIXER and CLOCK + KEYS are GLOBE's pages now (SONG, MIXER, CLOCK) |
 | ARP / SEQ | ARP / SEQ |
-| SEQ PLAY / SEQ REC | PLAY / REC |
+| SEQ PLAY / SEQ REC | PLAY / REC. ESPER: REC is one switch: on, every track is armed, so whatever you play records into the track that sounds it (the pads into the drum track, the keys into theirs, a knob's automation into its track); off, all of them |
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
 | KNOB BANK | ESPER: the next track (4 wraps to 1); in the menu, closes it. PATCH held opens the menu |
 | < / > | ESPER: on HOME the selected track's previous / next sound (on T4 its kits), in the full-screen preset selector; elsewhere the previous / next page of the section (the screen says which: "<> SOUND", "<> KIT", "<> 2/3"); in the menu, the previous / next row |
