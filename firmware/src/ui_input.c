@@ -391,6 +391,51 @@ static int smk_btn_free(uint32_t id)
     return 1;
 }
 
+/* ESPER: the pads' LEDs. Drums (esper_pad_mode 1): each lane its own colour (KICK red, SNARE orange, CLAP yellow,
+ * HAT CL cyan, HAT OP blue, TOM violet, RIM magenta, BELL warm white), its A pad at ~40 %, its B pad at ~15 %, a pad
+ * held at full, a muted lane (the EDIT layer's) at ~5 %. Steps (2): the edit track's colour (esper_ring.c), a step
+ * with notes ~30 %, the cursor breathing, the playhead full white; past LEN dark. 0 if nothing was drawn */
+static const uint8_t ESPER_LANE_RGB[NLANE][3] = {{255, 24, 24}, {255, 110, 0}, {255, 214, 0}, {0, 220, 255},
+                                                 {40, 90, 255}, {160, 60, 255}, {255, 40, 200}, {255, 220, 180}};
+static uint16_t esper_tcol(uint32_t i);
+static void esper_pad_rgb(uint32_t p, uint32_t r, uint32_t g, uint32_t b, uint32_t lv)   /* lv /256 */
+{
+    padled_set(p, (uint8_t)(r * lv >> 8), (uint8_t)(g * lv >> 8), (uint8_t)(b * lv >> 8));
+}
+static int esper_pads_led(uint32_t br)
+{
+    uint32_t p;
+    if (esper_pad_mode == 1u) {
+        uint32_t d = esper_drum_t, mute = d < NPART ? drum_mute[d] : 0u;
+        for (p = 0; p < SMK_NPAD; p++) {
+            uint32_t l = esper_pad_lane(p), on = (fm1_in.pad_st[p] & 0x80u) != 0u;
+            uint32_t lv = on ? 256u : (mute >> l) & 1u ? 12u : (p & 1u) ? 40u : 104u;
+            esper_pad_rgb(p, ESPER_LANE_RGB[l][0], ESPER_LANE_RGB[l][1], ESPER_LANE_RGB[l][2], lv);
+        }
+        return 1;
+    }
+    if (esper_pad_mode == 2u) {
+        const track_t *t = TSEL;
+        uint16_t c = esper_tcol(song.sel % NTRK);
+        uint32_t r = (c >> 11) << 3, g = ((c >> 5) & 63u) << 2, b = (c & 31u) << 3, len = (uint32_t)t->p[P_SLEN];
+        uint32_t ph = song.playing && t->seq_idx < len && t->seq_idx / 16u == ui.bank ? t->seq_idx % 16u : 0xFFu;
+        for (p = 0; p < SMK_NPAD; p++) {
+            uint32_t i = ui.bank * 16u + p;
+            const step_t *st = &t->step[i % NSTEP];
+            if (i >= len)
+                padled_set(p, 0, 0, 0);
+            else if (p == ph)
+                padled_set(p, 255, 235, 235);
+            else if (i == ui.cursor && !song.playing)
+                esper_pad_rgb(p, r, g, b, (br >> 1) + 40u);   /* (the breath: 40 .. 167 /256) */
+            else
+                esper_pad_rgb(p, r, g, b, st->n && st->time != ST_REST ? 80u : 6u);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 /* SMK-37 Pro: the picture of ui_leds on the panel. The 19 button LEDs are on / off: lit (nl) and breathing (nb) show
  * lit, the glow layers have no LED level here. The 16 RGB pads are the white keys F3..G5 (smk_input.h SMK_WHITE_NOTE)
  * in the theme's colour: lit full, breathing dark .. full and back (~1.1 s, as fm1_input.h), the mid level (nm: the
@@ -407,6 +452,8 @@ static void smk_leds(const uint8_t *nl, const uint8_t *nb, const uint8_t *nm, co
     if (smk_btn_free(SMK_BTN_KNOB_BANK))
         fm1_led[SMK_BTN_KNOB_BANK] = ui.menu != 0;      /* KNOB BANK lit while the menu is up */
     if ((int32_t)(fm1_ms - padled_hold_until) < 0)      /* (console padtest has them) */
+        return;
+    if (esper_pad_mode && esper_pads_led(br))           /* ESPER: the drums' colours, or the steps */
         return;
     for (c = 0; c < SMK_NPAD; c++) {                    /* white key c on its pad (the top row first) */
         uint32_t id = LED_KEY0 + SMK_WHITE_NOTE[c];
@@ -1575,6 +1622,58 @@ static void esper_knobs_lo(uint32_t quiet)
     }
 }
 
+/* ESPER: the drum track (the first DRUM track), the keys' track (the last melodic one selected) and the pads' role
+ * (seq.c esper_pad_mode), every pass */
+static void esper_tracks(void)
+{
+    uint32_t i, d = ESPER_NO_DRUM, m;
+    const page_t *pg = cur_page();
+    for (i = 0; i < NTRK && d == ESPER_NO_DRUM; i++)
+        if (trk[i].eng_req % NENGINES == ENGI_DRUM)
+            d = i;
+    esper_drum_t = (uint8_t)d;
+    if (song.sel != d)
+        esper_play_t = song.sel;
+    else if (esper_play_t == d)                  /* (the drums selected from the start: the first other track) */
+        esper_play_t = (uint8_t)(d == 0u ? 1u : 0u);
+    if (name_on() || ui.layer || layer_held())
+        m = 0;                                   /* NAME, a layer: the pads are its keys, as GHOULBOX's */
+    else if (!ui.home && !ui.menu && !page_over && pg->fam == FAM_SEQ && pg->graph == GR_ROLL)
+        m = grid_on() ? 0u : 2u;                 /* SEQ > STEP: the DRUM grid (GHOULBOX's), or the steps */
+    else
+        m = d < NTRK ? 1u : 0u;                  /* the drums, everywhere else (none: GHOULBOX's white keys) */
+    esper_pad_mode = (uint8_t)m;
+}
+/* SEQ > STEP on a melodic track: pad p is step p of the page of 16 shown (ui.bank): a tap puts the cursor there (the
+ * keys then write it, as on GHOULBOX's STEP page). Returns the note keys the pads pressed (they are no keys here) */
+static uint32_t esper_pad_steps(void)
+{
+    static uint8_t seen[SMK_NPAD];
+    uint32_t p, keys = 0, len = (uint32_t)TSEL->p[P_SLEN];
+    for (p = 0; p < SMK_NPAD; p++) {
+        uint8_t c = esper_pad_cnt[p];
+        if (c == seen[p])
+            continue;
+        seen[p] = c;
+        keys |= 1u << SMK_WHITE_NOTE[p];
+        if (esper_pad_mode == 2u) {
+            uint32_t i = ui.bank * 16u + p;
+            char b[12];
+            if (i >= len) {
+                ui_message("PAST LEN");
+                continue;
+            }
+            ui.cursor = (uint8_t)i;
+            ui.entry_open = 0;
+            str_cpy(b, "STEP ", sizeof b);
+            fmt_int(b + 5, (int32_t)i + 1);
+            ui_message(b);
+            ui.force = 1;
+        }
+    }
+    return keys;
+}
+
 /* SMK-37 Pro < / >: the previous / next page of the page's family (its button tapped again, both ways); on HOME, >
  * is HOME tapped (MIXER, CLOCK). ESPER: a page's partner is part of it, not a page of its own */
 /* ESPER: on HOME < / > step the selected track's sound (PRESETS' list); on a DRUM track its kits: DRUM's own presets,
@@ -1630,6 +1729,12 @@ static void ui_input(void)
     int32_t smk_lr = ((pressed >> SMK_BTN_RIGHT) & 1u) && smk_btn_free(SMK_BTN_RIGHT) ? 1 :
                      ((pressed >> SMK_BTN_LEFT) & 1u) && smk_btn_free(SMK_BTN_LEFT) ? -1 : 0;
     esper_roles();                                      /* ESPER: SELECT / ALGORITHM / PRESETS live where they act */
+    esper_tracks();                                     /* ESPER: the drum track, the keys' track, the pads' role */
+    {
+        uint32_t pk = esper_pad_steps();                /* (the pads' presses: steps on STEP; never keys there) */
+        if (esper_pad_mode)
+            notes &= ~(pk & ~fm1_in.knotes);
+    }
     if (pressed & 1u << SMK_BTN_FADER_BANK) {           /* SMK-37 Pro FADER BANK: what the four faders set */
         /* ESPER: E (at power-on) MASTER DIST REV DLY, then A LEVEL, B PAN, C REV, D DLY of tracks 1..4 */
         static const char *const FB[5] = {"E  MAIN", "A  LEVEL", "B  PAN", "C  REV", "D  DLY"};

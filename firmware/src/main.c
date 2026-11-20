@@ -77,7 +77,9 @@ static void hexs(char *b, uint32_t v)
 static void smk_grid(void)
 {
     uint32_t l = ui.layer ? ui.layer : ui.ly;
-    smk_pad_grid = (uint8_t)(grid_on() || (name_on() && !ui.menu) || (l && l != LAYER_SCL));
+    smk_pad_grid = (uint8_t)(grid_on() || (name_on() && !ui.menu) || (l && l != LAYER_SCL) || esper_pad_mode);
+    if (esper_pad_mode)
+        smk_pad_piano = 0;                              /* (ESPER: drums or steps: pad p is white key p) */
 }
 
 /* ESPER: the SMK-37 Pro's 4 faders by FADER BANK (ui_input.c smk_fbank): E (at power-on) MASTER, DIST (every track's,

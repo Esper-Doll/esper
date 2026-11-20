@@ -25,7 +25,8 @@ the FM-1's names (HOME, SAVE, OCT-, OCT+, ...).
 | --- | --- |
 | Keys F3..G5 (the middle 27) | the FM-1's 27 keys, with velocity |
 | Keys C3..E3 and G#5..C6 (the outer 10) | more notes for the selected track, as keys (its chord, the drone latch, velocity); with HOME > KEYS SPLIT, C3..E3 play the split track, with LAYER both tracks |
-| 16 pads | the 16 white keys F3..G5, with velocity, low notes on the bottom row; where the keys are a grid (the DRUM grid, NAME, the layers) steps 1-8 are the top row and 9-16 the bottom row. Lit in the theme colour |
+| 16 pads | ESPER: the drum track (the first DRUM track) on every page but SEQ: its 8 sounds two pads each, side by side, KICK SNARE CLAP HAT CL on the bottom row, HAT OP TOM RIM BELL on the top; the left pad A, the right B (the sound's other GM note: KICK 35, SNARE 40, HAT CL 44, TOM 50, BELL 53; CLAP, HAT OP, RIM a ghost at half the velocity). Each sound its colour, B dimmer, a held pad bright. On SEQ > STEP: the 16 steps (a tap puts the cursor there, the keys write it; lit in the track's colour, the playhead white, past LEN dark), with the drums selected GHOULBOX's DRUM grid. Without a DRUM track, in NAME and in a layer: GHOULBOX's white keys. An armed drum track records the pads |
+| Keys | ESPER: the last melodic track selected, on every page (on SEQ the selected track's, whose steps they write); the wheels bend that track |
 | K1..K4 (top row) | ESPER: KNOB 1..4 of the page |
 | K5..K8 (bottom row) | ESPER: KNOB 5..8: the page's partner (ENV DEST under ENV, LFO 2 under LFO, EDIT 2 under EDIT 1, ...); on HOME the track's LEVEL, PAN, REV, MUTE; with a cranked GURDY, K8 on HOME is the crank. In the menu K5 moves the row and K6 the tab. MASTER is no knob (fader bank E, to come) |
 | FX, SCALE, CHORD, NOTE REPEAT, PARA, GLOBE | FX, SCL, ENV, LFO, EDIT, GLO |

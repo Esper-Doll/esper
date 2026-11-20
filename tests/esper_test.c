@@ -58,6 +58,12 @@ static void shot(const char *name)
         fwrite(px, 3, 1, f);
     }
     fclose(f);
+    snprintf(path, sizeof path, "%s/%s.pads", shots, name);   /* the 16 pads' colours (0..7 the top row) */
+    if ((f = fopen(path, "w"))) {
+        for (i = 0; i < 16u; i++)
+            fprintf(f, "%06x\n", padled_rgb[i]);
+        fclose(f);
+    }
 }
 static void result(const char *what, int ok, const char *note)
 {
@@ -423,6 +429,94 @@ static void check_faders(void)
     trk[0].p[P_LEVEL] = 104;
 }
 
+static int32_t peak_after(uint32_t t, uint32_t ms)   /* track t's loudest moment over ms */
+{
+    int32_t pk = 0;
+    uint32_t i;
+    for (i = 0; i < ms / 10u; i++) {
+        run_ms(10);
+        if (esper_peak(t) > pk)
+            pk = esper_peak(t);
+    }
+    return pk;
+}
+static void hit(uint32_t pad, int32_t *drum, int32_t *t1)  /* a pad hit: the drums' and T1's loudest after it */
+{
+    run_ms(400);
+    web_smk_pad(pad, 110);
+    *drum = peak_after(3, 60);
+    *t1 = esper_peak(0);
+    web_smk_pad(pad, 0);
+    run_ms(300);
+}
+static void check_pads(void)
+{
+    int32_t d, t1;
+    uint32_t i, ok, c0, c1, c8, c9;
+    char why[64];
+    if (song.playing)
+        tap(16);
+    web_test_heavy();                              /* T1 FM6 PAD, T2 PHYS, T3 GRAIN, T4 DRUM */
+    go_home();
+    while (song.sel)
+        tap(SMK_BTN_KNOB_BANK);
+    run_ms(300);
+    result("7 the drum track is T4 (the first DRUM track)", esper_drum_t == 3u, 0);
+    hit(8, &d, &t1);                               /* bottom left: KICK A */
+    snprintf(why, sizeof why, "drums %d, T1 %d", (int)d, (int)t1);
+    result("7a HOME, T1 selected: a pad plays the drums, not T1", esper_pad_mode == 1u && d > 64 && t1 < 64, why);
+    hit(9, &d, &t1);                               /* KICK B (GM 35) */
+    result("7a the B pad plays too", d > 64, 0);
+    tap(9);                                        /* CHORD: ENV */
+    hit(14, &d, &t1);                              /* HAT CL A */
+    result("7a on ENV too", esper_pad_mode == 1u && d > 64 && t1 < 64, 0);
+    tap(12);
+    tap(SMK_BTN_KNOB_BANK), tap(SMK_BTN_KNOB_BANK), tap(SMK_BTN_KNOB_BANK);   /* T4 (the drums) to edit */
+    run_ms(400);
+    web_smk_key(SMK_KEY_F3 + 7u, 100);             /* a key: T3, the last melodic track KNOB BANK passed */
+    t1 = peak_after(2, 200);
+    d = esper_peak(3);
+    web_smk_key(SMK_KEY_F3 + 7u, 0);
+    run_ms(300);
+    snprintf(why, sizeof why, "keys' track T%u, its peak %d, drums %d", esper_play_t + 1u, (int)t1, (int)d);
+    result("7b the drums selected to edit: the keys play the last melodic track (T3)",
+           song.sel == 3u && esper_play_t == 2u && t1 > 64 && d < 64, why);
+    /* LEDs, the drums */
+    c0 = padled_rgb[0], c1 = padled_rgb[1], c8 = padled_rgb[8], c9 = padled_rgb[9];
+    ok = c8 != c0 && (c8 >> 16) > (c9 >> 16) && (c0 & 255u) > (c1 & 255u) && c8 && c9;
+    snprintf(why, sizeof why, "kick A %06x B %06x, hat op A %06x B %06x", c8, c9, c0, c1);
+    result("8a drums: each sound its colour, the B pad dimmer", ok, why);
+    shot("14_pads_drums");
+    /* SEQ: the DRUM grid with the drums selected; the steps with T1 */
+    tap(15);                                       /* SEQ: STEP */
+    run_ms(200);
+    {
+        uint32_t lane = ui.lane, h0 = trk[3].step[5].hit;
+        web_smk_pad(5, 100), run_ms(60), web_smk_pad(5, 0), run_ms(200);
+        result("7c SEQ with the drums: GHOULBOX's DRUM grid, pad 6 sets step 6 of the lane",
+               esper_pad_mode == 0u && grid_on() && ((trk[3].step[5].hit ^ h0) >> lane & 1u), 0);
+        web_smk_pad(5, 100), run_ms(60), web_smk_pad(5, 0), run_ms(200);   /* (back) */
+    }
+    tap(12);
+    tap(SMK_BTN_KNOB_BANK);                        /* T1 */
+    tap(15);
+    run_ms(200);
+    trk[0].p[P_SLEN] = 12;
+    hit(6, &d, &t1);                               /* pad 7: step 7 */
+    snprintf(why, sizeof why, "mode %u cursor %u drums %d T1 %d", esper_pad_mode, ui.cursor, (int)d, (int)t1);
+    result("7d SEQ with T1: pad 7 puts the cursor on step 7, no sound", esper_pad_mode == 2u && ui.cursor == 6u && d < 64,
+           why);
+    run_ms(100);
+    for (i = 12, ok = 1; i < 16u; i++)
+        ok &= padled_rgb[i] == 0u;
+    ok &= padled_rgb[6] != padled_rgb[2] && padled_rgb[2] != 0u;
+    result("8b steps: lit in T1's colour, the cursor apart, past LEN dark", ok, 0);
+    shot("15_pads_steps");
+    trk[0].p[P_SLEN] = 16;
+    tap(12);
+    go_home();
+}
+
 static void check_phase1(void)
 {
     check_faders();
@@ -430,8 +524,7 @@ static void check_phase1(void)
     check_menu();
     check_knobs();
     check_track_cycle();
-    todo("7 pads play the drum track everywhere but SEQ, where they set steps", "pads play the selected track");
-    todo("8 pad LEDs show the role of each page", "the theme colour on the white keys");
+    check_pads();
 }
 
 int main(int argc, char **argv)

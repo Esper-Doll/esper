@@ -720,6 +720,60 @@ static void key_off_from(track_t *t, const uint8_t *chord, uint8_t *chn)
     }
 }
 static void key_off(uint32_t k, track_t *t) { key_off_from(t, kb_chord[k], &kb_chn[k]); }
+#if BOARD_SMK37
+/* ESPER: the pads and the keys' track. The UI (ui_input.c esper_tracks) sets which track the drums are (esper_drum_t:
+ * the first DRUM track, ESPER_NO_DRUM none), which the keys play (esper_play_t: the last melodic track selected) and
+ * what the pads are (esper_pad_mode):
+ *   0  white keys, as GHOULBOX's (the DRUM grid on SEQ, NAME, a layer's tiles, no DRUM track): through fm1_in.notes
+ *   1  the drums: 8 sounds (the DRUM lanes) x 2 pads, side by side, lanes 1..4 on the bottom row, 5..8 on the top; the
+ *      left pad of a pair A (the lane's own GM note), the right B: the lane's other GM note where the map has one
+ *      (KICK 35, SNARE 40, HAT CL 44, TOM 50, BELL 53), else A's note as a ghost (half the velocity: CLAP, HAT OP, RIM)
+ *   2  steps (SEQ > STEP on a melodic track): the UI's (ui_input.c esper_pad_steps), no sound
+ * In modes 1 and 2 the pads are left out of the keys (keyboard_block reads fm1_in.knotes) and laid out as the grid
+ * (main.c smk_grid), so pad p is white key p. A hit plays through key_on_to, so an armed DRUM track records it.
+ * esper_pad_cnt[p] counts the presses (the UI compares: no lock) */
+#define ESPER_NO_DRUM 0xFFu
+static volatile uint8_t esper_pad_mode, esper_drum_t = ESPER_NO_DRUM, esper_play_t;
+static volatile uint8_t esper_pad_cnt[SMK_NPAD];
+static uint8_t esper_pchord[SMK_NPAD][CHORD_MAX], esper_pchn[SMK_NPAD], esper_ptrk[SMK_NPAD];
+static uint32_t esper_pprev;
+static const uint8_t ESPER_B_NOTE[NLANE] = {35, 40, 39, 44, 46, 50, 37, 53};   /* (CLAP, HAT OP, RIM: A's, a ghost) */
+static uint32_t esper_pad_lane(uint32_t p) { return (p < 8u ? 4u : 0u) + (p % 8u) / 2u; }   /* B: p & 1 */
+static uint32_t esper_pad_of(uint32_t n)        /* the pad whose white key is note key n (the grid layout), 16 none */
+{
+    uint32_t p;
+    for (p = 0; p < SMK_NPAD && SMK_WHITE_NOTE[p] != n; p++)
+        ;
+    return p;
+}
+static void esper_pads_block(void)
+{
+    uint32_t cur = fm1_in.pnotes, ch = cur ^ esper_pprev, n, p, d = esper_drum_t;
+    esper_pprev = cur;
+    for (n = 0; ch && n < 27u; n++) {
+        if (!((ch >> n) & 1u) || (p = esper_pad_of(n)) >= SMK_NPAD)
+            continue;
+        if ((cur >> n) & 1u) {
+            esper_pad_cnt[p]++;
+            if (esper_pad_mode != 1u || d >= NTRK || kb_boot_hold || kb_asleep || esper_ptrk[p])
+                continue;
+            {
+                uint32_t l = esper_pad_lane(p), b = p & 1u, note = b ? ESPER_B_NOTE[l] : DRUM_LANE_NOTE[l];
+                uint32_t v = key_vel(n);
+                key_on_v = b && note == DRUM_LANE_NOTE[l] ? (v + 1u) / 2u : v;
+                esper_ptrk[p] = (uint8_t)(d + 1u);
+                key_on_to(&trk[d], note, esper_pchord[p], &esper_pchn[p]);
+            }
+        } else if (esper_ptrk[p]) {
+            key_off_from(&trk[(esper_ptrk[p] - 1u) % NTRK], esper_pchord[p], &esper_pchn[p]);
+            esper_ptrk[p] = 0;
+        }
+    }
+}
+/* the track key k plays: the edit track on the SEQ pages and in the grids (the keys enter its steps), else the last
+ * melodic track selected */
+static uint32_t esper_key_trk(void) { return song.seq_mode || song.grid ? song.sel : esper_play_t % NTRK; }
+#endif
 
 /* GHOULBOX 2.1: HOME > KEYS. SPLIT: key k below the KSPLIT key plays KTRK instead of the selected track; LAYER: every
  * key plays KTRK too (not when it is the selected one). Neither on the SEQ pages (the keys enter steps there: what is
@@ -786,7 +840,7 @@ static void ext_keys_block(void)
         if (ext_trk[x] || ext_trk2[x] || kb_boot_hold || kb_asleep || song.grid || (fm1_in.buttons & kb_mask) || kb_lock)
             continue;
         key_on_v = v;
-        tr = song.sel % NTRK;
+        tr = esper_key_trk();                    /* ESPER: the keys' track */
         if (rel < 0 && song.g[G_KMODE] == 2 && keys_on()) {      /* KEYS SPLIT: below the split */
             tr = keys_trk();
             n = keys_note(tr, (uint32_t)rel);
@@ -810,9 +864,15 @@ static void ext_keys_block(void)
 
 static void keyboard_block(void)
 {
+#if BOARD_SMK37
+    uint32_t cur, ch, k;
+#else
     uint32_t cur = fm1_in.notes, ch, k;
+#endif
     uint32_t lay, fx, mute;
 #if BOARD_SMK37
+    esper_pads_block();                          /* ESPER: the pads (drums, steps) */
+    cur = esper_pad_mode ? fm1_in.knotes : fm1_in.notes;
     ext_keys_block();
 #endif
     ch = cur ^ kb_prev;                          /* keys also sound while entering steps */
@@ -834,7 +894,11 @@ static void keyboard_block(void)
         if (!((ch >> k) & 1u))
             continue;
         if ((cur >> k) & 1u) {                    /* the selected track; the key-up goes to the same one */
+#if BOARD_SMK37
+            kb_trk[k] = (uint8_t)esper_key_trk(); /* ESPER: the keys' track (the drums are the pads') */
+#else
             kb_trk[k] = song.sel;
+#endif
             kb_trk2[k] = 0;                       /* (GHOULBOX 2.1: no second sound unless KEYS LAYER gives one) */
 #if BOARD_SMK37
             key_on_v = key_vel(k);                /* (its velocity: key_on_to) */
@@ -1293,7 +1357,7 @@ static void smk_wheels_block(void)
 {
     static uint8_t prev = 0xFF, lm = 0xFF;
     static int32_t lb = 0x7FFFFFFF;
-    uint32_t sel = song.sel % NTRK, mc = trk_midi_ch(sel), m = smk_modw;
+    uint32_t sel = esper_key_trk(), mc = trk_midi_ch(sel), m = smk_modw;   /* ESPER: the keys' track */
     int32_t b = smk_bend14;
     if (sel != prev) {
         if (prev < NTRK) {
