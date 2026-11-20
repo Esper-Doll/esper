@@ -130,6 +130,10 @@ typedef struct {
     motion_store_t motion;
     uint8_t fm6[NTRK][FM6_PACKED];             /* each track's FM6 patch, packed (eng_fm6.c) */
     char name[PROJ_NAME_LEN];                  /* the project's name: upper-case ASCII 32..126, 0-padded; "" = none */
+#if BOARD_SMK37
+    uint8_t mut[NTRK][2];                      /* ESPER: MUTATE per track (PROJ_MUT_OFF): SOUND | PATTERN << 3 | MODE << 6,
+                                                * AMOUNT + 1 (0: none stored, the defaults) */
+#endif
     uint32_t sum;
 } project_t;
 /* Historical FUN5/6 types are frozen, independent of today's P_COUNT/step_t. */
@@ -166,6 +170,16 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * KEYS OFF, its defaults) or 1 + MODE + 3 x (TRK + 4 x (OCT + 5 x SPLIT)), up to 1440. Track parameters can still
  * grow by two (8 bytes) before it */
 #define PROJ_KEYS_OFF (PROJ_AMB_OFF - 2u)
+/* ESPER: MUTATE's settings, two bytes a track below the KEYS word (project_t.mut; 0, every save before: MUTATE off). The
+ * music above ends before them (PROJ_DATA_END) */
+#if BOARD_SMK37
+#define PROJ_MUT_OFF (PROJ_KEYS_OFF - 2u * NTRK)
+#define PROJ_DATA_END PROJ_MUT_OFF
+#define PROJ_TAIL_V10 (4u + 2u * NTRK)
+#else
+#define PROJ_DATA_END PROJ_KEYS_OFF
+#define PROJ_TAIL_V10 4u
+#endif
 typedef union { uint32_t align; uint8_t raw[PROJ_STORE_SIZE]; } project_store_t;
 #if BOARD_SMK37
 _Static_assert(PROJ_NG == 27u && G_COUNT == PROJ_NG + 7u, "FUN7 globals retain original IDs; GHOULBOX's six and ESPER's RTUNE in the tail");
@@ -618,6 +632,10 @@ static int proj_pack(project_store_t *out, const project_t *q)
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
     if (q->g[G_AMB] < 0 || q->g[G_AMB] > 127 || q->g[G_CRKL] < 0 || q->g[G_CRKL] > 127) return 0;
     memcpy(b + 8, q->g, PROJ_NG * sizeof q->g[0]); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = P_COUNT;
+#if BOARD_SMK37
+    b[65] = (uint8_t)(clamp(q->g[G_RTUNE], 0, 127) + 1);   /* ESPER: the reverb's TUNE + 1 in the header's reserved
+                                                         * byte (0 in every save before: the default) */
+#endif
     for (t = 0; t < NTRK; t++) {
         for (i = 0; i < P_COUNT; i++) {
             if (q->t[t].p[i] < -64 || q->t[t].p[i] > 127) return 0;
@@ -639,7 +657,13 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof q->chain + sizeof q->motion > PROJ_KEYS_OFF) return 0;
+    if (pos + sizeof q->chain + sizeof q->motion > PROJ_DATA_END) return 0;
+#if BOARD_SMK37
+    for (t = 0; t < NTRK; t++) {                        /* ESPER: MUTATE (PROJ_MUT_OFF) */
+        b[PROJ_MUT_OFF + 2u * t] = q->mut[t][0] & 0x7Fu;
+        b[PROJ_MUT_OFF + 2u * t + 1u] = q->mut[t][1];
+    }
+#endif
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
     memcpy(b + pos, &q->motion, sizeof q->motion);
     b[PROJ_AMB_OFF] = (uint8_t)(q->g[G_AMB] + 1); b[PROJ_AMB_OFF + 1u] = (uint8_t)(q->g[G_CRKL] + 1);   /* GHOULBOX */
@@ -704,12 +728,23 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     memcpy(&magic, b, 4); memcpy(&size, b + 4, 4); memcpy(&sum, b + st - 4u, 4);
     if (magic != (v7 ? PROJ_MAGIC_V7 : st == PROJ_STORE_V8 ? PROJ_MAGIC_V8 : st == PROJ_STORE_V9 ? PROJ_MAGIC_V9 : PROJ_MAGIC) ||
         size != st || sum != proj_hash(b, st - 4u) ||
-        np < 8u || np > P_COUNT || 68u + NTRK * (np + 2u + NSTEP * 9u) + chn + mot > end - (v10 ? 4u : 0u))   /* (FUN10:
-                                                         * GHOULBOX's ambience and KEYS, PROJ_AMB_OFF, PROJ_KEYS_OFF) */
-        return 0;
+        np < 8u || np > P_COUNT || 68u + NTRK * (np + 2u + NSTEP * 9u) + chn + mot > end - (v10 ? PROJ_TAIL_V10 : 0u))
+        return 0;                                       /* (FUN10: GHOULBOX's ambience and KEYS, PROJ_AMB_OFF,
+                                                         * PROJ_KEYS_OFF; ESPER's MUTATE, PROJ_MUT_OFF) */
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
+#if BOARD_SMK37
+    if (v10)
+        for (t = 0; t < NTRK; t++) {                    /* ESPER: MUTATE (0: none stored) */
+            q->mut[t][0] = b[PROJ_MUT_OFF + 2u * t] & 0x7Fu;
+            q->mut[t][1] = b[PROJ_MUT_OFF + 2u * t + 1u];
+        }
+#endif
     memcpy(q->g, b + 8, PROJ_NG * sizeof q->g[0]); q->sel = b[62]; q->parts = b[63]; q->phys = b[64];
     proj_g_rest(q->g);
+#if BOARD_SMK37
+    if (b[65])                                          /* ESPER: the reverb's TUNE (0: none stored, the default) */
+        q->g[G_RTUNE] = (int16_t)(b[65] > 128u ? 127u : b[65] - 1u);
+#endif
     if (v10 && b[PROJ_AMB_OFF])                         /* GHOULBOX: the ambience (0: none stored, the default) */
         q->g[G_AMB] = (int16_t)(b[PROJ_AMB_OFF] - 1u);
     if (v10 && b[PROJ_AMB_OFF + 1u])
@@ -883,7 +918,16 @@ static void project_capture(project_t *p)
         p->t[i].engine = trk[i].eng_req;
         p->t[i].preset = trk[i].preset;
         memcpy(p->t[i].step, trk[i].step, sizeof trk[i].step);
+#if BOARD_SMK37
+        if (trk[i].eng_req % NENGINES == ENGI_DRUM)     /* ESPER: the drum track's kit in its (unused) patch slot */
+            dk_pack(p->fm6[i]);
+        else
+#endif
         fm6_pack(fm6_patch[i], p->fm6[i]);
+#if BOARD_SMK37
+        p->mut[i][0] = (uint8_t)((mu[i].snd % 7u) | (mu[i].pat % 7u) << 3 | (mu[i].mode & 1u) << 6);   /* ESPER: MUTATE */
+        p->mut[i][1] = (uint8_t)(mu[i].amt + 1u);
+#endif
     }
     p->motion = motion;
     motion_unguard(f);
@@ -1025,6 +1069,19 @@ static int project_restore_runtime(const project_t *input)
     if (!proj_ok(input) || !proj_engines_ok(input)) return 1;
     mom_back(0);                                  /* (ui_input.c MOMENTARY: the values as they were, then the load) */
     memset(drum_mute, 0, sizeof drum_mute);       /* (1.4.1: the DRUM lanes' mutes, performance state) */
+#if BOARD_SMK37
+    {                                             /* ESPER: MUTATE as the project has it (none stored: off), no anchor */
+        uint32_t k;
+        for (k = 0; k < NTRK; k++) {
+            uint32_t a = input->mut[k][0], m = input->mut[k][1];
+            mu[k].snd = (uint8_t)(m ? (a & 7u) % 7u : 0u);
+            mu[k].pat = (uint8_t)(m ? ((a >> 3) & 7u) % 7u : 0u);
+            mu[k].mode = (uint8_t)(m ? (a >> 6) & 1u : 0u);
+            mu[k].amt = (uint8_t)(m ? (m - 1u > 127u ? 127u : m - 1u) : MU_AMT_DEF);
+            mu_anc_ok[k] = 0;
+        }
+    }
+#endif
     if (p != input) memcpy(p, input, sizeof *p);
     proj_drums_to_part(p);                              /* a RAM slot of firmware before 1.0 */
     proj_phys(p);                                       /* .. before PHYS lost DUST and DRUM */
@@ -1058,6 +1115,14 @@ static int project_restore_runtime(const project_t *input)
         proj_steps(t->step);
         {   /* the project's own FM6 patch, never reloaded from SLOT: F n if it is that factory patch, else OWN */
             uint8_t v[FP_SIZE + 1u];
+#if BOARD_SMK37
+            if (e == ENGI_DRUM) {                       /* ESPER: the drum track's slot holds its kit (dk_pack); a
+                                                         * project from before: the kit KIT names. The patch: init */
+                if (!dk_unpack(p->fm6[k], (uint32_t)t->p[P_E0]))
+                    dk_reset();
+                fm6_unpack(FM6_INIT, v);
+            } else
+#endif
             fm6_unpack(p->fm6[k], v);
             fm6_set_patch(k, v);
             fm6_adopt(k);

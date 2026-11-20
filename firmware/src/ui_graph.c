@@ -14,6 +14,10 @@ static int32_t panel_x0 = 10, panel_w = 220;         /* GHOULBOX: the graphs' in
 /* the height ADSR and LFO are drawn on: 100 px, or (MENU > LARGE's strip: draw_graph) the strip's ~ 56 */
 static int32_t graph_ht = 100;
 #include "ui_fm6op.c"                                /* EDIT > OPERATOR, OP ENV, OPERATOR 2: FM6's operators (their charts below) */
+#if BOARD_SMK37
+#include "ui_drumx.c"                                /* ESPER: EDIT > DRUM A, DRUM B: the struck drum's two patches */
+#include "esper_gen.c"                               /* ESPER: SEQ > MUTATE, EUCLID (after JIANT's) */
+#endif
 
 /* Matches voice.c: attack is linear, decay and release are exponential
  * (env += (target - env) * k each tick, ~99 % after the set time). Time

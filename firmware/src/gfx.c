@@ -137,39 +137,72 @@ static uint32_t ux_luma(uint16_t c)        /* 0..255 */
 }
 
 #if BOARD_SMK37
-/* ESPER: one look, whatever MENU > COLOR says: black, red, a pinkish white; the accent (the one active thing: the knob
- * just turned, the cursor, the playhead) is the selected track's colour (ui_draw.c style_apply sets esper_accent) */
+/* ESPER: its themes, MENU > COLOR's (the setting's palette index, mod ESPER_NTHEME): a background, the frame colour (the
+ * ring, its star and rings, the labels, the drum track), the text, and the three melodic tracks' colours (esper_ring.c
+ * esper_tcol; the pads' too). Every other shade is the frame's over the background (the ratios of ESPER's red). The
+ * accent (the one active thing: the knob just turned, the cursor, the playhead) is the selected track's colour (ui_draw.c
+ * style_apply sets esper_accent) */
+typedef struct { const char *name; uint8_t bg[3], frame[3], text[3], tc[3][3]; } esper_theme_t;
+static const esper_theme_t ESPER_THEMES[] = {
+    {"ESPER", {0, 0, 0}, {255, 32, 32}, {255, 228, 228}, {{255, 43, 214}, {34, 232, 255}, {122, 154, 46}}},
+    {"ACID", {0, 0, 0}, {150, 255, 0}, {236, 255, 214}, {{255, 40, 170}, {0, 210, 255}, {255, 140, 0}}},
+    {"COBALT", {0, 2, 12}, {40, 110, 255}, {222, 232, 255}, {{255, 180, 40}, {60, 255, 170}, {255, 80, 130}}},
+    {"AMBER", {6, 2, 0}, {255, 140, 0}, {255, 236, 204}, {{255, 64, 48}, {255, 230, 90}, {70, 220, 200}}},
+    {"RUST", {8, 4, 2}, {214, 92, 32}, {236, 220, 200}, {{110, 160, 210}, {226, 212, 170}, {130, 160, 60}}},
+    {"TOXIC", {0, 4, 0}, {0, 255, 110}, {214, 255, 230}, {{190, 70, 255}, {255, 236, 0}, {255, 70, 70}}},
+    {"ICE", {0, 6, 12}, {120, 226, 255}, {232, 250, 255}, {{176, 110, 255}, {255, 120, 200}, {170, 255, 90}}},
+    {"MONO", {0, 0, 0}, {230, 230, 230}, {255, 255, 255}, {{255, 255, 255}, {170, 170, 170}, {110, 110, 110}}},
+};
+#define ESPER_NTHEME ((uint32_t)(sizeof ESPER_THEMES / sizeof ESPER_THEMES[0]))
+_Static_assert(ESPER_NTHEME <= UI_NPALETTES, "a theme index is a stored palette index");
+/* the ring's colours (esper_ring.c E_*, ESPER_TC), the theme's */
+static struct { uint16_t black, red, dark, mid, white, rip1, rip2, star1, star2, tc[3]; } ec;
 static uint16_t esper_accent = RGB(255, 43, 214);
-static void esper_palette(void)
+#define ERGB(c) RGB((c)[0], (c)[1], (c)[2])
+static void esper_palette(uint32_t i)
 {
+    const esper_theme_t *t = &ESPER_THEMES[i % ESPER_NTHEME];
+    uint16_t bg = ERGB(t->bg), fr = ERGB(t->frame), tx = ERGB(t->text);
+    uint32_t k;
+    ec.black = bg;
+    ec.red = fr;
+    ec.white = tx;
+    ec.dark = ux_mix(bg, fr, 24);
+    ec.mid = ux_mix(bg, fr, 63);
+    ec.rip1 = ux_mix(bg, fr, 16);
+    ec.rip2 = ux_mix(bg, fr, 10);
+    ec.star1 = ux_mix(bg, fr, 48);
+    ec.star2 = ux_mix(bg, fr, 29);
+    for (k = 0; k < 3u; k++)
+        ec.tc[k] = ERGB(t->tc[k]);
     ux.mono = 0;
-    ux.bg = RGB(0, 0, 0);
-    ux.surf = ux.style ? ux.bg : RGB(14, 0, 2);
-    ux.text = RGB(255, 228, 228);
-    ux.theme = RGB(255, 32, 32);
+    ux.bg = bg;
+    ux.surf = ux.style ? bg : ux_mix(bg, fr, 5);
+    ux.text = tx;
+    ux.theme = fr;
     ux.accent = esper_accent;
-    ux.mid = RGB(170, 16, 16);
-    ux.dim = RGB(80, 0, 0);
-    ux.line = RGB(52, 0, 0);
-    ux.sel = RGB(150, 0, 0);
-    ux.tint = RGB(34, 0, 0);
-    ux.ink = RGB(0, 0, 0);
-    ux.raise = RGB(40, 4, 6);
-    ux.key = RGB(220, 24, 24);
-    ux.lane = RGB(30, 0, 2);
-    ux.grid = RGB(36, 6, 6);
+    ux.mid = ux_mix(bg, fr, 67);
+    ux.dim = ux_mix(bg, fr, 31);
+    ux.line = ux_mix(bg, fr, 20);
+    ux.sel = ux_mix(bg, fr, 59);
+    ux.tint = ux_mix(bg, fr, 13);
+    ux.ink = bg;
+    ux.raise = ux_mix(ux_mix(bg, fr, 15), tx, 3);
+    ux.key = ux_mix(bg, fr, 86);
+    ux.lane = ux_mix(bg, fr, 12);
+    ux.grid = ux_mix(ux_mix(bg, fr, 14), tx, 3);
     ux.stone = ux.surf;
-    ux.edge = RGB(110, 0, 0);
+    ux.edge = ux_mix(bg, fr, 43);
     ux.light = 0;
-    ux.rec = RGB(255, 255, 255);                         /* (REC: white, apart from every red) */
+    ux.rec = i % ESPER_NTHEME == 7u ? RGB(255, 40, 40) : RGB(255, 255, 255);   /* (REC: white, apart from the frame;
+                                                          * MONO's: red) */
     ux.gen++;
 }
 #endif
 static void palette_set(uint32_t i)
 {
 #if BOARD_SMK37
-    (void)i;
-    esper_palette();
+    esper_palette(i);                            /* ESPER: its themes (MENU > COLOR) */
 #else
     const ui_pal_t *p = &UI_PALETTES[i % NPALETTES];
     i %= NPALETTES;

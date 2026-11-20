@@ -44,6 +44,14 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"M. Geisler (genkigenki)", MC_TEXT},
     {"https://github.com/genkigenki/Felucca", MC_URL},
     {"", MC_TEXT},
+    {"DRUM-X (JIANT FM)", MC_TITLE},        /* ESPER phase 2: eng_drumx.c, drumx_voice.c */
+    {"Juan Ignacio Antonucci (juanjiant-bit): the DRUM-X voice and its factory kits, GPL-3.0", MC_TEXT},
+    {"https://github.com/juanjiant-bit/JIANT", MC_URL},
+    {"", MC_TEXT},
+    {"SKIFF", MC_TITLE},
+    {"illuminus5: the DRUM-X engine wrapper, GPL-3.0", MC_TEXT},
+    {"https://github.com/illuminus5/skiff", MC_URL},
+    {"", MC_TEXT},
 #endif
     {"H\xFCgelton Instruments", MC_TITLE},  /* Felucca's own: above; these are ours too */
     {"Leo Kuroshita", MC_TEXT},

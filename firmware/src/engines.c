@@ -165,9 +165,28 @@ static uint32_t eng_rank(uint32_t e)
         ;
     return n < NENG_SHOWN ? n : 0u;
 }
+#if BOARD_SMK37
+/* ESPER: track 4 is the drum track: DRUM only, and DRUM nowhere else (the engine lists, the presets, the user presets
+ * of each; ui.c esper_drum_rule puts back whatever a project, a user preset, undo or the editor brings) */
+#define ESPER_DRUM_TRK 3u
+static int esper_eng_allowed(uint32_t tr, uint32_t e)
+{
+    return (tr % NTRK == ESPER_DRUM_TRK) == (e % NENGINES == ENGI_DRUM);
+}
+#endif
 static uint32_t eng_step(uint32_t e, int32_t dir)
 {
+#if BOARD_SMK37
+    uint32_t n;
+    for (n = 0; n < NENG_SHOWN; n++) {           /* (the next one the selected track may play) */
+        e = eng_vis((eng_rank(e % NENGINES) + (dir > 0 ? 1u : NENG_SHOWN - 1u)) % NENG_SHOWN);
+        if (esper_eng_allowed(song.sel, e))
+            break;
+    }
+    return e;
+#else
     return eng_vis((eng_rank(e % NENGINES) + (dir > 0 ? 1u : NENG_SHOWN - 1u)) % NENG_SHOWN);
+#endif
 }
 
 /* factory sequence patterns: SAVE > PHRASES loads one into the selected track (ui.c pat_load); a preset

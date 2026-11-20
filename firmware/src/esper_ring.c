@@ -4,7 +4,7 @@
  * ESPER: GPL-3.0-only */
 /* ESPER (SMK-37 Pro): the page as a ring of 8 knobs, red and black, pixel art. Included by ui_draw.c (BOARD_SMK37).
  *
- *   - the knobs: K1..K4 (the top row) on the upper arc left to right, K5..K8 (the bottom row) on the lower arc; each a
+ *   - the knobs: K1..K8 clockwise round a clock face, K1 at 1 o'clock, K8 at 11 (ESPER_POS); each a
  *     disc with its label and value (VT323, crisp), its value arc around it in the selected track's colour; the knob
  *     just turned filled with that colour; a knob with nothing here a dashed circle. The texts are draw_columns' own
  *     (draw_column's capture: esper_k), for the page and for its partner (ui_input.c esper_pair), HOME's partner the
@@ -15,20 +15,21 @@
  *   - the centre: the knob just turned (label, value large, unit), else the page's title and PAGE n/m;
  *   - the header: the track and its sound in its colour (a message instead while there is one), the tempo; the
  *     footer: the four tracks as dots (large the selected, lit playing), PAGE n/m.
- * Track colours: a DRUM track red, the others magenta, cyan, army green in track order. The frame (rings, star,
- * labels) is always red. Drawn whole in two 240 x 120 strips (no framebuffer), about 12 times a second and at once
+ * Track colours: a DRUM track the frame colour, the others the theme's three in track order (ESPER: magenta, cyan, army
+ * green). The frame (rings, star, labels) the theme's frame colour (MENU > COLOR: gfx.c ESPER_THEMES). Drawn whole in two 240 x 120 strips (no framebuffer), about 12 times a second and at once
  * when the page changes. */
 
-#define E_BLACK RGB(0, 0, 0)
-#define E_RED RGB(255, 32, 32)
-#define E_DARK RGB(60, 0, 0)
-#define E_MID RGB(160, 0, 0)
-#define E_WHITE RGB(255, 228, 228)
-#define E_RIP1 RGB(42, 0, 0)
-#define E_RIP2 RGB(26, 0, 0)
-#define E_STAR1 RGB(122, 0, 0)
-#define E_STAR2 RGB(74, 0, 0)
-static const uint16_t ESPER_TC[3] = {RGB(255, 43, 214), RGB(34, 232, 255), RGB(122, 154, 46)};
+/* the theme's colours (MENU > COLOR: gfx.c ESPER_THEMES, esper_palette); "red" the frame colour, "black" the background */
+#define E_BLACK (ec.black)
+#define E_RED (ec.red)
+#define E_DARK (ec.dark)
+#define E_MID (ec.mid)
+#define E_WHITE (ec.white)
+#define E_RIP1 (ec.rip1)
+#define E_RIP2 (ec.rip2)
+#define E_STAR1 (ec.star1)
+#define E_STAR2 (ec.star2)
+#define ESPER_TC (ec.tc)
 
 #define E_CX 120
 #define E_CY 124
@@ -36,10 +37,11 @@ static const uint16_t ESPER_TC[3] = {RGB(255, 43, 214), RGB(34, 232, 255), RGB(1
 #define E_KR 19                    /* a knob's disc */
 #define E_AR 22                    /* its value arc */
 #define E_FPS_MS 80u               /* the animation: a frame each 80 ms */
-/* K1..K8: -160, -120, -60, -20 degrees (the upper arc), 160, 120, 60, 20 (the lower), round E_CX, E_CY at E_R */
-static const int16_t ESPER_POS[8][2] = {{39, 95}, {77, 50}, {163, 50}, {201, 95},
-                                        {39, 153}, {77, 198}, {163, 198}, {201, 153}};
-static const uint8_t ESPER_RING[8] = {0, 1, 2, 3, 7, 6, 5, 4};   /* the knobs round the circle, for the star */
+/* K1..K8 clockwise round the clock face, K1 at 1 o'clock: 22.5 + 45 k degrees from 12, round E_CX, E_CY at 84 px (a
+ * little inside E_R: the bottom pair clears the footer) */
+static const int16_t ESPER_POS[8][2] = {{152, 46}, {198, 92}, {198, 156}, {152, 202},
+                                        {88, 202}, {42, 156}, {42, 92}, {88, 46}};
+static const uint8_t ESPER_RING[8] = {0, 1, 2, 3, 4, 5, 6, 7};   /* the knobs round the circle, for the star */
 
 #ifndef ESPER_NONE
 #define ESPER_NONE 0xFFu
@@ -48,7 +50,6 @@ static const uint8_t ESPER_RING[8] = {0, 1, 2, 3, 7, 6, 5, 4};   /* the knobs ro
 static uint32_t esper_pair(uint32_t page);       /* (ui_input.c) */
 static int esper_crank_live(void);
 static uint8_t esper_was_ring;
-static uint32_t esper_w0;                        /* the scopes' write point, once per frame (both strips the same) */
 
 /* --------------------------------------------------------------- colours --- */
 static uint16_t esper_dim(uint16_t c, uint32_t k)          /* c at k / 256 */
@@ -188,6 +189,8 @@ static int esper_ring_page(void)                 /* the pages the ring draws (th
     switch (pg->graph) {
     case GR_NONE: case GR_ADSR: case GR_LFO: case GR_FX: case GR_SCALE: case GR_CHORD: case GR_ARP: case GR_SLCR:
     case GR_TRK:
+    case GR_DXA: case GR_DXA2: case GR_DXB: case GR_DXB2:   /* (DRUM A / B: 8 knobs each) */
+    case GR_MUT: case GR_EUC: case GR_EUC2:                 /* (MUTATE, EUCLID) */
         return 1;
     default:
         return 0;
@@ -208,13 +211,29 @@ static int32_t esper_peak(uint32_t t)            /* a track's scope: its peak no
     }
     return pk;
 }
-static void esper_wave(uint32_t t, uint16_t c, int32_t pk)
+/* the frame's waves, taken once before its two strips (esper_snap): drawn from the live buffer, the bottom strip
+ * read it a few ms after the top one, the audio writing on meanwhile (and each strip its own peak): the wave broke at
+ * the seam, y 120 */
+#define ESPER_WN 120u                                /* a point every 2 px */
+static uint8_t esper_wy[NTRK][ESPER_WN];         /* each point's y */
+static int32_t esper_pk[NTRK];                   /* each track's peak, that frame */
+static void esper_snap(void)
 {
-    uint32_t x, w0 = esper_w0;
-    int32_t py = 0, y, sc = pk > 4000 ? pk : 4000;           /* (quiet tracks drawn quiet) */
+    uint32_t t, x, w0 = esper_sw;
+    for (t = 0; t < NTRK; t++) {
+        int32_t pk = esper_pk[t] = esper_peak(t), sc = pk > 4000 ? pk : 4000;   /* (quiet tracks drawn quiet) */
+        for (x = 0; x < ESPER_WN; x++) {
+            int32_t v = esper_scope[t][(w0 + x * 2u * ESPER_SCN / 240u) & (ESPER_SCN - 1u)];
+            esper_wy[t][x] = (uint8_t)clamp(E_CY - v * 50 / sc, 0, 239);
+        }
+    }
+}
+static void esper_wave(uint32_t t, uint16_t c)
+{
+    uint32_t x;
+    int32_t py = 0, y;
     for (x = 0; x < 240u; x += 2u) {
-        int32_t v = esper_scope[t][(w0 + x * ESPER_SCN / 240u) & (ESPER_SCN - 1u)];
-        y = E_CY - v * 50 / sc;
+        y = esper_wy[t][x >> 1];
         if (x)
             cv_line((int32_t)x - 2, py, (int32_t)x, y, c);
         py = y;
@@ -265,12 +284,12 @@ static void esper_strip(int32_t y0, uint32_t hot)
             esper_circ(E_CX, E_CY, r, r < 60 ? E_RIP1 : E_RIP2, 0);
     }
     for (i = 0; i < NTRK; i++)
-        pk[i] = esper_peak(i);
+        pk[i] = esper_pk[i];
     for (i = 0; i < NTRK; i++)                   /* the tracks' waves, the selected one last */
         if (i != sel && pk[i] > 16)
-            esper_wave(i, esper_dim(esper_tcol(i), 82u), pk[i]);
+            esper_wave(i, esper_dim(esper_tcol(i), 82u));
     if (pk[sel] > 16)
-        esper_wave(sel, esper_dim(tc, 180u), pk[sel]);
+        esper_wave(sel, esper_dim(tc, 180u));
     if (!esper_is_drum(sel))
         esper_env(esper_dim(tc, 115u));
     for (i = 0; i < 8u; i++) {                   /* the star */
@@ -297,7 +316,13 @@ static void esper_strip(int32_t y0, uint32_t hot)
             esper_text_c(E_CX, E_CY + 13, &AF_S, "EDITED", 6, E_WHITE);
     } else {
         esper_page_of(&n, &m);
-        esper_text_c(E_CX, E_CY - 20, &AF_M, cur_page()->title, 7, E_RED);
+        if (dxp_page(cur_page()->graph)) {               /* DRUM A / B: the struck drum and the side, "SNARE A" */
+            dxp_title(b, cur_page()->graph);
+            esper_text_c(E_CX, E_CY - 20, &AF_M, b, 7, tc);
+        } else if (cur_page()->graph == GR_EUC) {        /* EUCLID: the lane it writes */
+            esper_text_c(E_CX, E_CY - 20, &AF_M, DXP_LANE[dk_sel % NLANE], 7, tc);
+        } else
+            esper_text_c(E_CX, E_CY - 20, &AF_M, cur_page()->title, 7, E_RED);
         fmt_int(b, (int32_t)n);
         str_cpy(b + str_len(b), "/", 2);
         fmt_int(b + str_len(b), (int32_t)m);
@@ -347,7 +372,7 @@ static void esper_draw(void)
         return;                                  /* (turning: ~25 frames a second, else ~12) */
     last = fm1_ms;
     esper_was_ring = 1;
-    esper_w0 = esper_sw;
+    esper_snap();                                /* (both strips draw the same waves) */
     esper_collect();
     esper_strip(0, hot);
     esper_strip(120, hot);

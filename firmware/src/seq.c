@@ -759,6 +759,7 @@ static void esper_pads_block(void)
                 continue;
             {
                 uint32_t l = esper_pad_lane(p), note = DRUM_LANE_NOTE[l] - (esper_pad_low(p) ? 12u : 0u);
+                dk_sel = (uint8_t)l;                     /* (the lane DRUM A / B edit: eng_drumx.c) */
                 key_on_v = key_vel(n);
                 esper_ptrk[p] = (uint8_t)(d + 1u);
                 key_on_to(&trk[d], note, esper_pchord[p], &esper_pchn[p]);

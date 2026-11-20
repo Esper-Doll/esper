@@ -382,6 +382,8 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].graph >= GR_FMOP && PAGES[i].graph <= GR_FMENV)
         return TSEL->eng_req % NENGINES == ENGI_FM6;
+    if ((PAGES[i].graph >= GR_DXA && PAGES[i].graph <= GR_DXB2) || PAGES[i].graph == GR_EUC || PAGES[i].graph == GR_EUC2)
+        return TSEL->eng_req % NENGINES == ENGI_DRUM;   /* ESPER: DRUM A / B, EUCLID: the drum track's */
 #if FELUCCA_SLICE
     if (PAGES[i].graph == GR_SLICES)
         return ENGINES[TSEL->eng_req % NENGINES] == &ENG_SLICE;
@@ -1137,7 +1139,11 @@ static uint32_t preset_rank(const engine_t *e, uint32_t k)
     return n;
 }
 
+#if BOARD_SMK37                                  /* ESPER: none of an engine the selected track may not play */
+#define preset_shown(e) (esper_eng_allowed(song.sel, (e)) ? preset_rank(ENGINES[e], ENGINES[e]->npresets) : 0u)
+#else
 #define preset_shown(e) preset_rank(ENGINES[e], ENGINES[e]->npresets)
+#endif
 
 /* the first preset browsing shows (an engine picked: its sound); 0 when it shows none (DRUM: its kit) */
 static uint32_t preset_first(const engine_t *e)
@@ -1201,6 +1207,11 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         fm4_load_preset(t, pi);
         return;
     }
+#endif
+#if BOARD_SMK37
+    if (t->eng_req % NENGINES == ENGI_DRUM)              /* ESPER: a drum preset: its kit as the factory has it (the
+                                                          * lane edits gone; eng_drumx.c dk_reset) */
+        dk_reset();
 #endif
     if (t->eng_req % NENGINES == ENGI_SAMPLE && pi == SMP_SET_PERC) {   /* SAMPLE preset 4 was PERC (retired, a stored */
         set_engine_of(t, ENGI_DRUM);                  /* number: the editor's PRESET, a favourite): DRUM's kit */
@@ -1306,13 +1317,67 @@ static void gb_scene_load(uint32_t s)
     ui.force = 1;
 }
 
+#if BOARD_SMK37
+/* ESPER: no scenes. Power-on is Felucca's own four parts (engines.c TRK_DEF: ANALOG ACID, FM6 PAD, LOFI PULSE LD, the
+ * DRUM KIT on T4, the drum track), empty patterns, every global at its default (main.c felucca_init) */
+static void esper_power_on(void)
+{
+    uint32_t i;
+    for (i = 0; i < G_COUNT; i++)
+        song.g[i] = GP[i].def;
+    undo_depth++;                             /* (no undo copy of the power-on loads) */
+    for (i = 0; i < NTRK; i++) {
+        track_t *t = &trk[i];
+        track_defaults(t);
+        set_engine_of(t, TRK_DEF[i % NPART][0]);
+        apply_preset_to(t, TRK_DEF[i % NPART][1]);   /* with its sends */
+        t->engine = t->eng_req;
+        eng_mem_claim(t);
+        track_defaults_steps(t);
+        pat_sig[i] = steps_sig(t);
+        pat_last[i] = 0;
+    }
+    undo_depth--;
+    song.sel = 0;
+    ui.home = 1;
+    ui.force = 1;
+}
+#endif
+
 /* switch engine (its defaults + first preset) and say so */
 static void select_engine(uint32_t e)
 {
+#if BOARD_SMK37
+    if (!esper_eng_allowed(song.sel, e)) {       /* ESPER: T4 the drums, T1..T3 everything else */
+        ui_message(song.sel % NTRK == ESPER_DRUM_TRK ? "T4 IS THE DRUM TRACK" : "DRUMS ARE ON T4");
+        return;
+    }
+#endif
     set_engine(e);
     ui_say("ENGINE ", ENGINES[TSEL->eng_req]->name);
     ui.force = 1;
 }
+
+#if BOARD_SMK37
+/* ESPER: the drum track's rule kept, every UI pass (ui_input): whatever brought a track the wrong engine (a project or
+ * a backup from before, a user preset, undo, the editor) is put back at once: T4 not on DRUM gets DRUM's first kit,
+ * a DRUM on T1..T3 that track's power-on engine (engines.c TRK_DEF: none of them DRUM). Its pattern is cleared: a
+ * melody played as drum hits (or a beat as low notes) is noise; DUNGEON, CHAPEL and BLANK put a GURDY on T4 */
+static void esper_drum_rule(void)
+{
+    uint32_t i;
+    for (i = 0; i < NTRK; i++) {
+        track_t *t = &trk[i];
+        uint32_t e = t->eng_req % NENGINES;
+        if (esper_eng_allowed(i, e))
+            continue;
+        set_engine_of(t, i == ESPER_DRUM_TRK ? ENGI_DRUM : trk_def_engine(i));
+        track_defaults_steps(t);
+        pat_sig[i] = steps_sig(t);                 /* (an empty pattern, not the user's) */
+        ui.force = 1;
+    }
+}
+#endif
 
 /* the presets of every engine (in ENGINE_ORDER), then the used user presets, as one list (the PRESETS knob and the
  * PRESETS page browse it) */

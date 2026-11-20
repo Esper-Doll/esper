@@ -414,7 +414,9 @@ enum { FAM_HOME, FAM_ENV, FAM_LFO, FAM_FX, FAM_SCL, FAM_EDIT, FAM_GLO, FAM_SAVE,
 enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACKS page (ui_input.c tracks_edit) */
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
        GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHORD, GR_SLICES, GR_EVENTS,
-       GR_FMOP, GR_FMOP2, GR_FMENV };   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
+       GR_FMOP, GR_FMOP2, GR_FMENV,     /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
+       GR_DXA, GR_DXA2, GR_DXB, GR_DXB2,     /* ESPER: DRUM A / DRUM B, the struck lane's two patches (ui_drumx.c) */
+       GR_MUT, GR_EUC, GR_EUC2 };            /* ESPER: MUTATE, EUCLID (esper_gen.c) */
 
 typedef struct {
     const char *title;
@@ -446,6 +448,13 @@ static const page_t PAGES[] = {
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
+#if BOARD_SMK37
+    /* ESPER: the drum track's struck lane (the last pad), patch A and B, 8 knobs each on the ring (ui_drumx.c) */
+    {"DRUM A", FAM_EDIT, SC_TRACK, GR_DXA, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM A 2", FAM_EDIT, SC_TRACK, GR_DXA2, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM B", FAM_EDIT, SC_TRACK, GR_DXB, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM B 2", FAM_EDIT, SC_TRACK, GR_DXB2, {0xFF, 0xFF, 0xFF, 0xFF}},
+#endif
     {"SLICES", FAM_EDIT, SC_TRACK, GR_SLICES, {0xFF, 0xFF, 0xFF, 0xFF}},   /* SLICE only: the slices by hand (ui_slice.c) */
     {"OPERATOR", FAM_EDIT, SC_TRACK, GR_FMOP, {0xFF, 0xFF, 0xFF, 0xFF}},    /* FM6 only: KNOB 1 the operator, then its */
     {"OP ENV", FAM_EDIT, SC_TRACK, GR_FMENV, {0xFF, 0xFF, 0xFF, 0xFF}},     /* bytes of the track's patch (ui_fm6op.c): */
@@ -471,6 +480,12 @@ static const page_t PAGES[] = {
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
+#if BOARD_SMK37
+    /* ESPER: the generative pages, after JIANT's (esper_gen.c): MUTATE, every track's; EUCLID, the drum track's */
+    {"MUTATE", FAM_SEQ, SC_TRACK, GR_MUT, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"EUCLID", FAM_SEQ, SC_TRACK, GR_EUC, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"EUCLID 2", FAM_SEQ, SC_TRACK, GR_EUC2, {0xFF, 0xFF, 0xFF, 0xFF}},
+#endif
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},

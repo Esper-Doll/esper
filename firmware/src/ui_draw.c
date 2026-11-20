@@ -1034,7 +1034,13 @@ static void draw_columns(void)
         param_format(&TP[P_REV], t->p[P_REV], val, &unit);
         card_mot_of(&TSEL->p[P_REV]);
         draw_column(2, "REV", val, unit, VAL(2u), RATIO(&TP[P_REV], t->p[P_REV]), ICON_AUTO);
+#if BOARD_SMK37                                        /* ESPER: the DLY send in MUTE's place (ui_input.c tracks_edit) */
+        param_format(&TP[P_DLY], t->p[P_DLY], val, &unit);
+        card_mot_of(&TSEL->p[P_DLY]);
+        draw_column(3, "DLY", val, unit, VAL(3u), RATIO(&TP[P_DLY], t->p[P_DLY]), ICON_AUTO);
+#else
         draw_column(3, "MUTE", t->p[P_MUTE] ? "ON" : "OFF", "", t->p[P_MUTE] ? T_ACCENT : VAL(3u), -1, ICON_AUTO);
+#endif
         return;
     }
     if (cur_page()->graph == GR_BROWSE) {
@@ -1086,6 +1092,40 @@ static void draw_columns(void)
         draw_column(1, "POS", val, "S", ok ? VAL(1u) : T_DIM, -1, ICON_AUTO);
         draw_act_column(2, "SPLIT", ok ? T_THEME : T_DIM, ICON_AUTO);
         draw_act_column(3, "JOIN", ok ? T_THEME : T_DIM, ICON_AUTO);
+        return;
+    }
+#endif
+#if BOARD_SMK37
+    if (cur_page()->graph == GR_MUT || cur_page()->graph == GR_EUC || cur_page()->graph == GR_EUC2) {   /* ESPER:
+                                                          * MUTATE, EUCLID (esper_gen.c) */
+        uint32_t g = cur_page()->graph;
+        for (c = 0; c < 4u; c++) {
+            const char *lb;
+            int32_t r;
+            uint32_t f = c + (g == GR_EUC2 ? 4u : 0u);
+            if (g != GR_MUT && (!drum_track(TSEL) || !eu_used(f))) {
+                draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
+                continue;
+            }
+            if (g == GR_MUT)
+                mu_card(c, &lb, val, &r);
+            else
+                eu_card(f, &lb, val, &r);
+            draw_column(c, lb, val, "", VAL(c), r, ICON_AUTO);
+        }
+        return;
+    }
+    if (dxp_page(cur_page()->graph)) {                   /* ESPER: DRUM A / B, the struck lane's (ui_drumx.c) */
+        for (c = 0; c < 4u; c++) {
+            const char *lb;
+            int32_t r;
+            if (!dxp_ok()) {
+                draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
+                continue;
+            }
+            dxp_card(c, &lb, val, &r);
+            draw_column(c, lb, val, "", VAL(c), r, ICON_AUTO);
+        }
         return;
     }
 #endif

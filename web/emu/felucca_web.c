@@ -301,6 +301,9 @@ static void web_frame(void)
     settings_poll();
     autosave_poll();
 #if BOARD_SMK37
+    mu_poll();                                    /* ESPER: MUTATE on the bar (esper_gen.c) */
+#endif
+#if BOARD_SMK37
     smk_grid();                           /* main.c's SMK-37 Pro steps, in its order */
 #endif
     ui_leds();

@@ -540,11 +540,18 @@ static void up_pat_load(track_t *t, uint32_t k)
 /* the engine a used slot's sound plays on (a DIGITAL record: FM6, without FELUCCA_FM4) */
 static uint32_t up_engine(uint32_t k) { return eng_ok(up_rec(k)->engine) ? up_rec(k)->engine : ENGI_FM6; }
 
-static uint32_t up_count(void)                 /* used slots */
+/* a used slot the PRESETS list shows (ESPER: only those on an engine the selected track may play, engines.c) */
+#if BOARD_SMK37
+static int up_listed(uint32_t k) { return up_used(k) && esper_eng_allowed(song.sel, up_engine(k)); }
+#else
+#define up_listed(k) up_used(k)
+#endif
+
+static uint32_t up_count(void)                 /* used slots (listed) */
 {
     uint32_t k, n = 0;
     for (k = 0; k < UP_SLOTS; k++)
-        n += (uint32_t)up_used(k);
+        n += (uint32_t)up_listed(k);
     return n;
 }
 
@@ -552,7 +559,7 @@ static uint32_t up_nth(uint32_t n)             /* slot of the n-th used one (n <
 {
     uint32_t k;
     for (k = 0; k < UP_SLOTS; k++)
-        if (up_used(k) && !n--)
+        if (up_listed(k) && !n--)
             return k;
     return 0;
 }
@@ -561,7 +568,7 @@ static uint32_t up_rank(uint32_t slot)         /* used slots before it */
 {
     uint32_t k, n = 0;
     for (k = 0; k < slot && k < UP_SLOTS; k++)
-        n += (uint32_t)up_used(k);
+        n += (uint32_t)up_listed(k);
     return n;
 }
 

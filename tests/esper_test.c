@@ -701,6 +701,192 @@ int main(int argc, char **argv)
         printf("info  flash: %u sectors written in the page's areas, %u outside\n", in, out);
         result("flash: every write in the SMK store (the page keeps it)", in > 0u && out == 0u, 0);
     }
+    {   /* phase 2: the reverb's TUNE saved with a project (header byte 65: TUNE + 1; 0, every older save: 64) */
+        static project_t q, r;
+        static project_store_t st;
+        int ok;
+        memset(&q, 0, sizeof q);
+        q.magic = PROJ_MAGIC;
+        q.size = sizeof q;
+        proj_g_rest(q.g);
+        q.parts = NPART;
+        q.phys = PROJ_PHYS;
+        q.g[G_RTUNE] = 23;
+        ok = proj_pack(&st, &q) && st.raw[65] == 24u && proj_unpack(&r, st.raw, PROJ_STORE_SIZE) && r.g[G_RTUNE] == 23;
+        st.raw[65] = 0;                            /* an older save: no TUNE */
+        {
+            uint32_t sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
+            memcpy(st.raw + PROJ_STORE_SIZE - 4u, &sum, 4);
+        }
+        ok = ok && proj_unpack(&r, st.raw, PROJ_STORE_SIZE) && r.g[G_RTUNE] == GP[G_RTUNE].def;
+        result("project: the reverb TUNE saved and loaded; an older save gets the default", ok, 0);
+    }
+    {   /* phase 2: T4 is the drum track: DRUM only there, nowhere else */
+        uint32_t i, total, k, e, bad = 0, sel0 = song.sel;
+        set_engine_of(&trk[1], ENGI_DRUM);         /* (as a project or a user preset might) */
+        set_engine_of(&trk[3], ENGI_GURDY);
+        run_ms(100);
+        result("drum track: a DRUM on T2 and a GURDY on T4 put back at once",
+               trk[1].eng_req != ENGI_DRUM && trk[3].eng_req == ENGI_DRUM, 0);
+        for (i = 0; i < NTRK; i++) {
+            song.sel = (uint8_t)i;
+            preset_all_pos(&total);
+            for (k = 0; k < total; k++) {
+                uint32_t pk;
+                e = preset_all_at(k, &pk);
+                if (e == NENGINES)
+                    e = up_engine(pk);
+                bad += (i == 3u) != (e == ENGI_DRUM);
+            }
+            for (k = 0, e = trk[i].eng_req; k < 2u * NENG_SHOWN; k++)
+                bad += (i == 3u) != ((e = eng_step(e, 1)) == ENGI_DRUM);
+        }
+        song.sel = 1;
+        select_engine(ENGI_DRUM);
+        bad += trk[1].eng_req == ENGI_DRUM;
+        song.sel = (uint8_t)sel0;
+        result("drum track: PRESETS and ENG list DRUM on T4 only; T2 refuses DRUM", !bad, 0);
+    }
+    {   /* phase 2: DRUM A / DRUM B edit the struck lane, kept with a project, reset by a preset */
+        uint32_t i, kit;
+        uint8_t a0, c0, m0, pk[128];
+        dx_lane_t was[DV_NLANE];
+        int ok;
+        go_home();
+        while (song.sel != 3u)
+            tap(SMK_BTN_KNOB_BANK);
+        apply_preset_to(&trk[3], 0);               /* DRUM KIT */
+        run_ms(100);
+        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "DRUM A"); i++)
+            ;
+        ui.home = 0;
+        ui.page = (uint8_t)i;
+        page_entered();
+        web_smk_pad(1, 110);                       /* SNARE (the second column) */
+        run_ms(60);
+        web_smk_pad(1, 0);
+        run_ms(60);
+        ok = dk_sel == DV_SNARE;
+        a0 = dk_lane[DV_SNARE].a[DXP_PITCH];
+        c0 = dk_lane[DV_SNARE].a[DXP_COLOR];
+        web_smk_knob(0, 3);                        /* K1: A's PITCH */
+        run_ms(40);
+        web_smk_knob(4, -3);                       /* K5 (the partner page): A's COLOR */
+        run_ms(40);
+        ok = ok && dk_lane[DV_SNARE].a[DXP_PITCH] > a0 && dk_lane[DV_SNARE].a[DXP_COLOR] < c0 &&
+             dk_lane[DV_KICK].a[DXP_PITCH] == DX_KITS[0].lane[DV_KICK].a[DXP_PITCH];
+        shot("11_drum_a");
+        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "DRUM B"); i++)
+            ;
+        ui.page = (uint8_t)i;
+        page_entered();
+        m0 = dk_lane[DV_SNARE].mode;
+        web_smk_knob(6, 1);                        /* K7: DRIVE on */
+        run_ms(40);
+        ok = ok && (dk_lane[DV_SNARE].mode & DX_DRIVE) && !(m0 & DX_DRIVE);
+        shot("12_drum_b");
+        result("DRUM A / B: the struck pad's lane edited on 8 knobs (K1..K4, K5..K8 the partner)", ok, 0);
+        memcpy(was, dk_lane, sizeof was);          /* a project keeps it */
+        dk_pack(pk);
+        for (i = 0, ok = 1; i < 128u; i++)
+            ok = ok && pk[i] <= 127u;
+        kit = (uint32_t)dk_src;
+        dk_reset();
+        dk_take(kit);
+        ok = ok && memcmp(was, dk_lane, sizeof was) && dk_unpack(pk, kit) && !memcmp(was, dk_lane, sizeof was);
+        result("DRUM A / B: the kit packed 7-bit into the patch slot and back the same", ok, 0);
+        apply_preset_to(&trk[3], 0);               /* a preset: the factory kit again */
+        run_ms(60);
+        result("DRUM A / B: loading a drum preset takes the factory kit again",
+               !memcmp(dk_lane, DX_KITS[0].lane, sizeof dk_lane), 0);
+        go_home();
+    }
+    {   /* phase 3: EUCLID writes the struck lane's rhythm into the grid */
+        uint32_t i, n, cnt = 0, acc = 0, kick0 = 0, kick1 = 0;
+        track_t *t = &trk[3];
+        song.sel = 3;
+        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "EUCLID"); i++)
+            ;
+        ui.home = 0;
+        ui.page = (uint8_t)i;
+        page_entered();
+        t->p[P_SLEN] = 16;
+        for (i = 0; i < 16u; i++)
+            kick0 += (t->step[i].hit & 1u) != 0u;
+        dk_sel = DV_SNARE;
+        web_smk_knob(0, 5);                        /* K1: 5 HITS */
+        run_ms(40);
+        web_smk_knob(2, 2);                        /* K3: 2 accented */
+        run_ms(40);
+        n = 16;
+        for (i = 0; i < n; i++) {
+            cnt += (t->step[i].hit >> DV_SNARE) & 1u;
+            acc += (t->step[i].acc >> DV_SNARE) & 1u;
+            kick1 += (t->step[i].hit & 1u) != 0u;
+        }
+        shot("17_euclid");
+        result("EUCLID: 5 hits of 16 on the struck lane, 2 accented, the kick untouched",
+               cnt == 5u && acc == 2u && kick0 == kick1 && eu[DV_SNARE].hits == 5u, 0);
+        go_home();
+    }
+    {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */
+        static project_t q, r;
+        static project_store_t st;
+        track_t *t = &trk[0];
+        uint32_t i, sig0, changed = 0;
+        song.sel = 0;
+        for (i = 0; i < 16u; i++) {                /* a line to mutate */
+            step_t *s = &t->step[i];
+            memset(s, 0, sizeof *s);
+            s->time = ST_NOTE, s->n = 1, s->vel = 100, s->note[0] = (uint8_t)(48 + (i * 5u) % 12u);
+        }
+        t->p[P_SLEN] = 16;
+        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "MUTATE"); i++)
+            ;
+        ui.home = 0;
+        ui.page = (uint8_t)i;
+        page_entered();
+        for (i = 0; i < NTRK; i++)                 /* (the knob sweep before left it on: from off) */
+            mu[i].snd = mu[i].pat = 0, mu[i].amt = MU_AMT_DEF, mu[i].mode = 0;
+        web_smk_knob(1, 1);                        /* K2: PATTERN every bar */
+        run_ms(40);
+        web_smk_knob(2, 40);                       /* K3: AMOUNT up */
+        run_ms(40);
+        shot("18_mutate");
+        sig0 = steps_sig(t);
+        if (!song.playing)
+            tap(16);
+        for (i = 0; i < 8u && !changed; i++) {     /* a few bars */
+            run_ms(2100);
+            changed = steps_sig(t) != sig0;
+        }
+        tap(16);
+        run_ms(100);
+        result("MUTATE: PATTERN every bar changes the track's steps while playing", changed && mu[0].pat == 1u, 0);
+        project_capture(&q);
+        i = proj_pack(&st, &q) && proj_unpack(&r, st.raw, PROJ_STORE_SIZE) && r.mut[0][0] == q.mut[0][0] &&
+            r.mut[0][1] == q.mut[0][1] && (q.mut[0][0] >> 3 & 7u) == 1u;
+        result("MUTATE: its settings saved with the project and read back", i, 0);
+        mu[0].pat = 0;
+        go_home();
+    }
+    {   /* the themes: MENU > COLOR lists ESPER's and switches the ring's colours */
+        uint32_t i, ok = menu_n(MI_COLOR) == ESPER_NTHEME;
+        uint16_t red0;
+        palette_set(0);
+        red0 = ec.red;
+        for (i = 1; i < ESPER_NTHEME; i++) {
+            char nm[32];
+            menu_put(MI_COLOR, i);
+            ok = ok && ec.red != red0 && settings.palette == i;
+            ui.force = 1;
+            run_ms(120);
+            snprintf(nm, sizeof nm, "19_theme_%s", ESPER_THEMES[i].name);
+            shot(nm);
+        }
+        menu_put(MI_COLOR, 0);
+        result("themes: MENU > COLOR's 8 ESPER themes, each its own frame colour", ok && ec.red == red0, 0);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

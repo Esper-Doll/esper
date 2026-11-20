@@ -243,7 +243,11 @@ static void felucca_init(void)
 {
     chain_defaults(&chain_config);
     fm6_init();                               /* every track's FM6 patch: the init voice */
+#if BOARD_SMK37
+    esper_power_on();                         /* ESPER: no scenes, Felucca's four parts (ui.c) */
+#else
     gb_scene_load(ui_scene);
+#endif
     song.master_q12 = 2048;
 }
 
@@ -405,6 +409,7 @@ static void fm1_main(void)
         felucca_dbg.stage = 2;
 #if BOARD_SMK37
         smk_grid();
+        mu_poll();                                    /* ESPER: MUTATE on the bar (esper_gen.c) */
 #endif
         ui_leds();
 #if BOARD_SMK37

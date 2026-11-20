@@ -391,12 +391,13 @@ static int smk_btn_free(uint32_t id)
     return 1;
 }
 
-/* ESPER: the pads' LEDs. Drums (esper_pad_mode 1): each lane its own colour (KICK red, SNARE orange, CLAP yellow,
- * HAT CL cyan, HAT OP blue, TOM violet, RIM magenta, BELL warm white), its A pad at ~40 %, its B pad at ~15 %, a pad
- * held at full, a muted lane (the EDIT layer's) at ~5 %. Steps (2): the edit track's colour (esper_ring.c), a step
- * with notes ~30 %, the cursor breathing, the playhead full white; past LEN dark. 0 if nothing was drawn */
-static const uint8_t ESPER_LANE_RGB[NLANE][3] = {{255, 24, 24}, {255, 110, 0}, {255, 214, 0}, {0, 220, 255},
-                                                 {40, 90, 255}, {160, 60, 255}, {255, 40, 200}, {255, 220, 180}};
+/* ESPER: the pads' LEDs. Drums (esper_pad_mode 1): each lane its own colour, a graveyard set (KICK blood red, SNARE
+ * bone white, CLAP sickly yellow-green, HAT CL grave violet, HAT OP pink, TOM deep blue, RIM bile green, BELL bruise
+ * plum: neighbours apart; the "dark" in the hue, an LED's level is its level), its A pad at ~40 %, its B pad at ~15 %,
+ * a pad held at full, a muted lane (the EDIT layer's) at ~5 %. Steps (2): the edit track's colour (esper_ring.c), a
+ * step with notes ~30 %, the cursor breathing, the playhead full white; past LEN dark. 0 if nothing was drawn */
+static const uint8_t ESPER_LANE_RGB[NLANE][3] = {{255, 0, 10}, {255, 228, 196}, {214, 255, 0}, {96, 0, 255},
+                                                 {255, 24, 110}, {0, 24, 255}, {40, 255, 16}, {176, 0, 190}};
 static uint16_t esper_tcol(uint32_t i);
 static void esper_pad_rgb(uint32_t p, uint32_t r, uint32_t g, uint32_t b, uint32_t lv)   /* lv /256 */
 {
@@ -572,7 +573,8 @@ static int32_t accel(uint32_t role, int32_t s, int32_t range)
 }
 
 /* MIXER page: KNOB 1 LEVEL, 2 PAN, 3 REV send, 4 MUTE of the selected track (right = ON, left = OFF: the
- * track itself is ALGORITHM's, on every page). Pattern length stays on SEQ. */
+ * track itself is ALGORITHM's, on every page). Pattern length stays on SEQ. ESPER: KNOB 4 the DLY send (HOME's K8),
+ * muting on the track layer (ui_layer.c) as before. */
 static void tracks_edit(uint32_t slot, int32_t steps)
 {
     track_t *t = TSEL;
@@ -580,8 +582,14 @@ static void tracks_edit(uint32_t slot, int32_t steps)
     const param_desc_t *d;
     switch (slot) {
     case 3:
+#if BOARD_SMK37
+        vp = &t->p[P_DLY];
+        d = &TP[P_DLY];
+        break;
+#else
         t->p[P_MUTE] = (int16_t)(steps > 0);
         return;
+#endif
     case 0:
         vp = &t->p[P_LEVEL];
         d = &TP[P_LEVEL];
@@ -1008,6 +1016,20 @@ static void edit_param(uint32_t slot, int32_t steps)
         fop_knob(slot, steps);
         return;
     }
+#if BOARD_SMK37
+    if (dxp_page(pg->graph)) {                           /* ESPER: DRUM A / B, the struck lane (ui_drumx.c) */
+        dxp_knob(pg->graph, slot, steps);
+        return;
+    }
+    if (pg->graph == GR_MUT) {                           /* ESPER: MUTATE, EUCLID (esper_gen.c) */
+        mu_knob(slot, steps);
+        return;
+    }
+    if (pg->graph == GR_EUC || pg->graph == GR_EUC2) {
+        eu_knob((slot & 3u) + (pg->graph == GR_EUC2 ? 4u : 0u), steps);
+        return;
+    }
+#endif
     if (pg->graph == GR_MOD && slot == 0u) {             /* MOD: KNOB 1 the slot, 2..4 its SRC DST AMT */
         mod_ui_slot = (uint8_t)clamp((int32_t)mod_ui_slot + (steps > 0 ? 1 : -1), 0, 3);
         return;
@@ -1532,7 +1554,7 @@ static int crank_select(void)
 static const char *const ESPER_PAIRS[][2] = {
     {"ENV", "ENV DEST"}, {"LFO", "LFO 2"}, {"FX", "SLICER"}, {"DLY", "REVERB"}, {"CHORUS", "TAPE"}, {"SCL", "CHORD"},
     {"EDIT 1", "EDIT 2"}, {"LANES", "LANES 2"}, {"OP1 ENV", "OP2 ENV"}, {"OP3 ENV", "OP4 ENV"}, {"VOICE", "VOICE 2"},
-    {"ARP", "ARP 2"}, {"CLOCK", "KEYS"},
+    {"ARP", "ARP 2"}, {"CLOCK", "KEYS"}, {"DRUM A", "DRUM A 2"}, {"DRUM B", "DRUM B 2"}, {"EUCLID", "EUCLID 2"},
 };
 #define ESPER_NONE 0xFFu
 #define ESPER_SECOND 0x80u                      /* (| the first's index: this page is the partner of that one) */
@@ -1744,6 +1766,9 @@ static void ui_input(void)
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
     static uint32_t lock_ms;                            /* BPM LOCK: the last locked SELECT turn (fm1_ms | 1; 0 none) */
+#if BOARD_SMK37
+    esper_drum_rule();                                  /* ESPER: T4 the drums, T1..T3 everything else (ui.c) */
+#endif
 #if BOARD_SMK37
     uint32_t esper_h0;
 #endif
@@ -2089,7 +2114,12 @@ static void ui_input(void)
         }
         if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
             ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_PATS) && k == 0u)
-            || pg->graph == GR_SONG || (pg->graph == GR_SLICES && k < 2u) || fop_page(pg->graph)) {   /* (not an empty
+            || pg->graph == GR_SONG || (pg->graph == GR_SLICES && k < 2u) || fop_page(pg->graph)
+#if BOARD_SMK37
+            || dxp_page(pg->graph) || pg->graph == GR_MUT   /* (ESPER: DRUM A / B, MUTATE, EUCLID's used knobs) */
+            || ((pg->graph == GR_EUC || pg->graph == GR_EUC2) && eu_used((k & 3u) + (pg->graph == GR_EUC2 ? 4u : 0u)))
+#endif
+            ) {                                                                                       /* (not an empty
                                                                                                           * column) */
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
