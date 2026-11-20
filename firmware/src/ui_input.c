@@ -1576,20 +1576,33 @@ static void esper_knobs_lo(uint32_t quiet)
 
 /* SMK-37 Pro < / >: the previous / next page of the page's family (its button tapped again, both ways); on HOME, >
  * is HOME tapped (MIXER, CLOCK). ESPER: a page's partner is part of it, not a page of its own */
+/* ESPER: on HOME < / > step the selected track's sound (PRESETS' list); on a DRUM track its kits: DRUM's own presets,
+ * every one (GHOULBOX's list hides some of them), wrapping */
+static void esper_preset_step(int32_t d)
+{
+    const engine_t *en = ENGINES[ENGI_DRUM];
+    uint32_t np = en->npresets, k;
+    if (TSEL->eng_req % NENGINES != ENGI_DRUM || !np) {
+        preset_step(d);
+        return;
+    }
+    k = user_of(TSEL) < UP_SLOTS ? 0u : (TSEL->preset % np + (d > 0 ? 1u : np - 1u)) % np;
+    apply_preset(k);
+    preset_hinted();
+}
 static void smk_page_step(int32_t d)
 {
     uint32_t n, i = ui.page, fam;
     if (ui.home) {
-        if (d > 0)
-            home_tap();
+        esper_preset_step(d);                    /* ESPER: HOME's arrows are the sounds' (the kits' on DRUM) */
         return;
     }
     if (page_over)
         return;
-    fam = cur_page()->fam;
+    fam = esper_fam(ui.page);
     for (n = 0; n < NPAGES; n++) {
         i = (i + (d > 0 ? 1u : NPAGES - 1u)) % NPAGES;
-        if (PAGES[i].fam == fam && page_visible(i) && !esper_skip_page(i))
+        if (esper_fam(i) == fam && page_visible(i) && !esper_skip_page(i))
             break;
     }
     if (i == ui.page)
@@ -1819,8 +1832,13 @@ static void ui_input(void)
     }
     if (lytap)                                          /* a layer's button acts on release (held: the layer; SEQ's */
         layer_tap(lytap);                               /* on every page since 1.2, its tap the SEQ pages) */
+#if BOARD_SMK37
+    if (home == BT_TAP && !ui.home)                     /* ESPER: PATCH is HOME, from anywhere (MIXER, CLOCK: GLOBE's) */
+        go_home();
+#else
     if (home == BT_TAP)                                 /* HOME acts on release: a hold opens the menu */
         home_tap();
+#endif
     cursor_fix();                                       /* LEN may have changed (knob, editor, load) */
     for (id = 0; id < FM1_NBTN; id++) {
         if (!((pressed >> id) & 1u))

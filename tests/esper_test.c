@@ -296,6 +296,18 @@ static void ring_shots(void)                       /* the ring: a knob turned, t
     tap(SMK_BTN_KNOB_BANK);
     tap(SMK_BTN_KNOB_BANK);                        /* T4: the drums */
     run_ms(600);
+    {
+        uint32_t i, ok = TSEL->eng_req % NENGINES == ENGI_DRUM, p0 = TSEL->preset, moved;
+        tap(SMK_BTN_RIGHT);
+        run_ms(200);
+        moved = TSEL->preset != p0;
+        for (i = 0; i < 4u; i++) {
+            tap(SMK_BTN_RIGHT);
+            run_ms(200);
+            ok &= TSEL->eng_req % NENGINES == ENGI_DRUM;
+        }
+        result("3b HOME on a DRUM track: > steps the kits only", ok && moved, 0);
+    }
     shot("07_home_drums");
     tap(13);                                       /* EDIT on the drums */
     run_ms(300);
@@ -308,14 +320,65 @@ static void ring_shots(void)                       /* the ring: a knob turned, t
     run_ms(400);
 }
 
+static void check_nav(void)
+{
+    uint32_t e0, p0, i, ok, seen[4], n;
+    char why[64];
+    /* 3: HOME's arrows step the track's sound; elsewhere the pages */
+    go_home();
+    run_ms(100);
+    e0 = TSEL->eng_req, p0 = TSEL->preset;
+    tap(SMK_BTN_RIGHT);
+    run_ms(200);
+    ok = ui.home && (TSEL->eng_req != e0 || TSEL->preset != p0);
+    tap(SMK_BTN_LEFT);
+    run_ms(200);
+    ok = ok && TSEL->eng_req == e0 && TSEL->preset == p0;
+    result("3a HOME: > steps the sound, < steps back, HOME stays", ok, 0);
+    tap(13);                                       /* EDIT */
+    p0 = ui.page;
+    tap(SMK_BTN_RIGHT);
+    ok = !ui.home && ui.page != p0 && PAGES[ui.page].fam == FAM_EDIT;
+    tap(SMK_BTN_LEFT);
+    ok = ok && ui.page == p0;
+    result("3c a page: > / < step the section's pages", ok, 0);
+    shot("11_edit_arrows");
+    /* GLOBE: SONG, MIXER, CLOCK (HOME's pages moved there) */
+    go_home();
+    for (i = 0, n = 0; i < 4u; i++) {
+        tap(10);                                   /* GLOBE (apart: a quick second tap locks its layer, #83) */
+        run_ms(700);
+        seen[i] = ui.home ? 99u : ui.page;
+    }
+    snprintf(why, sizeof why, "%s %s %s %s", seen[0] < NPAGES ? PAGES[seen[0]].title : "?",
+             seen[1] < NPAGES ? PAGES[seen[1]].title : "?", seen[2] < NPAGES ? PAGES[seen[2]].title : "?",
+             seen[3] < NPAGES ? PAGES[seen[3]].title : "?");
+    ok = seen[0] < NPAGES && PAGES[seen[0]].graph == GR_SONG && seen[1] < NPAGES && PAGES[seen[1]].scope == SC_TRK &&
+         seen[2] < NPAGES && str_eq(PAGES[seen[2]].title, "CLOCK") && seen[3] == seen[0];
+    result("GLOBE cycles SONG, MIXER, CLOCK", ok, why);
+    shot("12_clock");
+    /* 4: PATCH goes HOME from anywhere, and stays there */
+    {
+        static const uint8_t FROM[] = {13, 9, 14, 6, 15, 10};   /* EDIT ENV FX ARP SEQ GLOBE */
+        for (i = 0, ok = 1; i < sizeof FROM; i++) {
+            tap(FROM[i]);
+            tap(12);
+            ok &= ui.home != 0u;
+        }
+        tap(12);
+        tap(12);
+        ok &= ui.home != 0u && !ui.menu;
+        result("4 PATCH always returns HOME (and a tap on HOME stays HOME)", ok, 0);
+    }
+}
+
 static void check_phase1(void)
 {
+    check_nav();
     check_menu();
     check_knobs();
     check_track_cycle();
     todo("2 no value jumps on page, track or fader bank change", "a fader jumps to its position on its first move");
-    todo("3 arrows step presets on HOME, pages elsewhere, display says which", "> on HOME is HOME tapped");
-    todo("4 PATCH always returns HOME", "PATCH on HOME cycles MIXER / CLOCK / KEYS");
     todo("6 fader bank E is the boot default: MASTER, DIST (all tracks), REV, DLY", "4 banks, A at boot");
     todo("7 pads play the drum track everywhere but SEQ, where they set steps", "pads play the selected track");
     todo("8 pad LEDs show the role of each page", "the theme colour on the white keys");

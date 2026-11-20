@@ -29,12 +29,12 @@ the FM-1's names (HOME, SAVE, OCT-, OCT+, ...).
 | K1..K4 (top row) | ESPER: KNOB 1..4 of the page |
 | K5..K8 (bottom row) | ESPER: KNOB 5..8: the page's partner (ENV DEST under ENV, LFO 2 under LFO, EDIT 2 under EDIT 1, ...); on HOME the track's LEVEL, PAN, REV, MUTE; with a cranked GURDY, K8 on HOME is the crank. In the menu K5 moves the row and K6 the tab. MASTER is no knob (fader bank E, to come) |
 | FX, SCALE, CHORD, NOTE REPEAT, PARA, GLOBE | FX, SCL, ENV, LFO, EDIT, GLO |
-| PATCH / BT | HOME / SAVE |
+| PATCH / BT | HOME / SAVE. ESPER: a PATCH tap always goes HOME; MIXER and CLOCK + KEYS are GLOBE's pages now (SONG, MIXER, CLOCK) |
 | ARP / SEQ | ARP / SEQ |
 | SEQ PLAY / SEQ REC | PLAY / REC |
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
 | KNOB BANK | ESPER: the next track (4 wraps to 1); in the menu, closes it. PATCH held opens the menu |
-| < / > | the previous / next page of the current page group; in the menu, the previous / next row; on HOME, > is HOME tapped (MIXER, CLOCK, KEYS) |
+| < / > | ESPER: on HOME the selected track's previous / next sound (on a DRUM track its kits); elsewhere the previous / next page of the section (the screen says which: "<> SOUND", "<> KIT", "<> 2/3"); in the menu, the previous / next row |
 | FADER BANK | what the faders set for tracks 1..4: A LEVEL, B PAN, C REV send, D DLY send (lit off bank A) |
 | Faders 1..4 | tracks 1..4 in the current bank; a fader takes over only once it moves |
 | Pitch wheel | pitch bend of the selected track (its MIDI channel's bend range, 2 semitones unless set); also sent as MIDI |

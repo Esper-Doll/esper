@@ -165,10 +165,10 @@ static void esper_collect(void)                 /* esper_k[0..7] from draw_colum
 
 static void esper_page_of(uint32_t *n, uint32_t *m)   /* PAGE n/m within the family (partners not counted) */
 {
-    uint32_t i, fam = cur_page()->fam;
+    uint32_t i, fam = esper_fam(ui.page);
     *n = *m = 0;
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == fam && page_visible(i) && !esper_skip_page(i)) {
+        if (esper_fam(i) == fam && page_visible(i) && !esper_skip_page(i)) {
             (*m)++;
             if (i == ui.page)
                 *n = *m;
@@ -315,12 +315,15 @@ static void esper_strip(int32_t y0, uint32_t hot)
     fmt_int(b, song.g[G_BPM]);
     cv_text_r(236, 1, &AF_S, b, E_RED, E_BLACK);
     /* the footer */
-    cv_text(4, 222, &AF_S, "ESPER", E_DARK);
+    cv_text(4, 222, &AF_S, "ESPER", E_DARK);    /* (the footer's dots sit left of centre: room for the arrows') */
     for (i = 0; i < NTRK; i++)
-        esper_disc(96 + (int32_t)i * 16, 230, i == sel ? 4 : 2, i == sel ? esper_tcol(i) : pk[i] > 16 ? esper_dim(esper_tcol(i), 160u) : E_DARK);
-    if (!ui.home) {
+        esper_disc(84 + (int32_t)i * 14, 230, i == sel ? 4 : 2, i == sel ? esper_tcol(i) : pk[i] > 16 ? esper_dim(esper_tcol(i), 160u) : E_DARK);
+    if (ui.home) {                               /* what < / > do here: the sounds (the kits on DRUM) */
+        cv_text_r(236, 222, &AF_S, esper_is_drum(sel) ? "<> KIT" : "<> SOUND", E_MID, E_BLACK);
+    } else {                                     /* .. the pages */
+        str_cpy(b, "<> ", sizeof b);
         esper_page_of(&n, &m);
-        fmt_int(b, (int32_t)n);
+        fmt_int(b + 3, (int32_t)n);
         str_cpy(b + str_len(b), "/", 2);
         fmt_int(b + str_len(b), (int32_t)m);
         cv_text_r(236, 222, &AF_S, b, E_MID, E_BLACK);

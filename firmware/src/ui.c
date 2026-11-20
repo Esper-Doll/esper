@@ -600,15 +600,21 @@ static void note_name(char *b, uint32_t n)
  * and SYSTEM in 1.2), or not shown for this track, gives the family's first */
 #if BOARD_SMK37
 static int esper_skip_page(uint32_t i);           /* ESPER: a page that is another's KNOB 5..8 (ui_input.c) */
+/* ESPER: PATCH only goes HOME, so HOME's own pages (MIXER, CLOCK + KEYS) join GLOBE's: GLO = SONG, MIXER, CLOCK */
+static uint32_t esper_fam(uint32_t i) { return PAGES[i].fam == FAM_TRK ? (uint32_t)FAM_GLO : PAGES[i].fam; }
 #endif
 static void open_family(uint32_t fam)
 {
+#if BOARD_SMK37
+    if (!ui.home && esper_fam(ui.page) == fam) {      /* same button again: next page */
+#else
     if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
+#endif
         uint32_t n, i = ui.page;
         for (n = 0; n < NPAGES; n++) {
             i = (i + 1u) % NPAGES;
 #if BOARD_SMK37
-            if (PAGES[i].fam == fam && page_visible(i) && !esper_skip_page(i)) break;
+            if (esper_fam(i) == fam && page_visible(i) && !esper_skip_page(i)) break;
 #else
             if (PAGES[i].fam == fam && page_visible(i)) break;
 #endif
