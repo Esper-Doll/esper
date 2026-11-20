@@ -552,6 +552,9 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
     int32_t fv = song.g[G_DFDBK], hot = fv > 120;
     int32_t fb = fv <= 120 ? fv * 230 : fv <= 127 ? 27600 + (fv - 120) * 738 : 32768 + (fv - 127) * 312;
     int32_t col = 2000 + song.g[G_DCOLOR] * 240;
+    static int32_t dly_hp;                              /* the runaway's low cut (~27 Hz): no sub, no offset held */
+    if (fv > 127 && col > 3700)                         /* past 100 %: the loop darkens to ~800 Hz at 160 whatever */
+        col -= (col - 3700) * (fv - 127) / 33;          /* COLOR says: a murky dub swell, not a screech */
 #else
     int32_t fb = song.g[G_DFDBK] * 230, col = 2000 + song.g[G_DCOLOR] * 240;
 #endif
@@ -575,9 +578,11 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         x = dly_buf[(fx.dly_w - dl) & dm];
         fx.dly_lp += mulq15(x - fx.dly_lp, col);
 #if BOARD_SMK37
-        if (hot)
-            dly_buf[fx.dly_w & dm] = (int16_t)softclip((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb));
-        else
+        if (hot) {
+            int32_t w = (dly_in[i] >> 1) + mulq15(fx.dly_lp, fb);
+            dly_hp += (w - dly_hp) >> 8;
+            dly_buf[fx.dly_w & dm] = (int16_t)softclip(w - dly_hp);
+        } else
 #endif
         dly_buf[fx.dly_w & dm] =
             (int16_t)clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);

@@ -1020,6 +1020,32 @@ int main(int argc, char **argv)
             result("over the top: the runaway stays bounded (the loop's soft clip, the master's limiter)",
                    wild == wild && wild <= 1.0f, why);
         }
+        {   /* the runaway's colour, COLOR wide open (its brightest): zero crossings a second after it settles */
+            int16_t col0 = song.g[G_DCOLOR];
+            uint32_t k, m, j, c = 0;
+            char why[64];
+            float last = 0;
+            song.g[G_DCOLOR] = 127;
+            song.g[G_DFDBK] = 160;
+            trk[3].p[P_DLY] = 127;
+            web_smk_pad(1, 110);
+            run_ms(100);
+            web_smk_pad(1, 0);
+            trk[3].p[P_DLY] = 0;
+            run_ms(5000);
+            for (k = 0; k < 44100u; k += m) {
+                m = 44100u - k < 128u ? 44100u - k : 128u;
+                web_render(m);
+                for (j = 0; j < m; j++)
+                    if (out_l[j] > 0.002f || out_l[j] < -0.002f) {
+                        c += last != 0 && (out_l[j] < 0) != (last < 0);
+                        last = out_l[j];
+                    }
+            }
+            snprintf(why, sizeof why, "%u zero crossings a second (COLOR 127, FDBK 160)", c);
+            result("over the top: the delay's runaway is dark (a dub swell, not a screech)", c < 1500u, why);
+            song.g[G_DCOLOR] = col0;
+        }
         song.g[G_DFDBK] = 60;
         run_ms(200);
         song.g[G_DFDBK] = fb0;
