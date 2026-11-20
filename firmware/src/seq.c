@@ -725,9 +725,9 @@ static void key_off(uint32_t k, track_t *t) { key_off_from(t, kb_chord[k], &kb_c
  * the first DRUM track, ESPER_NO_DRUM none), which the keys play (esper_play_t: the last melodic track selected) and
  * what the pads are (esper_pad_mode):
  *   0  white keys, as GHOULBOX's (the DRUM grid on SEQ, NAME, a layer's tiles, no DRUM track): through fm1_in.notes
- *   1  the drums: 8 sounds (the DRUM lanes) x 2 pads, side by side, lanes 1..4 on the bottom row, 5..8 on the top; the
- *      left pad of a pair A (the lane's own GM note), the right B: the lane's other GM note where the map has one
- *      (KICK 35, SNARE 40, HAT CL 44, TOM 50, BELL 53), else A's note as a ghost (half the velocity: CLAP, HAT OP, RIM)
+ *   1  the drums: 8 sounds (the DRUM lanes) x 2 pads, one above the other: column c is lane c (KICK SNARE CLAP HAT CL
+ *      HAT OP TOM RIM BELL, left to right); the top pad plays the lane's own GM note, the one below it the same drum
+ *      an octave down (its note - 12: DRUM-X plays a note below 35 as its lane pitched down, eng_drumx.c)
  *   2  steps (SEQ > STEP on a melodic track): the UI's (ui_input.c esper_pad_steps), no sound
  * In modes 1 and 2 the pads are left out of the keys (keyboard_block reads fm1_in.knotes) and laid out as the grid
  * (main.c smk_grid), so pad p is white key p. A hit plays through key_on_to, so an armed DRUM track records it.
@@ -737,8 +737,8 @@ static volatile uint8_t esper_pad_mode, esper_drum_t = ESPER_NO_DRUM, esper_play
 static volatile uint8_t esper_pad_cnt[SMK_NPAD];
 static uint8_t esper_pchord[SMK_NPAD][CHORD_MAX], esper_pchn[SMK_NPAD], esper_ptrk[SMK_NPAD];
 static uint32_t esper_pprev;
-static const uint8_t ESPER_B_NOTE[NLANE] = {35, 40, 39, 44, 46, 50, 37, 53};   /* (CLAP, HAT OP, RIM: A's, a ghost) */
-static uint32_t esper_pad_lane(uint32_t p) { return (p < 8u ? 4u : 0u) + (p % 8u) / 2u; }   /* B: p & 1 */
+static uint32_t esper_pad_lane(uint32_t p) { return p % 8u; }   /* (pads 0..7 the top row; 8..15 below: an octave down) */
+static uint32_t esper_pad_low(uint32_t p) { return p >= 8u; }
 static uint32_t esper_pad_of(uint32_t n)        /* the pad whose white key is note key n (the grid layout), 16 none */
 {
     uint32_t p;
@@ -758,9 +758,8 @@ static void esper_pads_block(void)
             if (esper_pad_mode != 1u || d >= NTRK || kb_boot_hold || kb_asleep || esper_ptrk[p])
                 continue;
             {
-                uint32_t l = esper_pad_lane(p), b = p & 1u, note = b ? ESPER_B_NOTE[l] : DRUM_LANE_NOTE[l];
-                uint32_t v = key_vel(n);
-                key_on_v = b && note == DRUM_LANE_NOTE[l] ? (v + 1u) / 2u : v;
+                uint32_t l = esper_pad_lane(p), note = DRUM_LANE_NOTE[l] - (esper_pad_low(p) ? 12u : 0u);
+                key_on_v = key_vel(n);
                 esper_ptrk[p] = (uint8_t)(d + 1u);
                 key_on_to(&trk[d], note, esper_pchord[p], &esper_pchn[p]);
             }

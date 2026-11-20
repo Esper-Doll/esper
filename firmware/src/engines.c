@@ -30,7 +30,11 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #include "eng_wheel.c"
 #include "eng_grain.c"
 #include "eng_phys.c"           /* PHYS: DaisySP physical models (phys_dsp.c, MIT) */
+#if BOARD_SMK37
+#include "eng_drumx.c"          /* ESPER: DRUM is JIANT's DRUM-X (drumx_voice.c) */
+#else
 #include "eng_drum.c"           /* DRUM: the 8-lane kit (drum_voice.c) */
+#endif
 #include "eng_noise.c"
 #include "eng_fm6.c"            /* FM6: 6-operator FM, msfa ported (fm6_core.c, Apache-2.0) */
 #include "fm4_convert.c"        /* DIGITAL's tables, and its sounds -> FM6 */

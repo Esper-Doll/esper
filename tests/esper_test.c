@@ -464,13 +464,13 @@ static void check_pads(void)
         tap(SMK_BTN_KNOB_BANK);
     run_ms(300);
     result("7 the drum track is T4 (the first DRUM track)", esper_drum_t == 3u, 0);
-    hit(8, &d, &t1);                               /* bottom left: KICK A */
+    hit(0, &d, &t1);                               /* top left: KICK (phase 2: a column a drum) */
     snprintf(why, sizeof why, "drums %d, T1 %d", (int)d, (int)t1);
     result("7a HOME, T1 selected: a pad plays the drums, not T1", esper_pad_mode == 1u && d > 64 && t1 < 64, why);
-    hit(9, &d, &t1);                               /* KICK B (GM 35) */
-    result("7a the B pad plays too", d > 64, 0);
+    hit(8, &d, &t1);                               /* below it: KICK an octave down (GM 24) */
+    result("7a the pad below plays too (the drum an octave down)", d > 64, 0);
     tap(9);                                        /* CHORD: ENV */
-    hit(14, &d, &t1);                              /* HAT CL A */
+    hit(3, &d, &t1);                               /* HAT CL */
     result("7a on ENV too", esper_pad_mode == 1u && d > 64 && t1 < 64, 0);
     tap(12);
     tap(SMK_BTN_KNOB_BANK), tap(SMK_BTN_KNOB_BANK), tap(SMK_BTN_KNOB_BANK);   /* T4 (the drums) to edit */
@@ -484,10 +484,10 @@ static void check_pads(void)
     result("7b the drums selected to edit: the keys play the last melodic track (T3)",
            song.sel == 3u && esper_play_t == 2u && t1 > 64 && d < 64, why);
     /* LEDs, the drums */
-    c0 = padled_rgb[0], c1 = padled_rgb[1], c8 = padled_rgb[8], c9 = padled_rgb[9];
-    ok = c8 != c0 && (c8 >> 16) > (c9 >> 16) && (c0 & 255u) > (c1 & 255u) && c8 && c9;
-    snprintf(why, sizeof why, "kick A %06x B %06x, hat op A %06x B %06x", c8, c9, c0, c1);
-    result("8a drums: each sound its colour, the B pad dimmer", ok, why);
+    c0 = padled_rgb[0], c8 = padled_rgb[8], c1 = padled_rgb[4], c9 = padled_rgb[12];   /* KICK, HAT OP: top, below */
+    ok = c0 != c1 && (c0 >> 16) > (c8 >> 16) && (c1 & 255u) > (c9 & 255u) && c8 && c9;
+    snprintf(why, sizeof why, "kick %06x low %06x, hat op %06x low %06x", c0, c8, c1, c9);
+    result("8a drums: each sound its colour, the octave-down pad below it dimmer", ok, why);
     shot("14_pads_drums");
     /* SEQ: the DRUM grid with the drums selected; the steps with T1 */
     tap(15);                                       /* SEQ: STEP */

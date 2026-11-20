@@ -409,7 +409,7 @@ static int esper_pads_led(uint32_t br)
         uint32_t d = esper_drum_t, mute = d < NPART ? drum_mute[d] : 0u;
         for (p = 0; p < SMK_NPAD; p++) {
             uint32_t l = esper_pad_lane(p), on = (fm1_in.pad_st[p] & 0x80u) != 0u;
-            uint32_t lv = on ? 256u : (mute >> l) & 1u ? 12u : (p & 1u) ? 40u : 104u;
+            uint32_t lv = on ? 256u : (mute >> l) & 1u ? 12u : esper_pad_low(p) ? 40u : 104u;
             esper_pad_rgb(p, ESPER_LANE_RGB[l][0], ESPER_LANE_RGB[l][1], ESPER_LANE_RGB[l][2], lv);
         }
         return 1;
