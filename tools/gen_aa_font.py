@@ -61,11 +61,12 @@ SPACE_MIN = {}                         # face -> the space's least advance, px (
 
 def preset(name):
     if name == "esper":                        # ESPER (SMK-37 Pro): Pixelify Sans (S labels, M values) and Jacquard 12
-        p = str(FONTS.parent / "assets" / "fonts" / "PixelifySans[wght].ttf")   # (L, the big values and titles), both
-        j = str(FONTS.parent / "assets" / "fonts" / "Jacquard12-Regular.ttf")   # SIL OFL 1.1, crisp, one phase
-        return [("S", p + "@400", ESPER_PX["S"], (32, 126), EXTRAS, 0.0, 1),
-                ("M", p + "@500", ESPER_PX["M"], (32, 126), EXTRAS, 0.0, 1),
-                ("L", j, ESPER_PX["L"], (32, 32), [ord(c) for c in L_CHARS[1:]], 0.0, 1)]
+        p = str(FONTS.parent / "assets" / "fonts" / "PixelifySans[wght].ttf")   # (L: a preset's name selected, 42 px;
+        j = str(FONTS.parent / "assets" / "fonts" / "Jacquard12-Regular.ttf")   # J: the names, 21 px, its own grid),
+        return [("S", p + "@400", ESPER_PX["S"], (32, 126), EXTRAS, 0.0, 1),    # both SIL OFL 1.1, crisp, one phase;
+                ("M", p + "@500", ESPER_PX["M"], (32, 126), EXTRAS, 0.0, 1),    # L and J every ASCII (mixed case)
+                ("L", j, ESPER_PX["L"], (32, 126), [], 0.0, 1),
+                ("J", j, ESPER_PX["L"] // 2, (32, 126), [], 0.0, 1)]
     if name == "ghoulbox":                     # GHOULBOX: VT323 (SIL OFL 1.1), crisp, one phase, its capitals 1 row higher
         v = str(FONTS.parent / "assets" / "fonts" / "VT323-Regular.ttf")   # than drawn (CRISP_DY): on Inter Tight's rows
         return [("S", v, 17, (32, 126), EXTRAS, 0.0, 1),   # (17: at 16 FreeType's hinting loses M's middle)

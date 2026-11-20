@@ -23,6 +23,9 @@ typedef struct {
 typedef struct { const char *name; uint16_t bg, surf, text, theme, accent; } ui_pal_t;
 typedef struct { uint16_t off; uint8_t w; const char *label; } kc_t;
 #include "ui_fonts.h"                   /* AF_S 12 px / 400, AF_M 15 px / 500, AF_L 28 px / 600 */
+#if BOARD_SMK37 && !defined(AF_J_CAP_Y)  /* ESPER: AF_J (Jacquard 12, 21 px) is the esper preset's (tools/gen_aa_font.py); */
+#define AF_J AF_M                       /* a build/gen made for the FM-1 (the host tests): M in its place */
+#endif
 #include "ui_palettes.h"
 #include "ui_keycaps.h"                 /* KC_*: the keycaps / badges (tools/gen_aa_keycaps.py), KNOB_* arcs */
 #include "ghoulbox_art.h"               /* GB_LOGO, GB_LOGO_S, GB_SKULL (tools/gen_ghoulbox_art.py) */
@@ -156,7 +159,9 @@ static const esper_theme_t ESPER_THEMES[] = {
 #define ESPER_NTHEME ((uint32_t)(sizeof ESPER_THEMES / sizeof ESPER_THEMES[0]))
 _Static_assert(ESPER_NTHEME <= UI_NPALETTES, "a theme index is a stored palette index");
 /* the ring's colours (esper_ring.c E_*, ESPER_TC), the theme's */
-static struct { uint16_t black, red, dark, mid, white, rip1, rip2, star1, star2, tc[3]; } ec;
+static struct { uint16_t black, red, dark, mid, white, rip1, rip2, star1, star2, rose1, rose2, tc[3]; } ec;   /* (rose1 /
+                                                          * rose2: the frame lightened toward the text, then dimmed: the
+                                                          * values, the selector's neighbours; less white) */
 static uint16_t esper_accent = RGB(255, 43, 214);
 #define ERGB(c) RGB((c)[0], (c)[1], (c)[2])
 static void esper_palette(uint32_t i)
@@ -173,6 +178,8 @@ static void esper_palette(uint32_t i)
     ec.rip2 = ux_mix(bg, fr, 10);
     ec.star1 = ux_mix(bg, fr, 48);
     ec.star2 = ux_mix(bg, fr, 29);
+    ec.rose1 = ux_mix(fr, tx, 70);
+    ec.rose2 = ux_mix(bg, ec.rose1, 68);
     for (k = 0; k < 3u; k++)
         ec.tc[k] = ERGB(t->tc[k]);
     ux.mono = 0;
