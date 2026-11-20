@@ -1,0 +1,290 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+     SMK-37 Pro port: Copyright (C) 2026 M. Geisler (genkigenki/makkuro); ESPER: GPL-3.0-only
+     ESPER on a simulated SMK-37 Pro: the firmware's own code (felucca.wasm, BOARD=smk37 web/emu/build.sh), the panel's
+     controls by mouse, touch and the computer keyboard. The FM-1's page is index.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>ESPER</title>
+<style>
+:root { --bg: #050505; --panel: #111; --edge: #2a0000; --red: #ff2020; --mid: #a01010; --text: #ffe4e4; --part: #1c1c1c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace;
+       user-select: none; -webkit-user-select: none; touch-action: none; }
+main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: .3em; color: var(--red); }
+p.note { margin: 0 0 14px; color: var(--mid); }
+#start { margin: 0 0 14px; }
+#go { font: inherit; font-size: 15px; padding: 8px 22px; background: var(--red); color: #000; border: 0; cursor: pointer; }
+#status { color: #ff8080; }
+.device { background: var(--panel); border: 2px solid var(--edge); border-radius: 18px; padding: 16px;
+          display: grid; grid-template-columns: auto auto 1fr; gap: 18px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 12px; }
+canvas#screen { width: 360px; height: 360px; image-rendering: pixelated; background: #000; border: 6px solid #000;
+                border-radius: 10px; box-shadow: 0 0 0 2px var(--edge); }
+.lbl { font-size: 10px; color: var(--mid); text-align: center; text-transform: uppercase; letter-spacing: .05em; }
+.knobs { display: grid; grid-template-columns: repeat(4, 64px); gap: 10px 12px; }
+.knob { width: 54px; height: 54px; margin: 0 auto; border-radius: 50%; background: var(--part); border: 2px solid #333;
+        position: relative; cursor: ns-resize; }
+.knob::after { content: ""; position: absolute; left: 50%; top: 4px; width: 3px; height: 16px; margin-left: -1.5px;
+               background: var(--text); border-radius: 2px; transform-origin: 50% 23px; transform: rotate(var(--a, 0deg)); }
+.faders { display: grid; grid-template-columns: repeat(4, 40px); gap: 8px; }
+.faders input { writing-mode: vertical-lr; direction: rtl; width: 32px; height: 120px; accent-color: var(--red); margin: 0 auto; display: block; }
+.buttons { display: grid; grid-template-columns: repeat(6, 74px); gap: 8px; }
+.btn { height: 38px; border-radius: 6px; background: var(--part); border: 2px solid #333; color: var(--text); font: inherit;
+       font-size: 10px; line-height: 1.15; cursor: pointer; padding: 2px; }
+.btn small { display: block; color: var(--mid); font-size: 9px; }
+.btn.lit { border-color: var(--red); box-shadow: 0 0 8px var(--red) inset; }
+.btn.down { transform: translateY(1px); background: #2a2a2a; }
+.pads { display: grid; grid-template-columns: repeat(8, 52px); gap: 8px; }
+.pad { width: 52px; height: 52px; border-radius: 8px; background: #000; border: 2px solid #333; cursor: pointer; }
+.keys { position: relative; height: 120px; margin-top: 18px; }
+.key { position: absolute; top: 0; cursor: pointer; border-radius: 0 0 5px 5px; }
+.key.w { height: 120px; background: #e8e2e2; border: 1px solid #555; z-index: 1; }
+.key.b { height: 74px; background: #111; border: 1px solid #555; z-index: 2; }
+.key.down.w { background: #ff8080; } .key.down.b { background: #a01010; }
+.help { margin-top: 14px; color: var(--mid); font-size: 11px; }
+</style>
+</head>
+<body>
+<main>
+<h1>ESPER</h1>
+<p class="note">ESPER for the M-Vave SMK-37 Pro, on GHOULBOX and Felucca (GPL-3.0). The firmware's own code, in the browser.</p>
+<div id="start"><button id="go">Switch on</button> <span id="status" hidden></span></div>
+<div class="device">
+  <div class="col">
+    <canvas id="screen" width="240" height="240"></canvas>
+    <div class="lbl">load <span id="load">-</span></div>
+  </div>
+  <div class="col">
+    <div class="lbl">knobs K1..K4 (top) K5..K8 (bottom): drag up / down or scroll</div>
+    <div class="knobs" id="knobs"></div>
+    <div class="lbl">faders 1..4</div>
+    <div class="faders" id="faders"></div>
+  </div>
+  <div class="col">
+    <div class="buttons" id="buttons"></div>
+    <div class="lbl">pads (hold for as long as you like; shift-click: soft)</div>
+    <div class="pads" id="pads"></div>
+  </div>
+</div>
+<div class="keys" id="keys"></div>
+<div class="help">Computer keys: A W S E D F T G Y H U J K play C4 .. C5; Z / X octave of those keys. Arrow keys: &lt; &gt;.
+Space: SEQ PLAY. The saves stay in this browser.</div>
+</main>
+<script type="module">
+const BTN = [["KNOB BANK", "track"], ["FADER BANK", "bank"], ["<", ""], [">", ""], ["OCTAVE-", ""], ["OCTAVE+", ""],
+             ["ARP", ""], ["NOTE REPEAT", "lfo"], ["SCALE", "scl"], ["CHORD", "env"], ["GLOBE", "glo"], ["BT", "save"],
+             ["PATCH", "home"], ["PARA", "edit"], ["FX", ""], ["SEQ", ""], ["SEQ PLAY", "play"], ["SEQ REC", "rec"]];
+const ORDER = [12, 11, 0, 1, 2, 3, 14, 8, 9, 7, 13, 10, 6, 15, 16, 17, 4, 5];   // the panel's rows, roughly
+const STORE = "esper-smk37-flash";
+let node = null, ids = 0;
+const send = (m) => { if (node) node.port.postMessage(m); };
+const status = document.getElementById("status");
+const say = (t) => { status.textContent = t; status.hidden = !t; };
+
+// ---------------------------------------------------------------- the panel
+const btnEls = [];
+for (const i of ORDER) {
+  const b = document.createElement("button");
+  b.className = "btn";
+  b.innerHTML = `${BTN[i][0]}<small>${BTN[i][1]}</small>`;
+  const down = (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); press(i, true); };
+  const up = () => press(i, false);
+  b.addEventListener("pointerdown", down);
+  b.addEventListener("pointerup", up);
+  b.addEventListener("pointercancel", up);
+  document.getElementById("buttons").appendChild(b);
+  btnEls[i] = b;
+}
+function press(i, on) {
+  const bit = 1 << i;
+  if (!!(ids & bit) === on) return;
+  ids = on ? ids | bit : ids & ~bit;
+  btnEls[i].classList.toggle("down", on);
+  send({ type: "buttons", ids });
+}
+
+for (let k = 0; k < 8; k++) {
+  const w = document.createElement("div"), d = document.createElement("div"), l = document.createElement("div");
+  d.className = "knob";
+  l.className = "lbl";
+  l.textContent = "K" + (k + 1);
+  w.append(d, l);
+  let a = 0, y0 = 0, acc = 0, drag = false;
+  const turn = (n) => { if (!n) return; a += n * 12; d.style.setProperty("--a", a + "deg"); send({ type: "knob", k, n }); };
+  d.addEventListener("pointerdown", (e) => { drag = true; y0 = e.clientY; acc = 0; d.setPointerCapture(e.pointerId); });
+  d.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    acc += y0 - e.clientY;
+    y0 = e.clientY;
+    const n = Math.trunc(acc / 8);                 // 8 px a detent
+    acc -= n * 8;
+    turn(n);
+  });
+  d.addEventListener("pointerup", () => { drag = false; });
+  d.addEventListener("wheel", (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  document.getElementById("knobs").appendChild(w);
+}
+
+for (let f = 0; f < 4; f++) {
+  const w = document.createElement("div"), r = document.createElement("input"), l = document.createElement("div");
+  r.type = "range";
+  r.min = 0;
+  r.max = 127;
+  r.value = 0;
+  l.className = "lbl";
+  l.textContent = "F" + (f + 1);
+  r.addEventListener("input", () => send({ type: "fader", f, v: +r.value }));
+  w.append(r, l);
+  document.getElementById("faders").appendChild(w);
+}
+
+const padEls = [];
+for (let p = 0; p < 16; p++) {                     // hardware pads: 0..7 the top row, 8..15 the bottom row
+  const d = document.createElement("div");
+  d.className = "pad";
+  const down = (e) => { e.preventDefault(); d.setPointerCapture?.(e.pointerId); send({ type: "pad", p, vel: e.shiftKey ? 45 : 110 }); };
+  const up = () => send({ type: "pad", p, vel: 0 });
+  d.addEventListener("pointerdown", down);
+  d.addEventListener("pointerup", up);
+  d.addEventListener("pointercancel", up);
+  document.getElementById("pads").appendChild(d);
+  padEls[p] = d;
+}
+
+// 37 keys, C3 (0) .. C6 (36)
+const keysEl = document.getElementById("keys"), keyEls = [];
+const BLACK = [1, 3, 6, 8, 10];
+let wx = 0;
+const WW = 30;
+for (let k = 0; k < 37; k++) {
+  const black = BLACK.includes(k % 12), d = document.createElement("div");
+  d.className = "key " + (black ? "b" : "w");
+  if (black) Object.assign(d.style, { left: wx * WW - 10 + "px", width: "20px" });
+  else { Object.assign(d.style, { left: wx * WW + "px", width: WW - 2 + "px" }); wx++; }
+  const down = (e) => { e.preventDefault(); d.setPointerCapture?.(e.pointerId); key(k, e.shiftKey ? 45 : 100); };
+  const up = () => key(k, 0);
+  d.addEventListener("pointerdown", down);
+  d.addEventListener("pointerup", up);
+  d.addEventListener("pointercancel", up);
+  keysEl.appendChild(d);
+  keyEls[k] = d;
+}
+keysEl.style.width = wx * WW + "px";
+const keyHeld = new Set();
+function key(k, vel) {
+  if (vel ? keyHeld.has(k) : !keyHeld.has(k)) return;
+  vel ? keyHeld.add(k) : keyHeld.delete(k);
+  keyEls[k].classList.toggle("down", !!vel);
+  send({ type: "key", k, vel });
+}
+const QWERTY = "awsedftgyhujk";
+let oct = 12;                                      // the computer keys' C: C4
+document.addEventListener("keydown", (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey) return;
+  const i = QWERTY.indexOf(e.key.toLowerCase());
+  if (i >= 0) key(Math.min(36, oct + i), 100);
+  else if (e.key === "z") oct = Math.max(0, oct - 12);
+  else if (e.key === "x") oct = Math.min(24, oct + 12);
+  else if (e.key === "ArrowLeft") press(2, true);
+  else if (e.key === "ArrowRight") press(3, true);
+  else if (e.key === " ") { e.preventDefault(); press(16, true); }
+});
+document.addEventListener("keyup", (e) => {
+  const i = QWERTY.indexOf(e.key.toLowerCase());
+  if (i >= 0) { for (const k of [...keyHeld]) if (k === Math.min(36, oct + i)) key(k, 0); }
+  else if (e.key === "ArrowLeft") press(2, false);
+  else if (e.key === "ArrowRight") press(3, false);
+  else if (e.key === " ") press(16, false);
+});
+
+// ---------------------------------------------------------------- screen and lights
+const ctx = document.getElementById("screen").getContext("2d");
+const img = ctx.createImageData(240, 240);
+function drawScreen(fb) {
+  const d = img.data;
+  for (let i = 0; i < 240 * 240; i++) {
+    const v = fb[i], p = ((v >> 8) | (v << 8)) & 0xFFFF;
+    d[i * 4] = ((p >> 11) & 31) * 255 / 31;
+    d[i * 4 + 1] = ((p >> 5) & 63) * 255 / 63;
+    d[i * 4 + 2] = (p & 31) * 255 / 31;
+    d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function drawLights(leds, pads) {
+  btnEls.forEach((b, i) => b && b.classList.toggle("lit", !!(leds & (1 << i)) || (i === 16 && !!(leds & (1 << 18)))));
+  pads.forEach((c, p) => {
+    const r = c >>> 16 & 255, g = c >>> 8 & 255, b = c & 255, k = (x) => Math.min(255, Math.round(x * 1.6));
+    padEls[p].style.background = `rgb(${k(r)},${k(g)},${k(b)})`;
+    padEls[p].style.boxShadow = r + g + b > 120 ? `0 0 14px rgb(${r},${g},${b})` : "";
+  });
+}
+
+// ---------------------------------------------------------------- the flash, kept in this browser
+function loadFlash() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE) || "{}"), out = {};
+    for (const [off, b64] of Object.entries(raw)) out[off] = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return out;
+  } catch { return {}; }
+}
+function saveFlash(sectors) {
+  try {
+    const raw = {};
+    for (const [off, u8] of Object.entries(sectors)) {
+      let s = "";
+      for (let i = 0; i < u8.length; i += 4096) s += String.fromCharCode.apply(null, u8.subarray(i, i + 4096));
+      raw[off] = btoa(s);
+    }
+    localStorage.setItem(STORE, JSON.stringify(raw));
+    return true;
+  } catch { return false; }
+}
+
+// ---------------------------------------------------------------- switch on
+async function switchOn() {
+  const go = document.getElementById("go");
+  go.disabled = true;
+  go.textContent = "Starting…";
+  try {
+    const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    const [wasm] = await Promise.all([
+      fetch("felucca.wasm").then((r) => { if (!r.ok) throw new Error(`felucca.wasm: ${r.status}`); return r.arrayBuffer(); }),
+      ac.audioWorklet.addModule("worklet_smk.js")]);
+    node = new AudioWorkletNode(ac, "esper", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    node.connect(ac.destination);
+    await new Promise((res, rej) => {
+      node.port.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "ready") res();
+        else if (m.type === "error") rej(new Error(m.message));
+        else if (m.type === "frame") {
+          if (m.fb) drawScreen(m.fb);
+          if (m.leds !== undefined) drawLights(m.leds, m.pads);
+          if (m.sectors) saveFlash(m.sectors);
+          if (m.load !== undefined) document.getElementById("load").textContent = Math.round(m.load * 100) + " %";
+        }
+      };
+      node.port.postMessage({ type: "load", wasm, sectors: loadFlash() }, [wasm]);
+    });
+    await ac.resume();
+    go.textContent = "On";
+    send({ type: "visible", on: !document.hidden });
+  } catch (err) {
+    node = null;
+    go.disabled = false;
+    go.textContent = "Switch on";
+    say("Could not start: " + (err && err.message || err));
+  }
+}
+document.getElementById("go").addEventListener("click", switchOn);
+document.addEventListener("visibilitychange", () => send({ type: "visible", on: !document.hidden }));
+</script>
+</body>
+</html>

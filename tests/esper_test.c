@@ -684,6 +684,23 @@ int main(int argc, char **argv)
     shot("10_credits");
     ui.menu = 0;
     ui.force = 1;
+    {   /* the browser page keeps the SMK store's sectors (web/emu/worklet_smk.js STORE_AREAS): every write lands there */
+        uint32_t off, in = 0, out = 0;
+        run_ms(4000);                              /* (the autosave: the music stopped and idle) */
+        for (off = 0; off < sizeof nor; off += 4096u) {
+            uint32_t i, used = 0;
+            for (i = 0; i < 4096u && !used; i++)
+                used = nor[off + i] != 0xFFu;
+            if (!used)
+                continue;
+            if ((off >= 0x9D000u && off < 0xBB000u) || (off >= 0xC2000u && off < 0xEB000u))
+                in++;
+            else
+                out++;
+        }
+        printf("info  flash: %u sectors written in the page's areas, %u outside\n", in, out);
+        result("flash: every write in the SMK store (the page keeps it)", in > 0u && out == 0u, 0);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }
