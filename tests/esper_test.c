@@ -114,16 +114,8 @@ static void check_baseline(void)
     web_smk_fader(0, 30);
     run_ms(60);
     result("faders: bank A fader 1 sets track 1 LEVEL", trk[0].p[P_LEVEL] == 30 && before != 30, 0);
-    /* a family button opens its page; K5 (KNOB 1) edits its first parameter */
     tap(13);                                       /* PARA = EDIT */
     shot("01_edit");
-    {
-        int16_t snap[P_COUNT];
-        memcpy(snap, TSEL->p, sizeof snap);
-        web_smk_knob(4, 3);
-        run_ms(60);
-        result("knobs: K5 edits KNOB 1 of the page", memcmp(snap, TSEL->p, sizeof snap) != 0, cur_page()->title);
-    }
     tap(3);                                        /* > : the next page of the family */
     printf("info  > on EDIT goes to %s\n", cur_page()->title);
     shot("02_edit_next");
@@ -133,13 +125,142 @@ static void check_baseline(void)
 }
 
 /* ---------------------------------------------- phase 1 (to be built) --- */
+/* the state a knob can change: the tracks, the globals, the song chain and the list pages' cursors */
+static uint8_t snap_buf[sizeof trk + sizeof song.g + sizeof chain_config + 8];
+static void snap(uint8_t *b)
+{
+    memcpy(b, trk, sizeof trk);
+    b += sizeof trk;
+    memcpy(b, song.g, sizeof song.g);
+    b += sizeof song.g;
+    memcpy(b, &chain_config, sizeof chain_config);
+    b += sizeof chain_config;
+    b[0] = ui.song_row, b[1] = ui.song_trk, b[2] = ui.cursor, b[3] = ui.bank, b[4] = (uint8_t)crank.strokes;
+    b[5] = (uint8_t)crank.speed, b[6] = ui.act, b[7] = 0;
+}
+static int knob_moves(uint32_t k)                  /* knob k (0..7) changes something, one way or the other */
+{
+    static uint8_t a[sizeof snap_buf];
+    int32_t d;
+    for (d = 2; d >= -2; d -= 4) {
+        snap(a);
+        web_smk_knob(k, d);
+        run_ms(40);
+        snap(snap_buf);
+        if (memcmp(a, snap_buf, sizeof a))
+            return 1;
+    }
+    return 0;
+}
+static uint32_t page_slots(uint32_t i)            /* the knobs a page (and its partner) have, as a mask */
+{
+    uint32_t m = 0, k, p = esper_pair(i);
+    for (k = 0; k < 4u; k++)
+        if (PAGES[i].id[k] != 0xFFu || PAGES[i].graph != GR_NONE)
+            m |= 1u << k;
+    if (p != ESPER_NONE && !(p & ESPER_SECOND) && page_visible(p))
+        for (k = 0; k < 4u; k++)
+            if (PAGES[p].id[k] != 0xFFu || PAGES[p].graph != GR_NONE)
+                m |= 1u << (k + 4u);
+    return m;
+}
+static void check_knobs(void)
+{
+    uint32_t i, k, full = 0, total = 0, short8 = 0, bad = 0;
+    char line[160];
+    go_home();
+    run_ms(60);
+    {
+        uint32_t m = 0;
+        for (k = 0; k < 8u; k++)
+            m |= (uint32_t)knob_moves(k) << k;
+        printf("info  HOME: knobs moving %u%u%u%u %u%u%u%u\n", m & 1, m >> 1 & 1, m >> 2 & 1, m >> 3 & 1, m >> 4 & 1,
+               m >> 5 & 1, m >> 6 & 1, m >> 7 & 1);
+        result("1a HOME: all 8 knobs change something", m == 0xFFu, 0);
+    }
+    for (i = 0; i < NPAGES; i++) {
+        uint32_t want, got = 0;
+        if (!page_visible(i) || esper_skip_page(i) || PAGES[i].graph == GR_USER || PAGES[i].graph == GR_SLOTS ||
+            PAGES[i].graph == GR_TOOLS || PAGES[i].graph == GR_PATS)
+            continue;                              /* (SAVE's pages: a turn there is a load / save / erase action) */
+        ui.home = 0;
+        ui.page = (uint8_t)i;
+        page_entered();
+        run_ms(40);
+        want = page_slots(i);
+        for (k = 0; k < 8u; k++)
+            if ((want >> k) & 1u)
+                got |= (uint32_t)knob_moves(k) << k;
+        total++;
+        if (got == want && want == 0xFFu)
+            full++;
+        else if (got == want)
+            short8++;
+        else
+            bad++;
+        if (got != want || want != 0xFFu) {
+            snprintf(line, sizeof line, "%-10s slots %u%u%u%u %u%u%u%u  moving %u%u%u%u %u%u%u%u", PAGES[i].title,
+                     want & 1, want >> 1 & 1, want >> 2 & 1, want >> 3 & 1, want >> 4 & 1, want >> 5 & 1, want >> 6 & 1,
+                     want >> 7 & 1, got & 1, got >> 1 & 1, got >> 2 & 1, got >> 3 & 1, got >> 4 & 1, got >> 5 & 1,
+                     got >> 6 & 1, got >> 7 & 1);
+            printf("%s  %s\n", got == want ? "info " : "FAIL ", line);
+        }
+    }
+    printf("info  pages: %u with 8 live knobs, %u with fewer slots (all live), %u with a dead slot\n", full, short8, bad);
+    fails += (int)bad;
+    if (short8)
+        todo("1b every page has 8 parameters", "the pages above have fewer than 8 (empty slots: dashed on the ring)");
+    go_home();
+}
+static void check_track_cycle(void)
+{
+    uint32_t seen = 0, i, ok = 1;
+    go_home();
+    for (i = 0; i < 5u; i++) {
+        seen = seen * 10u + song.sel + 1u;
+        tap(SMK_BTN_KNOB_BANK);
+    }
+    ok = seen == 12341u || seen == 23412u || seen == 34123u || seen == 41234u;
+    {
+        char n[32];
+        snprintf(n, sizeof n, "order %u", seen);
+        result("5 KNOB BANK cycles the 4 tracks and wraps", ok && !ui.menu, n);
+    }
+    while (song.sel != 0u)
+        tap(SMK_BTN_KNOB_BANK);
+}
+
+static void check_menu(void)
+{
+    uint32_t sel, tab;
+    go_home();
+    web_smk_buttons(1u << 12);                     /* PATCH held: the menu */
+    run_ms(900);
+    web_smk_buttons(0);
+    run_ms(100);
+    result("menu: PATCH held opens it", ui.menu == 1u, 0);
+    sel = ui.menu_sel;
+    web_smk_knob(4, 1);                            /* K5: PRESETS, the next row */
+    run_ms(60);
+    result("menu: K5 moves the row", ui.menu_sel != sel, 0);
+    tab = menu_tab();
+    web_smk_knob(5, 1);                            /* K6: ALGORITHM, the next tab */
+    run_ms(60);
+    result("menu: K6 changes the tab", menu_tab() != tab, 0);
+    shot("03_menu");
+    tap(SMK_BTN_KNOB_BANK);                        /* KNOB BANK in the menu: closes it */
+    result("menu: KNOB BANK closes it", ui.menu == 0u, 0);
+    go_home();
+}
+
 static void check_phase1(void)
 {
-    todo("1 all 8 knobs change a parameter on every page", "K1 master, K2 SELECT, K3 ALGORITHM, K4 PRESETS");
+    check_menu();
+    check_knobs();
+    check_track_cycle();
     todo("2 no value jumps on page, track or fader bank change", "a fader jumps to its position on its first move");
     todo("3 arrows step presets on HOME, pages elsewhere, display says which", "> on HOME is HOME tapped");
     todo("4 PATCH always returns HOME", "PATCH on HOME cycles MIXER / CLOCK / KEYS");
-    todo("5 KNOB BANK cycles the 4 tracks and wraps", "KNOB BANK opens the menu");
     todo("6 fader bank E is the boot default: MASTER, DIST (all tracks), REV, DLY", "4 banks, A at boot");
     todo("7 pads play the drum track everywhere but SEQ, where they set steps", "pads play the selected track");
     todo("8 pad LEDs show the role of each page", "the theme colour on the white keys");

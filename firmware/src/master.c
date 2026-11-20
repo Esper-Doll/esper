@@ -5,6 +5,12 @@
  * the keys, live from the audio ISR at once, sounded loud under the splash with the knob turned down).
  * master_knob: the pot x16, smoothed per UI frame (master_poll) */
 static int32_t master_knob = 512 * 16;
+#if BOARD_SMK37
+/* ESPER: MASTER is no knob (K1 is the page's KNOB 1): a level 0..1023 as the pot read, set by fader bank E (main.c);
+ * 724 = master_q12 2048, the level the firmware starts with (smk_input.h's virtual pot started there too) */
+static int32_t esper_master = 724;
+#define fm1_adc_read(ch) ((ch) == FM1_ADC_MASTER ? esper_master : fm1_adc_read(ch))
+#endif
 static void master_poll(void)
 {
     int32_t a = fm1_adc_read(FM1_ADC_MASTER);
@@ -27,3 +33,6 @@ static void master_boot(void)
         }
     }                                                   /* (no reading: felucca_init's level, the loop glides on) */
 }
+#if BOARD_SMK37
+#undef fm1_adc_read
+#endif

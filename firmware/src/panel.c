@@ -11,8 +11,15 @@ enum { B_FX, B_SCL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B
 enum { EN_SELECT, EN_ALGO, EN_PRESET, EN_K1, EN_K2, EN_K3, EN_K4, NE };
 static const char *const B_NAME[NB] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE",
                                         "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"};
+#if BOARD_SMK37
+/* ESPER (SMK-37 Pro): K1..K4 (top row) are KNOB 1..4 of the page; the roles SELECT, ALGORITHM, PRESETS sit on three
+ * of the bottom row (K8, K6, K5) and only act where ESPER lets them (panel_enc: esper_live); the bottom row is the
+ * page's KNOB 5..8 everywhere else (ui_input.c esper_knobs_lo). HARDWARE CALIBRATION asks for them by these names */
+static const char *const E_NAME[NE] = {"KNOB 8", "KNOB 6", "KNOB 5", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4"};
+#else
 static const char *const E_NAME[NE] = {"SELECT", "ALGORITHM", "PRESETS", "KNOB 1", "KNOB 2",
                                         "KNOB 3", "KNOB 4"};
+#endif
 #ifndef FM1_NBTN                        /* (host tests without a HAL: the FM-1's buttons and encoders) */
 #define FM1_NBTN 14u
 #endif
@@ -20,7 +27,7 @@ static const char *const E_NAME[NE] = {"SELECT", "ALGORITHM", "PRESETS", "KNOB 1
 #define FM1_NENC 7u
 #endif
 #if BOARD_SMK37
-#define PANEL_MAGIC 0x504E5334u          /* "PNS4" (SMK-37 Pro): bump when PANEL_DEFAULT changes */
+#define PANEL_MAGIC 0x504E5335u          /* "PNS5" (SMK-37 Pro, ESPER): bump when PANEL_DEFAULT changes */
 #else
 #define PANEL_MAGIC 0x50414E35u          /* "PAN5": bump when PANEL_DEFAULT changes */
 #endif
@@ -43,7 +50,7 @@ panel_t panel __attribute__((section(".noinit")));
 static const panel_t PANEL_DEFAULT = {
     PANEL_MAGIC,
     {14, 8, 9, 7, 13, 10, 12, 11, 6, 15, 16, 17, 4, 5},
-    {1, 2, 3, 4, 5, 6, 7},
+    {7, 5, 4, 0, 1, 2, 3},       /* ESPER: SELECT = K8 (the crank), ALGORITHM = K6, PRESETS = K5; KNOB 1..4 = K1..K4 */
     {1, 1, 1, 1, 1, 1, 1},
 };
 #else
@@ -82,9 +89,22 @@ static uint32_t panel_btn_of(uint32_t matrix_id)        /* label of a matrix but
 
 /* steps of a role, + = clockwise */
 static uint8_t panel_moved;                     /* a knob turned since ui.c scr_input last looked (SCREEN OFF) */
+#if BOARD_SMK37
+/* ESPER: the roles SELECT, ALGORITHM, PRESETS live (bit = role) only where ui_input.c esper_roles says: in the menu
+ * PRESETS (K5) moves the row and ALGORITHM (K6) the tab, on HOME with a cranked GURDY SELECT (K8) is the crank.
+ * Elsewhere their knobs are the page's KNOB 5..8 and a read of the role takes nothing */
+static uint8_t esper_live;
+#endif
 static int32_t panel_enc(uint32_t role)
 {
+#if BOARD_SMK37
+    int32_t s;
+    if (role < EN_K1 && !((esper_live >> role) & 1u))
+        return 0;
+    s = fm1_enc_take(panel.enc[role]) * panel.dir[role];
+#else
     int32_t s = fm1_enc_take(panel.enc[role]) * panel.dir[role];
+#endif
     if (s)
         panel_moved = 1;
     return s;

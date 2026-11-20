@@ -1477,8 +1477,101 @@ static int crank_select(void)
 }
 
 #if BOARD_SMK37
+/* ESPER: 8 knobs a page. A page's KNOB 1..4 are K1..K4 (the top row); KNOB 5..8 (the bottom row) are KNOB 1..4 of its
+ * partner, the page that follows it in its family (ENV + ENV DEST, LFO + LFO 2, EDIT 1 + EDIT 2 ...): the two are one
+ * page of eight, < / > step over the partner. HOME's KNOB 5..8 are MIXER's (LEVEL PAN REV MUTE of the track); with a
+ * cranked GURDY, K8 on HOME is the crank (SELECT) */
+static const char *const ESPER_PAIRS[][2] = {
+    {"ENV", "ENV DEST"}, {"LFO", "LFO 2"}, {"FX", "SLICER"}, {"DLY", "REVERB"}, {"CHORUS", "TAPE"}, {"SCL", "CHORD"},
+    {"EDIT 1", "EDIT 2"}, {"LANES", "LANES 2"}, {"OP1 ENV", "OP2 ENV"}, {"OP3 ENV", "OP4 ENV"}, {"VOICE", "VOICE 2"},
+    {"ARP", "ARP 2"}, {"CLOCK", "KEYS"},
+};
+#define ESPER_NONE 0xFFu
+#define ESPER_SECOND 0x80u                      /* (| the first's index: this page is the partner of that one) */
+static uint8_t esper_pair_tab[NPAGES];
+static uint32_t esper_pair(uint32_t page)       /* the partner of a first page, | ESPER_SECOND for a partner, or NONE */
+{
+    static uint8_t ready;
+    uint32_t i, j, k;
+    if (!ready) {
+        for (i = 0; i < NPAGES; i++)
+            esper_pair_tab[i] = ESPER_NONE;
+        for (k = 0; k < NELEM(ESPER_PAIRS); k++)
+            for (i = 0; i < NPAGES; i++)
+                if (str_eq(PAGES[i].title, ESPER_PAIRS[k][0]))
+                    for (j = 0; j < NPAGES; j++)
+                        if (str_eq(PAGES[j].title, ESPER_PAIRS[k][1]) && PAGES[j].fam == PAGES[i].fam) {
+                            esper_pair_tab[i] = (uint8_t)j;
+                            esper_pair_tab[j] = (uint8_t)(ESPER_SECOND | i);
+                        }
+        ready = 1;
+    }
+    return page < NPAGES ? esper_pair_tab[page] : ESPER_NONE;
+}
+static int esper_skip_page(uint32_t i)
+{
+    uint32_t p = esper_pair(i);
+    return p != ESPER_NONE && (p & ESPER_SECOND) != 0u;
+}
+static int esper_crank_live(void)               /* HOME with a cranked GURDY: K8 is the crank */
+{
+    uint32_t k;
+    for (k = 0; k < NTRK && !crank_track(&trk[k]); k++)
+        ;
+    return k < NTRK && ui.home && !ui.menu;
+}
+static void esper_roles(void)                    /* which of SELECT, ALGORITHM, PRESETS act this pass (panel.c) */
+{
+    esper_live = (uint8_t)(ui.menu ? (1u << EN_PRESET | 1u << EN_ALGO) : esper_crank_live() ? 1u << EN_SELECT : 0u);
+}
+/* the bottom row's knob j (0..3 = K5..K8): the encoder the roles left (K5 PRESETS, K6 ALGORITHM, K7 the one no role
+ * has, K8 SELECT; HARDWARE CALIBRATION may have moved them), its direction */
+static uint32_t esper_lo_enc(uint32_t j, int32_t *dir)
+{
+    uint32_t r, used = 0, e;
+    if (j != 2u) {
+        r = j == 0u ? EN_PRESET : j == 1u ? EN_ALGO : EN_SELECT;
+        *dir = panel.dir[r];
+        return panel.enc[r];
+    }
+    for (r = 0; r < NE; r++)
+        used |= 1u << panel.enc[r];
+    for (e = 0; e < FM1_NENC && ((used >> e) & 1u); e++)
+        ;
+    *dir = 1;
+    return e < FM1_NENC ? e : FM1_NENC - 1u;
+}
+/* KNOB 5..8: after KNOB 1..4 (ui_input). quiet: a layer had the knobs (their turns are dropped, as KNOB 1..4's) */
+static void esper_knobs_lo(uint32_t quiet)
+{
+    uint32_t j, e, p, saved;
+    int32_t s, dir;
+    for (j = 0; j < 4u; j++) {
+        if (j == 3u && ((esper_live >> EN_SELECT) & 1u))
+            continue;                            /* (K8 is the crank: crank_select has it) */
+        e = esper_lo_enc(j, &dir);
+        if ((s = fm1_enc_take(e) * dir) == 0)
+            continue;
+        panel_moved = 1;
+        if (quiet || page_over || lock_held() || mom_down())
+            continue;                            /* (a layer, a step held, MOMENTARY: KNOB 1..4 only) */
+        if (ui.home) {
+            tracks_edit(j, s);                   /* MIXER's: LEVEL PAN REV MUTE of the selected track */
+            continue;
+        }
+        p = esper_pair(ui.page);
+        if (p == ESPER_NONE || (p & ESPER_SECOND) || !page_visible(p))
+            continue;                            /* (a page of four: K5..K8 do nothing there) */
+        saved = ui.page;
+        ui.page = (uint8_t)p;                    /* the partner's KNOB j, as if it were up */
+        edit_param(j, s);
+        ui.page = (uint8_t)saved;
+        ui.force = 1;
+    }
+}
+
 /* SMK-37 Pro < / >: the previous / next page of the page's family (its button tapped again, both ways); on HOME, >
- * is HOME tapped (MIXER, CLOCK) */
+ * is HOME tapped (MIXER, CLOCK). ESPER: a page's partner is part of it, not a page of its own */
 static void smk_page_step(int32_t d)
 {
     uint32_t n, i = ui.page, fam;
@@ -1492,7 +1585,7 @@ static void smk_page_step(int32_t d)
     fam = cur_page()->fam;
     for (n = 0; n < NPAGES; n++) {
         i = (i + (d > 0 ? 1u : NPAGES - 1u)) % NPAGES;
-        if (PAGES[i].fam == fam && page_visible(i))
+        if (PAGES[i].fam == fam && page_visible(i) && !esper_skip_page(i))
             break;
     }
     if (i == ui.page)
@@ -1518,6 +1611,7 @@ static void ui_input(void)
     uint32_t smk_kb = ((pressed >> SMK_BTN_KNOB_BANK) & 1u) && smk_btn_free(SMK_BTN_KNOB_BANK);
     int32_t smk_lr = ((pressed >> SMK_BTN_RIGHT) & 1u) && smk_btn_free(SMK_BTN_RIGHT) ? 1 :
                      ((pressed >> SMK_BTN_LEFT) & 1u) && smk_btn_free(SMK_BTN_LEFT) ? -1 : 0;
+    esper_roles();                                      /* ESPER: SELECT / ALGORITHM / PRESETS live where they act */
     if (pressed & 1u << SMK_BTN_FADER_BANK) {           /* SMK-37 Pro FADER BANK: what the four faders set */
         static const char *const FB[4] = {"A  LEVEL", "B  PAN", "C  REV", "D  DLY"};
         smk_fbank = (uint8_t)((smk_fbank + 1u) % 4u);
@@ -1614,8 +1708,10 @@ static void ui_input(void)
         }
     song.grid = (uint8_t)keys_mode();                 /* (the menu, a dialog: the keys play again; NAME: silent) */
 #if BOARD_SMK37
-    if (smk_kb && !lay && home == BT_NONE && !ui.home_t0)
-        home = BT_HOLD;                                 /* SMK-37 Pro KNOB BANK: as HOME held */
+    if (smk_kb && ui.menu && home == BT_NONE && !ui.home_t0)
+        home = BT_HOLD;                                 /* KNOB BANK in the menu: closes it (as HOME held) */
+    else if (smk_kb && !lay && !ui.menu && !ui.confirm && !name_on())
+        track_select((song.sel + 1u) % NTRK);           /* ESPER KNOB BANK: the next track, 4 wraps to 1 */
 #endif
     if (home == BT_TAP && ui.menu) {                    /* HOME (pressed, or held) closes the menu, from ABOUT too; */
         menu_close();                                   /* the release of the hold that opened it is no tap */
@@ -1851,6 +1947,9 @@ static void ui_input(void)
             edit_param(k, s);
         }
     }
+#if BOARD_SMK37
+    esper_knobs_lo(kq);                                 /* ESPER: KNOB 5..8 */
+#endif
     ui_notices();
 }
 

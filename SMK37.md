@@ -26,15 +26,14 @@ the FM-1's names (HOME, SAVE, OCT-, OCT+, ...).
 | Keys F3..G5 (the middle 27) | the FM-1's 27 keys, with velocity |
 | Keys C3..E3 and G#5..C6 (the outer 10) | more notes for the selected track, as keys (its chord, the drone latch, velocity); with HOME > KEYS SPLIT, C3..E3 play the split track, with LAYER both tracks |
 | 16 pads | the 16 white keys F3..G5, with velocity, low notes on the bottom row; where the keys are a grid (the DRUM grid, NAME, the layers) steps 1-8 are the top row and 9-16 the bottom row. Lit in the theme colour |
-| K1 | MASTER (volume) |
-| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS (SELECT is also GURDY's crank, COUP CRANK) |
-| K5..K8 | KNOB 1..4 |
+| K1..K4 (top row) | ESPER: KNOB 1..4 of the page |
+| K5..K8 (bottom row) | ESPER: KNOB 5..8: the page's partner (ENV DEST under ENV, LFO 2 under LFO, EDIT 2 under EDIT 1, ...); on HOME the track's LEVEL, PAN, REV, MUTE; with a cranked GURDY, K8 on HOME is the crank. In the menu K5 moves the row and K6 the tab. MASTER is no knob (fader bank E, to come) |
 | FX, SCALE, CHORD, NOTE REPEAT, PARA, GLOBE | FX, SCL, ENV, LFO, EDIT, GLO |
 | PATCH / BT | HOME / SAVE |
 | ARP / SEQ | ARP / SEQ |
 | SEQ PLAY / SEQ REC | PLAY / REC |
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
-| KNOB BANK | as HOME held: opens or closes the menu (lit while the menu is open) |
+| KNOB BANK | ESPER: the next track (4 wraps to 1); in the menu, closes it. PATCH held opens the menu |
 | < / > | the previous / next page of the current page group; in the menu, the previous / next row; on HOME, > is HOME tapped (MIXER, CLOCK, KEYS) |
 | FADER BANK | what the faders set for tracks 1..4: A LEVEL, B PAN, C REV send, D DLY send (lit off bank A) |
 | Faders 1..4 | tracks 1..4 in the current bank; a fader takes over only once it moves |
