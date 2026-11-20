@@ -57,6 +57,15 @@ void isr_alnk0(void) {}
 #include "../../firmware/src/audio.c"
 
 /* ------------------------------------------------------------ the panel --- */
+#if BOARD_SMK37
+/* ESPER: the SMK-37 Pro (tests/smk_host_input.h has its input state, included by hostsim.c): buttons by their SMK
+ * ids, 8 knobs, 4 faders, 16 pads, 37 keys; the button LEDs (fm1_led) and the pads' colours (padled_rgb) read back.
+ * No glow, sweep or idle animation (hal/smk_compat.h, as on the unit) */
+#include "../../firmware/hal/smk_compat.h"
+static void fm1_wdt_feed(void) {}
+static void fm1_irq_off(void) {}
+static void fm1_irq_on(void) {}
+#else
 #define FM1_NCOL 11u
 static const int8_t FM1_KEYMAP[6][FM1_NCOL] = {      /* as hal/fm1_input.h: key id at (column, row bit) */
     {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -125,6 +134,8 @@ static void fm1_input_tick(void) {}
 static void fm1_wdt_feed(void) {}
 static void fm1_irq_off(void) {}
 static void fm1_irq_on(void) {}
+
+#endif
 
 /* ----------------------------------------------------------- the screen --- */
 static uint16_t web_fb[240 * 240];       /* RGB565 as the panel gets it (high byte first) */
@@ -201,7 +212,9 @@ static uint32_t irq_save(void) { return 0; }
 static void irq_restore(uint32_t f) { (void)f; }
 static uint32_t fl_jedec_ram(void) { return 0x856014u; }             /* the FM-1's part (project.c) */
 #define FL_JEDEC_OK(id) ((id) == 0x856014u)                          /* as hal/fm1_flash_map.h (FM-1) */
+#if !BOARD_SMK37
 #define FM1_OCT_BOTH 3u                                              /* OCT- + OCT+, as hal/fm1_input.h (FM-1) */
+#endif
 static void fl_plain_window_init(void) {}
 #define FL_FAR(fn) (fn)
 #include "../../firmware/src/storage.c"
@@ -215,10 +228,12 @@ static fm1_crash_t fm1_crash;                     /* (none: main.c boot_leds run
 static struct { uint8_t p3_rst, wdt_con; uint32_t rst_src; } fm1_boot;
 uint32_t _data_start[1], _data_end[1], _data_load[1], _bss_start[1], _bss_end[1];
 uint32_t _pool_start[1], _pool_end[1], _rt_start[1], _rt_end[1], _rt_load[1];
+#if !BOARD_SMK37
 static uint32_t web_master_adc = 700;   /* MASTER, 0..1023 as the ADC reads it */
 enum { FM1_ADC_BATT = 3, FM1_ADC_MASTER = 4 };
 static int32_t fm1_adc_read(uint32_t ch) { return ch == FM1_ADC_MASTER ? (int32_t)web_master_adc : 620; }
 static void fm1_adc_init(void) {}
+#endif
 static void fm1_timer5_ack(void) {}
 static void fm1_timer5_start(void (*isr)(void), uint32_t prio) { (void)isr; (void)prio; }
 void isr_timer5(void) {}
@@ -285,7 +300,14 @@ static void web_frame(void)
     ui_input();
     settings_poll();
     autosave_poll();
+#if BOARD_SMK37
+    smk_grid();                           /* main.c's SMK-37 Pro steps, in its order */
+#endif
     ui_leds();
+#if BOARD_SMK37
+    smk_faders();
+    smk_wheels();
+#endif
     ui_draw();
 }
 
@@ -299,6 +321,9 @@ static void web_ms(void)
 {
     fm1_ms++;
     web_ticks += 1000u * FM1_TICKS_PER_US;
+#if BOARD_SMK37
+    fm1_in.frames = web_ticks / (1600u * FM1_TICKS_PER_US);   /* (the scan's frame: 16 columns at 10 kHz) */
+#endif
     web_samples_due += FS;
     while (web_samples_due >= 1000u * HALF_FRAMES) {      /* an I2S half: the audio ISR renders it */
         uint32_t k;
@@ -325,6 +350,10 @@ static void web_ms(void)
         web_frame();
     } else {
         ui_input();                                       /* main.c's wait loop */
+#if BOARD_SMK37
+        smk_wheels();
+        smk_grid();
+#endif
     }
 }
 
@@ -360,6 +389,32 @@ EXPORT void web_boot(void)
         web_power_on();
 }
 
+#if BOARD_SMK37
+/* ESPER: the SMK-37 Pro's controls (tests/smk_host_input.h): buttons by SMK id 0..17 (bit i = id i held), knobs
+ * K1..K8 (0..7) by detents, faders 0..3 at 0..127, pads 0..15 (0..7 the top row) and keybed keys 0..36 (C3..C6)
+ * with a velocity (0 = release) */
+EXPORT void web_smk_buttons(uint32_t ids)
+{
+    uint32_t i;
+    for (i = 0; i < FM1_NBTN; i++)
+        smk_host_button(i, (int)((ids >> i) & 1u));
+}
+EXPORT void web_smk_knob(uint32_t k, int32_t n) { smk_host_knob(k, n); }
+EXPORT void web_smk_fader(uint32_t f, uint32_t v) { smk_host_fader(f, v); }
+EXPORT void web_smk_pad(uint32_t p, uint32_t vel) { smk_host_pad(p, vel); }
+EXPORT void web_smk_key(uint32_t k, uint32_t vel) { smk_host_key(k, vel); }
+EXPORT uint32_t web_smk_fader_of(uint32_t f) { return f < 4u ? fm1_in.fader[f] : 0u; }
+/* the LEDs: bit i = button id i lit (19: 18 = SEQ PLAY's red); a pad's colour 0xRRGGBB */
+EXPORT uint32_t web_smk_leds(void)
+{
+    uint32_t i, m = 0;
+    for (i = 0; i < SMK_NLED; i++)
+        m |= (uint32_t)(fm1_led[i] != 0u) << i;
+    return m;
+}
+EXPORT uint32_t web_smk_padled(uint32_t p) { return p < PADLED_N ? padled_rgb[p] : 0u; }
+EXPORT uint8_t *web_anim_levels(void) { return 0; }                   /* (no sweep on the SMK) */
+#else
 /* input, by the printed labels: buttons bit b = B_FX .. B_OCTUP (panel.c), keys bit k = key k (F3 .. G5),
  * encoders by role (EN_SELECT .. EN_K4), MASTER 0..1023 */
 static uint32_t web_btn_labels, web_key_mask;
@@ -388,14 +443,6 @@ EXPORT void web_enc(uint32_t role, int32_t n)
         web_enc_steps[panel.enc[role] % 7u] += n * panel.dir[role];
 }
 EXPORT void web_master(uint32_t v) { web_master_adc = v > 1023u ? 1023u : v; }
-/* a channel message from Web MIDI, as a USB-MIDI packet arrives (usb.c midi_enqueue): 0 = the ring was full */
-EXPORT uint32_t web_midi(uint32_t status, uint32_t d1, uint32_t d2)
-{
-    if (status < 0x80u || status >= 0xF0u)
-        return 1;
-    return (uint32_t)midi_enqueue((status >> 4) | status << 8 | (d1 & 127u) << 16 | (d2 & 127u) << 24, 1);
-}
-
 /* the LEDs: bit b = the button labelled b lit (bit 14: PLAY's green), keys bit k; the dim glow and the breath alike */
 static uint32_t led_on(const uint8_t *l, uint32_t id)
 {
@@ -443,6 +490,15 @@ EXPORT uint8_t *web_anim_levels(void)
         lv[i] = (uint8_t)(web_anim_idle ? fm1_idle_level : fm1_anim_level)(f, i < FM1_ANIM_NBTN ? (i < NB ? panel.btn[i] : i) : i,
                                                                           web_anim_glow);
     return lv;
+}
+
+#endif
+/* a channel message from Web MIDI, as a USB-MIDI packet arrives (usb.c midi_enqueue): 0 = the ring was full */
+EXPORT uint32_t web_midi(uint32_t status, uint32_t d1, uint32_t d2)
+{
+    if (status < 0x80u || status >= 0xF0u)
+        return 1;
+    return (uint32_t)midi_enqueue((status >> 4) | status << 8 | (d1 & 127u) << 16 | (d2 & 127u) << 24, 1);
 }
 
 /* for the test and the bench (web/emu/emu_test.mjs), a heavy song straight into the tracks (as hostsim's

@@ -447,4 +447,8 @@ else
         node web/emu/emu_test.mjs build/emu/felucca.wasm "$OUT/emu_native.f32"
 fi
 
+# ESPER: the SMK-37 Pro build in the emulator, natively (tests/esper_test.c; SHOTS=dir for its screens)
+cc -O1 -ffp-contract=off -w -DBOARD_SMK37=1 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -o "$OUT/esper_test" tests/esper_test.c -lm
+run "ESPER bench: the SMK-37 Pro's controls in the emulator (TODO lines: phase-1 checks not built yet)" "$OUT/esper_test"
+
 [ $fail -eq 0 ] && echo "ALL HOST TESTS PASSED" || { echo "HOST TESTS FAILED"; exit 1; }

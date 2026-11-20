@@ -27,7 +27,11 @@
 #undef memset
 #undef memcpy
 #undef memcmp
+#if BOARD_SMK37
+#include "smk_host_input.h"                        /* ESPER: the SMK-37 Pro's input, no hardware */
+#else
 static struct { volatile uint32_t notes, buttons; uint32_t frames, enc_dfr[7]; } fm1_in;   /* (GHOULBOX: the crank's) */
+#endif
 #include "../firmware/src/core.h"
 #include "../firmware/src/engines.c"
 #include "../firmware/src/params.c"
