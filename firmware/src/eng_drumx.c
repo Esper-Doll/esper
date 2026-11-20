@@ -212,6 +212,77 @@ static uint8_t dk_drv[DV_NLANE];                         /* DRIVE 0..7 (0 off; 1
  * side (bit 0 A, bit 1 B), the lane's A/B balance (STACK: 0 A .. 64 both .. 127 B) and its BIT (0 off, 1..7) */
 #define DK_SRC_BITS 0x6Fu                                /* (a mode's WAVE, FILT, PM: not SNAP, not DRIVE) */
 static uint8_t dk_modeb[DV_NLANE], dk_saw[DV_NLANE], dk_bal[DV_NLANE], dk_bit[DV_NLANE];
+/* ESPER: each lane's PAN (-16..15, x4: -64..60) and its REV and DLY sends (0..63, a feed of the bus of its own, on top
+ * of the track's sends: JIANT's SEND, the volca's part send), kept in the drum track's 20 FM4 operator parameters
+ * (P_FM1_ATK .. P_FM4_LEVEL: the DIGITAL engine is not built here, FELUCCA_FM4 0, and T4 is DRUM only), 7 bits each, as
+ * differences: PAN from the centre, the sends from the kit's own (DX_KITS .snd: bus 3 REVERB, 2 DELAY), XORed with
+ * the parameters' defaults, so a track at its defaults (a preset, a new project) is the kit's own image. 17 bits a
+ * lane, 136 of 140. dk_mix_sync decodes them when they change (a block's check: the 20 compared) */
+#define DK_MIX_P0 P_FM1_ATK
+#define DK_MIX_NP 20u
+_Static_assert(P_FM4_LEVEL - P_FM1_ATK + 1 == DK_MIX_NP && !FELUCCA_FM4, "the lanes' mix in FM4's parameters");
+static int8_t dk_pan[DV_NLANE];
+static uint8_t dk_rev[DV_NLANE], dk_dly[DV_NLANE];
+static int16_t dk_mix_seen[DK_MIX_NP] = {-1};
+#define DK_MIX_DEF(k) ((k) % 5u == 2u || (k) % 5u == 4u ? 127u : 0u)   /* (params.c FMOP: SUS, LVL 127; the bench checks) */
+static uint8_t dk_mix_kit = 0xFF;
+static uint32_t dk_snd_of(uint32_t kit, uint32_t l, uint32_t bus)   /* the kit's own send to a bus (0..63) */
+{
+    uint32_t s = DX_KITS[kit % DX_NKIT].snd[l & 7u];
+    return (s >> 6) == bus ? s & 63u : 0u;
+}
+static uint32_t dk_mix_bit(const int16_t *p, uint32_t pos)
+{
+    uint32_t k = pos / 7u, d = DK_MIX_DEF(k);
+    return (((uint32_t)p[DK_MIX_P0 + k] ^ d) >> (pos % 7u)) & 1u;
+}
+static void dk_mix_sync(const track_t *t, uint32_t kit)
+{
+    uint32_t l, i, pos = 0, v;
+    if (!memcmp(dk_mix_seen, &t->p[DK_MIX_P0], sizeof dk_mix_seen) && dk_mix_kit == kit)
+        return;
+    memcpy(dk_mix_seen, &t->p[DK_MIX_P0], sizeof dk_mix_seen);
+    dk_mix_kit = (uint8_t)kit;
+    for (l = 0; l < DV_NLANE; l++) {
+        for (i = 0, v = 0; i < 5u; i++)
+            v |= dk_mix_bit(t->p, pos++) << i;
+        dk_pan[l] = (int8_t)(v >= 16u ? (int32_t)v - 32 : (int32_t)v);
+        for (i = 0, v = 0; i < 6u; i++)
+            v |= dk_mix_bit(t->p, pos++) << i;
+        dk_rev[l] = (uint8_t)((v + dk_snd_of(kit, l, 3)) & 63u);
+        for (i = 0, v = 0; i < 6u; i++)
+            v |= dk_mix_bit(t->p, pos++) << i;
+        dk_dly[l] = (uint8_t)((v + dk_snd_of(kit, l, 2)) & 63u);
+    }
+}
+static void dk_mix_put(track_t *t, uint32_t kit, uint32_t lane, uint32_t f, int32_t val)   /* f: 0 PAN, 1 REV, 2 DLY */
+{
+    uint32_t l, i, pos = 0, v, k;
+    int16_t q[DK_MIX_NP];
+    dk_mix_sync(t, kit);
+    if (f == 0u)
+        dk_pan[lane & 7u] = (int8_t)clamp(val, -16, 15);
+    else if (f == 1u)
+        dk_rev[lane & 7u] = (uint8_t)clamp(val, 0, 63);
+    else
+        dk_dly[lane & 7u] = (uint8_t)clamp(val, 0, 63);
+    for (k = 0; k < DK_MIX_NP; k++)
+        q[k] = 0;
+    for (l = 0; l < DV_NLANE; l++) {
+        uint32_t fl[3] = {(uint32_t)dk_pan[l] & 31u, (dk_rev[l] - dk_snd_of(kit, l, 3)) & 63u,
+                          (dk_dly[l] - dk_snd_of(kit, l, 2)) & 63u}, nb[3] = {5, 6, 6};
+        for (k = 0; k < 3u; k++)
+            for (i = 0, v = fl[k]; i < nb[k]; i++, pos++)
+                q[pos / 7u] |= (int16_t)(((v >> i) & 1u) << (pos % 7u));
+    }
+    for (k = 0; k < DK_MIX_NP; k++)
+        t->p[DK_MIX_P0 + k] = (int16_t)((uint32_t)q[k] ^ DK_MIX_DEF(k));
+}
+/* the drum track's block (fx.c mix_part, ESPER): the lanes' sides (each lane's pan as the difference it makes, the mid
+ * in the voice's own output) and their feeds of DELAY and REVERB, cleared before it renders; dk_img: any of it this
+ * block (else fx.c mixes the part as before) */
+static int32_t dk_side[CTL], dk_frev[CTL], dk_fdly[CTL];
+static uint8_t dk_img;
 static void dk_v2_defaults(void)                         /* (a factory kit, a kit v1: B as A, both, no BIT) */
 {
     uint32_t l;
@@ -458,9 +529,24 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     if ((drum_mute[(uint32_t)(t - trk) % NPART] >> lane) & 1u)
         return;                                          /* (a muted lane rings on unheard) */
     tr = DX_TRIM[kit][lane] >> 1;                        /* (ESPER) the lane evened out with the others, Q11 */
-    for (i = 0; i < n; i++) {                            /* x1.25 and the knee below, in 32 bits (as DRUM's) */
-        int32_t s = (y[i] * tr) >> 11;
-        out[i] += voice_amp(soft_knee(s + (s >> 2), 24000), m, i) << 1;
+    dk_mix_sync(t, kit);
+    {
+        int32_t pn = dk_pan[lane] * 4, rv = dk_rev[lane] * 520, dl = dk_dly[lane] * 520;
+        int32_t gl = 4096 - (pn > 0 ? pn * 64 : 0), gr = 4096 + (pn < 0 ? pn * 64 : 0);
+        int32_t gm = (gl + gr) >> 1, gs = (gl - gr) >> 1;     /* (mid, side: L = mid + side, R = mid - side) */
+        if (pn || rv || dl)
+            dk_img = 1;
+        for (i = 0; i < n; i++) {                        /* x1.25 and the knee below, in 32 bits (as DRUM's) */
+            int32_t s = (y[i] * tr) >> 11, o;
+            o = voice_amp(soft_knee(s + (s >> 2), 24000), m, i) << 1;
+            out[i] += gm == 4096 ? o : (o * gm) >> 12;
+            if (gs)
+                dk_side[i] += (o * gs) >> 12;
+            if (rv)
+                dk_frev[i] += mulq15(o, rv);
+            if (dl)
+                dk_fdly[i] += mulq15(o, dl);
+        }
     }
 }
 

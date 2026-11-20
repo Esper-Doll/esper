@@ -1520,6 +1520,79 @@ int main(int argc, char **argv)
         trk[3].p[P_REV] = rv0;
         trk[3].p[P_DLY] = dl0;
     }
+    {   /* the lanes' PAN, REV, DLY (kept in T4's FM4 parameters) */
+        track_t *t = &trk[3];
+        int16_t keep[P_COUNT];
+        uint32_t k, l, ok = 1, i, m, j;
+        float el = 0, er = 0, e0, e1;
+        char why[112];
+        memcpy(keep, t->p, sizeof keep);
+        if (song.playing)
+            tap(16);
+        for (k = 0; k < DK_MIX_NP; k++)
+            ok = ok && TP[DK_MIX_P0 + k].def == (int16_t)DK_MIX_DEF(k) && TP[DK_MIX_P0 + k].max == 127;
+        result("lane mix: the FM4 parameters' defaults and ranges as eng_drumx.c takes them", ok, 0);
+        apply_preset_to(t, 1);                     /* 909 CLUB: the snare's own send, REVERB 18 */
+        run_ms(100);
+        dk_mix_seen[0] = -1;
+        dk_mix_sync(t, drum_kit_ix(t->p));
+        for (l = 0, ok = 1; l < DV_NLANE; l++)
+            ok = ok && dk_pan[l] == 0 && dk_rev[l] == dk_snd_of(1, l, 3) && dk_dly[l] == dk_snd_of(1, l, 2);
+        result("lane mix: a preset's track is the kit's own image (centre, the kit's sends)", ok && dk_rev[DV_SNARE] == 18u, 0);
+        for (l = 0; l < DV_NLANE; l++) {
+            dk_mix_put(t, 1, l, 0, (int32_t)l * 4 - 16);
+            dk_mix_put(t, 1, l, 1, (int32_t)l * 9);
+            dk_mix_put(t, 1, l, 2, 63 - (int32_t)l * 7);
+        }
+        for (k = 0, ok = 1; k < DK_MIX_NP; k++)
+            ok = ok && t->p[DK_MIX_P0 + k] >= 0 && t->p[DK_MIX_P0 + k] <= 127;
+        dk_mix_seen[0] = -1;
+        memset(dk_pan, 0, sizeof dk_pan);
+        dk_mix_sync(t, 1);
+        for (l = 0; l < DV_NLANE; l++)
+            ok = ok && dk_pan[l] == (int32_t)l * 4 - 16 && dk_rev[l] == l * 9u && dk_dly[l] == 63u - l * 7u;
+        result("lane mix: PAN, REV, DLY a lane, into the 20 parameters (each 0..127) and back", ok, 0);
+        /* the kick hard left, no sends: its energy left vs right */
+        apply_preset_to(t, 0);
+        t->p[P_REV] = t->p[P_DLY] = t->p[P_CHOR] = 0;
+        run_ms(100);
+        dk_mix_put(t, 0, DV_KICK, 0, -16);
+        run_ms(600);
+        web_smk_pad(0, 110);
+        for (k = 0; k < 4410u; k += m) {
+            m = 4410u - k < 128u ? 4410u - k : 128u;
+            web_render(m);
+            for (j = 0; j < m; j++)
+                el += out_l[j] * out_l[j], er += out_r[j] * out_r[j];
+        }
+        web_smk_pad(0, 0);
+        snprintf(why, sizeof why, "the kick at PAN -64: left %.3f, right %.3f", sqrtf(el), sqrtf(er));
+        result("lane mix: a lane's PAN places it (hard left: the right side silent)", el > 0.01f && er < el * 0.02f, why);
+        dk_mix_put(t, 0, DV_KICK, 0, 0);
+        /* the snare's own REV, the track's REV 0: the reverb's tail after it (a long ROOM) */
+        {
+            int16_t rt0 = song.g[G_RTYPE], rs0 = song.g[G_RSIZE];
+            song.g[G_RTYPE] = 2;
+            song.g[G_RSIZE] = 127;
+            for (i = 0; i < 2u; i++) {
+                dk_mix_put(t, 0, DV_SNARE, 1, i ? 63 : 0);
+                run_ms(3000);
+                web_smk_pad(1, 110);
+                run_ms(60);
+                web_smk_pad(1, 0);
+                run_ms(500);                       /* (the snare itself gone) */
+                *(i ? &e1 : &e0) = level_ms(300);
+            }
+            snprintf(why, sizeof why, "the tail 0.5 s on, the track's REV 0: lane REV 0 %.4f, 63 %.4f", e0, e1);
+            result("lane mix: a lane's own REV feeds the reverb (the track's send at 0)", e1 > e0 * 4.f && e1 > 0.003f, why);
+            song.g[G_RTYPE] = rt0;
+            song.g[G_RSIZE] = rs0;
+        }
+        memcpy(t->p, keep, sizeof keep);
+        apply_preset_to(t, 0);
+        memcpy(t->p, keep, sizeof keep);
+        run_ms(200);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

@@ -666,11 +666,54 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
 
 /* one synth part into the dry mix and the sends; a part with no voice sounding costs
  * the LFO tick and a cleared buffer only (after the DIST tail has run out) */
+#if BOARD_SMK37
+/* ESPER: the drum track with an image (eng_drumx.c dk_img: a lane panned or sending): b is the mid (through DIST, the
+ * SLICER, the mute as always), dk_side the side (L = mid + side, R = mid - side), passing DIST by as SPREAD's does;
+ * the track's own sends take b as before, and each lane's feeds (dk_frev, dk_fdly) go to REVERB and DELAY at the
+ * track's LEVEL on top (the E fader's REV scales them as the track's) */
+static __attribute__((noinline)) void mix_drums(track_t *t, int32_t *b, uint32_t n)
+{
+    uint32_t i;
+    int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+    int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
+    int32_t c = t->p[P_CHOR] * 258, dl = t->p[P_DLY] * 258, r = ESPER_REV(t->p[P_REV]) * 258, pk = t->peak;
+    int32_t xmax = c > dl ? c : dl;
+    xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);
+    track_dist(t, b, n);
+    slicer_track_sd(t, b, dk_side, n);
+    if ((pf.mute >> (t - trk)) & 1u)
+        perf_mute_sd((uint32_t)(t - trk), b, dk_side, n);
+    for (i = 0; i < n; i++) {
+        int32_t x = ((b[i] >> 2) * lvl) >> 10, a = x < 0 ? -x : x, y = ((dk_side[i] >> 2) * lvl) >> 10;
+        int32_t xs = clamp(x, -xmax, xmax);
+        if (a > pk)
+            pk = a;
+        if (c)
+            send_c[i] += mulq15(xs, c);
+        if (dl)
+            send_d[i] += mulq15(xs, dl);
+        if (r)
+            send_r[i] += mulq15(xs, r);
+        send_d[i] += clamp(((dk_fdly[i] >> 2) * lvl) >> 10, -1000000, 1000000);
+        send_r[i] += ESPER_REV(clamp(((dk_frev[i] >> 2) * lvl) >> 10, -1000000, 1000000));
+        mix_l[i] += ((x + y) * gl) >> 12;
+        mix_r[i] += ((x - y) * gr) >> 12;
+    }
+    t->peak = pk;
+}
+#endif
 static void mix_part(track_t *t, uint32_t n)
 {
     int32_t *b = part_buf;
     uint32_t i;
     mod_begin(t);                                       /* the matrix's per-block values into t->p (mod.c) */
+#if BOARD_SMK37
+    if (t->eng_req % NENGINES == ENGI_DRUM) {           /* ESPER: the drum lanes' image and feeds, from silence */
+        for (i = 0; i < n; i++)
+            dk_side[i] = dk_frev[i] = dk_fdly[i] = 0;
+        dk_img = 0;
+    }
+#endif
     spread_on = t->p[P_SPRD] > 0 && (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);   /* (SPREAD, mix_spread) */
     if (track_render(t, b, n))
         t->tail = 16;                                   /* blocks of DIST state to run out after the last voice */
@@ -680,6 +723,11 @@ static void mix_part(track_t *t, uint32_t n)
             mod_end(t);
         return;
     }
+#if BOARD_SMK37
+    if (dk_img && t->eng_req % NENGINES == ENGI_DRUM)
+        mix_drums(t, b, n);
+    else
+#endif
     if (spread_on)
         mix_spread(t, b, n);
     else {
