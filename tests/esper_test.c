@@ -107,13 +107,6 @@ static void check_baseline(void)
     web_smk_key(SMK_KEY_F3 + 7u, 0);
     run_ms(400);
     result("keys: a key sounds", pk > 0.005f, 0);
-    /* FADER BANK A: fader 1 sets track 1's level once it moves */
-    before = trk[0].p[P_LEVEL];
-    web_smk_fader(0, 20);
-    run_ms(60);
-    web_smk_fader(0, 30);
-    run_ms(60);
-    result("faders: bank A fader 1 sets track 1 LEVEL", trk[0].p[P_LEVEL] == 30 && before != 30, 0);
     tap(13);                                       /* PARA = EDIT */
     shot("01_edit");
     tap(3);                                        /* > : the next page of the family */
@@ -372,14 +365,71 @@ static void check_nav(void)
     }
 }
 
+static void fad(uint32_t f, uint32_t v) { web_smk_fader(f, v); run_ms(40); }
+static void check_faders(void)
+{
+    int32_t m0 = esper_master;
+    int16_t lv;
+    char why[48];
+    go_home();
+    result("6a FADER BANK E is the boot default", smk_fbank == 0u, 0);
+    fad(0, 0);
+    fad(0, 40);                                    /* below MASTER's place (~90): nothing */
+    shot("13_fader_pickup");
+    result("6b E fader 1 below MASTER: no jump", esper_master == m0, 0);
+    fad(0, 100);                                   /* crossed it: taken over */
+    fad(0, 60);
+    snprintf(why, sizeof why, "master %d", (int)esper_master);
+    result("6b E fader 1 sets MASTER once it reaches it", esper_master == 60 * 1023 / 127, why);
+    run_ms(300);
+    result("6b .. and the output level follows", song.master_q12 == master_of_pot((uint32_t)esper_master) ||
+           song.master_q12 + 8u >= master_of_pot((uint32_t)esper_master), 0);
+    fad(1, 0);
+    fad(1, 126);                                   /* DIST's place is 127: reached */
+    fad(1, 40);
+    result("6c E fader 2 scales every track's DIST", esper_dist == 40u, 0);
+    fad(2, 0);
+    fad(2, 126);
+    fad(2, 30);
+    result("6d E fader 3 scales every track's REV send", esper_rev == 30u, 0);
+    fad(3, 0);
+    fad(3, 110);                                   /* crosses MIX's 90 */
+    fad(3, 70);
+    result("6e E fader 4 sets the delay's MIX", song.g[G_DMIX] == 70, 0);
+    /* 2: no jumps after a bank change, nor after a value changed another way */
+    tap(SMK_BTN_FADER_BANK);                       /* A: LEVEL */
+    lv = trk[0].p[P_LEVEL];
+    fad(0, 61);                                    /* fader 1 rests at 60 from E: a small move, far from LEVEL */
+    fad(0, 64);
+    result("2a after FADER BANK: a fader away from its value changes nothing", trk[0].p[P_LEVEL] == lv, 0);
+    fad(0, (uint32_t)lv + 10u);                    /* crosses it */
+    fad(0, (uint32_t)lv + 6u);
+    result("2a .. it takes over once it crosses its value", trk[0].p[P_LEVEL] == lv + 6, 0);
+    while (song.sel)
+        tap(SMK_BTN_KNOB_BANK);
+    web_smk_knob(4, -8);                           /* HOME K5: T1's LEVEL, 8 down */
+    run_ms(60);
+    lv = trk[0].p[P_LEVEL];
+    fad(0, (uint32_t)lv + 12u);                    /* the fader, still above: let go, so no jump to it */
+    result("2b a value turned by a knob: its fader lets go (no jump)", trk[0].p[P_LEVEL] == lv, 0);
+    tap(SMK_BTN_LEFT);                             /* (HOME < : the sound; the fader's LEVEL may change: fine) */
+    tap(SMK_BTN_RIGHT);
+    while (smk_fbank)
+        tap(SMK_BTN_FADER_BANK);                   /* back to E */
+    fad(0, 0), fad(1, 0), fad(2, 0), fad(3, 0);
+    esper_dist = esper_rev = 127;                  /* (the rest of the tests: as at power-on) */
+    esper_master = m0;
+    song.g[G_DMIX] = 90;
+    trk[0].p[P_LEVEL] = 104;
+}
+
 static void check_phase1(void)
 {
+    check_faders();
     check_nav();
     check_menu();
     check_knobs();
     check_track_cycle();
-    todo("2 no value jumps on page, track or fader bank change", "a fader jumps to its position on its first move");
-    todo("6 fader bank E is the boot default: MASTER, DIST (all tracks), REV, DLY", "4 banks, A at boot");
     todo("7 pads play the drum track everywhere but SEQ, where they set steps", "pads play the selected track");
     todo("8 pad LEDs show the role of each page", "the theme colour on the white keys");
 }

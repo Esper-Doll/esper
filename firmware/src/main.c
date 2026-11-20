@@ -80,31 +80,88 @@ static void smk_grid(void)
     smk_pad_grid = (uint8_t)(grid_on() || (name_on() && !ui.menu) || (l && l != LAYER_SCL));
 }
 
-/* the SMK-37 Pro's 4 faders, tracks 1..4, by FADER BANK (ui_input.c smk_fbank), as the MIXER page: A LEVEL,
- * B PAN (the middle centre), C REV send, D DLY send. A fader takes over only once it moves (also after a bank
- * change), so nothing jumps. */
+/* ESPER: the SMK-37 Pro's 4 faders by FADER BANK (ui_input.c smk_fbank): E (at power-on) MASTER, DIST (every track's,
+ * scaled: fx.c esper_dist), REV (every track's send, scaled: esper_rev), DLY (the delay's MIX); A LEVEL, B PAN, C REV
+ * send, D DLY send of tracks 1..4. Soft takeover: the value each fader sets is the one it stands for (each bank has
+ * its own), and a fader takes it over only once it reaches it (within 2 of 127, or crossing it); until then its moves
+ * change nothing and the header says where the value is ("PAN T2 73  FADER 40 UP"). A value changed some other way
+ * (a knob, a sound load) lets go of its fader until it reaches it again. smk_input.h already filters each fader
+ * (a median of 3, an IIR, a dead band of 1) */
+static int16_t *smk_fader_param(uint32_t bank, uint32_t i)
+{
+    static const uint8_t P[5] = {0, P_LEVEL, P_PAN, P_REV, P_DLY};
+    return bank ? &trk[i].p[P[bank]] : i == 3u ? &song.g[G_DMIX] : 0;
+}
+static uint32_t smk_fader_target(uint32_t bank, uint32_t i)      /* the value, on the fader's 0..127 */
+{
+    int16_t *p = smk_fader_param(bank, i);
+    if (p)
+        return (uint32_t)clamp(bank == 2u ? *p + 64 : *p, 0, 127);
+    return i == 0u ? (uint32_t)(esper_master * 127 + 511) / 1023u : i == 1u ? esper_dist : esper_rev;
+}
+static void smk_fader_set(uint32_t bank, uint32_t i, uint32_t v)
+{
+    int16_t *p = smk_fader_param(bank, i);
+    if (p)
+        *p = (int16_t)(bank == 2u ? (int32_t)v - 64 : (int32_t)v);
+    else if (i == 0u)
+        esper_master = (int32_t)(v * 1023u / 127u);
+    else if (i == 1u)
+        esper_dist = (uint8_t)v;
+    else
+        esper_rev = (uint8_t)v;
+}
+static void smk_fader_say(uint32_t bank, uint32_t i, uint32_t v, int32_t pos)   /* "LVL T1 100", "FADER 40 UP" after it */
+{
+    static const char *const N[5][4] = {{"MASTER", "DIST", "REV", "DLY"}, {"LVL", "LVL", "LVL", "LVL"},
+                                        {"PAN", "PAN", "PAN", "PAN"}, {"REV", "REV", "REV", "REV"}, {"DLY", "DLY", "DLY", "DLY"}};
+    char b[40];
+    uint32_t n;
+    str_cpy(b, N[bank][i], sizeof b);
+    if (bank) {
+        str_cpy(b + str_len(b), " T", 4);
+        b[n = str_len(b)] = (char)('1' + i);
+        b[n + 1u] = 0;
+    }
+    str_cpy(b + str_len(b), " ", 2);
+    fmt_int(b + str_len(b), bank == 2u ? (int32_t)v - 64 : (int32_t)v);
+    if (pos >= 0) {
+        str_cpy(b + str_len(b), "  FADER ", 9);
+        fmt_int(b + str_len(b), bank == 2u ? pos - 64 : pos);
+        str_cpy(b + str_len(b), (uint32_t)pos < v ? " UP" : " DOWN", 6);
+    }
+    ui_message(b);
+}
 static void smk_faders(void)
 {
-    static uint8_t last[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    uint32_t i;
-    if (smk_fbank_new) {                                  /* a new bank: wait for each fader to move */
+    static uint8_t last[4] = {0xFF, 0xFF, 0xFF, 0xFF}, held[4];
+    uint32_t i, bank = smk_fbank % 5u;
+    if (smk_fbank_new) {                                  /* a new bank: every fader lets go until it reaches its value */
         smk_fbank_new = 0;
         for (i = 0; i < 4u; i++)
-            last[i] = 0xFF;
+            last[i] = 0xFF, held[i] = 0;
     }
     for (i = 0; i < 4u && i < NTRK; i++) {
-        uint32_t v = fm1_in.fader[i];
-        int16_t *pv;
+        uint32_t v = fm1_in.fader[i], t = smk_fader_target(bank, i);
         if (last[i] == 0xFF || fm1_in.frames < 200u) {   /* (the first readings settle) */
             last[i] = (uint8_t)v;
+            held[i] = 0;
             continue;
         }
-        if (v == last[i])
+        if (v == last[i]) {
+            if (held[i] && (v > t + 3u || v + 3u < t))
+                held[i] = 0;                             /* (changed some other way: let go) */
             continue;
+        }
+        if (!held[i] && ((v + 2u >= t && v <= t + 2u) || (last[i] < t) != (v < t)))
+            held[i] = 1;                                 /* reached (or crossed) its value: taken over */
         last[i] = (uint8_t)v;
-        pv = smk_fbank == 1 ? &trk[i].p[P_PAN] : smk_fbank == 2 ? &trk[i].p[P_REV] :
-             smk_fbank == 3 ? &trk[i].p[P_DLY] : &trk[i].p[P_LEVEL];
-        *pv = (int16_t)(smk_fbank == 1 ? (int32_t)v - 64 : (int32_t)v);   /* (PAN -64..63) */
+        if (!held[i]) {
+            smk_fader_say(bank, i, t, (int32_t)v);
+            continue;
+        }
+        smk_fader_set(bank, i, v);
+        smk_fader_say(bank, i, smk_fader_target(bank, i), -1);
         ui.force = 1;
     }
 }

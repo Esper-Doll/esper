@@ -10,7 +10,8 @@
  * take LED_KEY0 + k: ui_leds shows the white keys F3..G5 on the 16 RGB pads (smk_input.h SMK_WHITE_NOTE) */
 #define LED_BUF 64u
 #define LED_KEY0 32u
-static uint8_t smk_fbank, smk_fbank_new;           /* FADER BANK: 0 LEVEL, 1 PAN, 2 REV, 3 DLY (main.c smk_faders) */
+static uint8_t smk_fbank, smk_fbank_new;           /* FADER BANK (ESPER): 0 E MAIN, 1 A LEVEL, 2 B PAN, 3 C REV, 4 D DLY
+                                                    * (main.c smk_faders) */
 static void led_pos_init(void) {}
 static void led_put(uint8_t *nl, uint32_t id, int on)
 {
@@ -402,7 +403,7 @@ static void smk_leds(const uint8_t *nl, const uint8_t *nb, const uint8_t *nm, co
     br = br < 128u ? br * 2u : (255u - br) * 2u;        /* the breath: 0..254 over ~1 s */
     for (c = 0; c < SMK_NLED; c++)
         fm1_led[c] = (uint8_t)(nl[c] | nb[c]);
-    fm1_led[SMK_BTN_FADER_BANK] = smk_fbank != 0u;      /* FADER BANK lit off bank A */
+    fm1_led[SMK_BTN_FADER_BANK] = smk_fbank != 0u;      /* FADER BANK lit off bank E (ESPER) */
     if (smk_btn_free(SMK_BTN_KNOB_BANK))
         fm1_led[SMK_BTN_KNOB_BANK] = ui.menu != 0;      /* KNOB BANK lit while the menu is up */
     if ((int32_t)(fm1_ms - padled_hold_until) < 0)      /* (console padtest has them) */
@@ -1630,8 +1631,9 @@ static void ui_input(void)
                      ((pressed >> SMK_BTN_LEFT) & 1u) && smk_btn_free(SMK_BTN_LEFT) ? -1 : 0;
     esper_roles();                                      /* ESPER: SELECT / ALGORITHM / PRESETS live where they act */
     if (pressed & 1u << SMK_BTN_FADER_BANK) {           /* SMK-37 Pro FADER BANK: what the four faders set */
-        static const char *const FB[4] = {"A  LEVEL", "B  PAN", "C  REV", "D  DLY"};
-        smk_fbank = (uint8_t)((smk_fbank + 1u) % 4u);
+        /* ESPER: E (at power-on) MASTER DIST REV DLY, then A LEVEL, B PAN, C REV, D DLY of tracks 1..4 */
+        static const char *const FB[5] = {"E  MAIN", "A  LEVEL", "B  PAN", "C  REV", "D  DLY"};
+        smk_fbank = (uint8_t)((smk_fbank + 1u) % 5u);
         smk_fbank_new = 1;
         ui_say("FADER BANK ", FB[smk_fbank]);
     }

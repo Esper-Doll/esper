@@ -35,8 +35,8 @@ the FM-1's names (HOME, SAVE, OCT-, OCT+, ...).
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
 | KNOB BANK | ESPER: the next track (4 wraps to 1); in the menu, closes it. PATCH held opens the menu |
 | < / > | ESPER: on HOME the selected track's previous / next sound (on a DRUM track its kits); elsewhere the previous / next page of the section (the screen says which: "<> SOUND", "<> KIT", "<> 2/3"); in the menu, the previous / next row |
-| FADER BANK | what the faders set for tracks 1..4: A LEVEL, B PAN, C REV send, D DLY send (lit off bank A) |
-| Faders 1..4 | tracks 1..4 in the current bank; a fader takes over only once it moves |
+| FADER BANK | ESPER: E MAIN (at power-on: MASTER, DIST of every track, REV send of every track, the delay's MIX), then A LEVEL, B PAN, C REV send, D DLY send of tracks 1..4 (lit off bank E) |
+| Faders 1..4 | ESPER: soft takeover: a fader sets its value only once it reaches (or crosses) it; until then the header says where it is ("MASTER 90  FADER 40 UP"). A value changed by a knob or a sound load lets go of its fader. E's DIST and REV scale the tracks' own values (not saved) |
 | Pitch wheel | pitch bend of the selected track (its MIDI channel's bend range, 2 semitones unless set); also sent as MIDI |
 | Mod wheel | the selected track's mod wheel (CC1, the MOD matrix's MODW source); also sent as MIDI |
 | OCTAVE- + OCTAVE+ held at power-on | HARDWARE CALIBRATION: teach the buttons and knobs again |
