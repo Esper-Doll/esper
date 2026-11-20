@@ -1557,11 +1557,15 @@ static void esper_knobs_lo(uint32_t quiet)
             continue;                            /* (a layer, a step held, MOMENTARY: KNOB 1..4 only) */
         if (ui.home) {
             tracks_edit(j, s);                   /* MIXER's: LEVEL PAN REV MUTE of the selected track */
+            ui.hot_col = (uint8_t)(4u + j);     /* (the ring lights knob 5..8) */
+            ui.hot_t = 40;
             continue;
         }
         p = esper_pair(ui.page);
         if (p == ESPER_NONE || (p & ESPER_SECOND) || !page_visible(p))
             continue;                            /* (a page of four: K5..K8 do nothing there) */
+        ui.hot_col = (uint8_t)(4u + j);
+        ui.hot_t = 40;
         saved = ui.page;
         ui.page = (uint8_t)p;                    /* the partner's KNOB j, as if it were up */
         edit_param(j, s);

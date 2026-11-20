@@ -564,6 +564,26 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
  * the motion icon in place of its own, in the theme colour; a long label moves it left, up to the card's edge;
  * a label with no room for it at all (or FELUCCA_ICONS=0): the label in the theme colour.
  * vc: the value's colour (T_THEME, T_DIM inactive, T_ACCENT the knob just turned) */
+#if BOARD_SMK37
+/* ESPER: the ring (esper_ring.c) takes the cards' texts as draw_columns makes them: esper_cap on, draw_column stores
+ * card c in esper_k[esper_base + c] and draws nothing */
+typedef struct { char label[8], val[8], unit[6]; int16_t ratio; uint16_t vc; uint8_t used; } esper_knob_t;
+static esper_knob_t esper_k[8];
+static uint8_t esper_cap, esper_base;
+static void esper_store(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio)
+{
+    esper_knob_t *k;
+    if (c >= 4u || esper_base + c >= 8u)
+        return;
+    k = &esper_k[esper_base + c];
+    str_cpy(k->label, label, sizeof k->label);
+    str_cpy(k->val, val, sizeof k->val);
+    str_cpy(k->unit, unit, sizeof k->unit);
+    k->ratio = (int16_t)(ratio > 1000 ? 1000 : ratio);
+    k->vc = vc;
+    k->used = (uint8_t)(label[0] || val[0]);
+}
+#endif
 static void draw_column(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc,
                         int32_t ratio, uint32_t icon)
 {
@@ -576,6 +596,14 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     const aafont_t *vf = &AF_M;
     uint32_t n, kn;
     int32_t kid = kc_tag(val, &kn);
+#if BOARD_SMK37
+    if (esper_cap) {                                    /* ESPER: the ring's, not drawn here */
+        esper_store(c, label, val, unit, vc, ratio);
+        fmt_named = 0;
+        card_mot_next = 0;
+        return;
+    }
+#endif
     fmt_named = 0;                                      /* (params.c: a name, for this card only) */
     card_mot_next = 0;                                  /* (the same: MOTION, this card only) */
     card_mot = (uint8_t)((card_mot & ~(1u << c)) | (uint32_t)mot << c);
@@ -1372,6 +1400,9 @@ static void style_apply(void)
     }
 }
 
+#if BOARD_SMK37
+#include "esper_ring.c"                                 /* ESPER: the 8 knobs on a ring */
+#endif
 static void ui_draw_page(uint32_t counting);
 static void ui_draw(void)
 {
@@ -1438,6 +1469,26 @@ static void ui_draw_page(uint32_t counting)
         ui.page = (uint8_t)page_first(FAM_EDIT);
         page_entered();
     }
+#if BOARD_SMK37
+    if (esper_ring_page()) {                            /* ESPER: the ring has the whole screen */
+        esper_draw();
+        if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
+            str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
+            ui.msg2[0] = 0;
+            ui.msg_t = 60;
+        }
+        if (ui.bpm_t)
+            ui.bpm_t--;
+        if (ui.hot_t)
+            ui.hot_t--;
+        ui.force = 0;
+        return;
+    }
+    if (esper_was_ring) {                               /* (back from the ring: GHOULBOX's page drawn whole) */
+        esper_was_ring = 0;
+        ui.force = 1;
+    }
+#endif
     cursor_fix();
     if (ui.force)
         draw_frame();

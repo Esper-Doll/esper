@@ -593,6 +593,15 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
     }
 }
 
+#if BOARD_SMK37
+/* ESPER: each track's own scope, behind the ring (esper_ring.c): every 4th sample of what the track adds to the mix
+ * (left), ESPER_SCN of them per track, written together (esper_sw). The UI reads them unlocked: a torn read is a frame
+ * of a wave */
+#define ESPER_SCN 128u
+#define ESPER_TAPN (HALF_FRAMES / 4u)
+static int16_t esper_scope[NPART][ESPER_SCN];
+static volatile uint32_t esper_sw;
+#endif
 static void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
@@ -602,8 +611,23 @@ static void mix_block(int32_t *out, uint32_t n)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
     events_block(n);
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
+#if BOARD_SMK37
+    {
+        uint32_t k, m = n / 4u < ESPER_TAPN ? n / 4u : ESPER_TAPN;
+        int32_t before[ESPER_TAPN];
+        for (i = 0; i < NPART; i++) {
+            for (k = 0; k < m; k++)
+                before[k] = mix_l[4u * k];
+            mix_part(&trk[i], n);
+            for (k = 0; k < m; k++)
+                esper_scope[i][(esper_sw + k) & (ESPER_SCN - 1u)] = (int16_t)clamp(mix_l[4u * k] - before[k], -32767, 32767);
+        }
+        esper_sw += m;
+    }
+#else
     for (i = 0; i < NPART; i++)
         mix_part(&trk[i], n);
+#endif
     amb_block(mix_l, mix_r, send_r, n);                 /* GHOULBOX: the ambience, with the tracks (no track's) */
     if (perf)
         perf_pre(mix_l, mix_r, send_d, send_r, n);

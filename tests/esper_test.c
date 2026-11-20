@@ -168,6 +168,8 @@ static void check_knobs(void)
 {
     uint32_t i, k, full = 0, total = 0, short8 = 0, bad = 0;
     char line[160];
+    static uint8_t keep[sizeof snap_buf];
+    snap(keep);                                    /* (put back at the end: the sweep turns everything) */
     go_home();
     run_ms(60);
     {
@@ -210,7 +212,13 @@ static void check_knobs(void)
     fails += (int)bad;
     if (short8)
         todo("1b every page has 8 parameters", "the pages above have fewer than 8 (empty slots: dashed on the ring)");
+    if (song.playing)
+        tap(16);
+    memcpy(trk, keep, sizeof trk);
+    memcpy(song.g, keep + sizeof trk, sizeof song.g);
+    memcpy(&chain_config, keep + sizeof trk + sizeof song.g, sizeof chain_config);
     go_home();
+    run_ms(200);
 }
 static void check_track_cycle(void)
 {
@@ -253,6 +261,53 @@ static void check_menu(void)
     go_home();
 }
 
+static void ring_shots(void)                       /* the ring: a knob turned, then the demo song playing */
+{
+    go_home();
+    tap(9);                                        /* CHORD = ENV */
+    web_smk_knob(1, 3);                            /* K2: DEC */
+    run_ms(30);
+    shot("04_env_turned");
+    run_ms(900);
+    web_test_heavy();                              /* T1 FM6 PAD, T2 PHYS, T3 GRAIN, T4 DRUM (hostsim) */
+    trk[0].p[P_LEVEL] = 100;                       /* (the fader test turned it down) */
+    if (!song.playing)
+        tap(16);                                   /* SEQ PLAY */
+    {
+        int32_t mx[NTRK] = {0, 0, 0, 0};
+        uint32_t t, k, n = 0;
+        for (t = 0; t < 75u; t++) {                /* 1.5 s: each track's loudest moment */
+            run_ms(20);
+            for (k = 0; k < NTRK; k++)
+                if (esper_peak(k) > mx[k])
+                    mx[k] = esper_peak(k);
+        }
+        for (k = 0; k < NTRK; k++)
+            n += mx[k] > 64;
+        printf("info  scope peaks over 1.5 s: %d %d %d %d\n", mx[0], mx[1], mx[2], mx[3]);
+        result("ring: each playing track has its own scope", song.playing && n == NTRK, 0);
+    }
+    shot("05_env_playing");
+    web_smk_knob(5, -2);                           /* K6: ENV DEST's second */
+    run_ms(30);
+    shot("06_env_k6");
+    go_home();
+    tap(SMK_BTN_KNOB_BANK);
+    tap(SMK_BTN_KNOB_BANK);
+    tap(SMK_BTN_KNOB_BANK);                        /* T4: the drums */
+    run_ms(600);
+    shot("07_home_drums");
+    tap(13);                                       /* EDIT on the drums */
+    run_ms(300);
+    shot("08_edit_drums");
+    if (song.playing)
+        tap(16);                                   /* stop */
+    while (song.sel)
+        tap(SMK_BTN_KNOB_BANK);
+    go_home();
+    run_ms(400);
+}
+
 static void check_phase1(void)
 {
     check_menu();
@@ -277,6 +332,7 @@ int main(int argc, char **argv)
     check_bench();
     check_baseline();
     check_phase1();
+    ring_shots();
     /* ABOUT (the identity and the credits): the document view, set directly (the menu's own path is GHOULBOX's) */
     ui.menu = 2;
     ui.menu_scroll = 0;
