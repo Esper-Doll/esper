@@ -657,6 +657,54 @@ static void gallery(void)
     run_ms(200);
 }
 
+/* over the top: pad p struck, ms of the output: its sign changes (|x| > 0.002) and its RMS; ot_asym its peaks'
+ * imbalance, the larger side over the smaller */
+static float ot_asym;
+static void ot_hit(uint32_t pad, uint32_t ms, float *cross, float *rms)
+{
+    uint32_t n = ms * 441u / 10u, k, m, j, c = 0;
+    float last = 0, e = 0, hi = 0, lo = 0;
+    run_ms(600);
+    web_smk_pad(pad, 110);
+    for (k = 0; k < n; k += m) {
+        m = n - k < 128u ? n - k : 128u;
+        web_render(m);
+        for (j = 0; j < m; j++) {
+            float x = out_l[j];
+            e += x * x;
+            hi = x > hi ? x : hi;
+            lo = x < lo ? x : lo;
+            if (x > 0.002f || x < -0.002f) {
+                c += (x < 0) != (last < 0) && last != 0;
+                last = x;
+            }
+        }
+    }
+    web_smk_pad(pad, 0);
+    *cross = (float)c;
+    *rms = sqrtf(e / (float)n);
+    ot_asym = hi > -lo ? hi / (-lo + 1e-6f) : -lo / (hi + 1e-6f);
+}
+static float ot_levels(uint32_t pad)               /* distinct output values over 80 ms after a hit */
+{
+    static float seen[4096];
+    uint32_t n = 3528u, k, m, j, i, ns = 0;
+    run_ms(600);
+    web_smk_pad(pad, 110);
+    for (k = 0; k < n; k += m) {
+        m = n - k < 128u ? n - k : 128u;
+        web_render(m);
+        for (j = 0; j < m; j++) {
+            for (i = 0; i < ns && seen[i] != out_l[j]; i++)
+                ;
+            if (i == ns && ns < 4096u)
+                seen[ns++] = out_l[j];
+        }
+    }
+    web_smk_pad(pad, 0);
+    return (float)ns;
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -980,6 +1028,103 @@ int main(int argc, char **argv)
         song.sel = (uint8_t)sel0;
         memset(dly_buf, 0, sizeof dly_buf);       /* (the runaway's drone gone for what runs next) */
         fx.dly_lp = 0;
+    }
+    {   /* over the top, round 2: FM ENV, DRIVE 0..7, DIST, CRSH, TUBE / STRING self-oscillating */
+        char v[8], why[96];
+        const char *u;
+        float a0, a1, c0, c1, r0, r1;
+        int16_t fm0 = trk[3].p[P_E7], dst0 = trk[3].p[P_DIST], cr0 = song.g[G_CRSH], rt0 = song.g[G_RTYPE];
+        int16_t rs0 = song.g[G_RSIZE], rv0 = trk[3].p[P_REV], dly0 = trk[3].p[P_DLY];
+        uint8_t pk[128], drv0;
+        uint32_t ok;
+        if (song.playing)
+            tap(16);
+        trk[3].p[P_DLY] = trk[3].p[P_REV] = 0;
+        run_ms(1500);
+        ok = 1;
+        param_format(param_desc_of(ENGI_DRUM, P_E7), param_desc_of(ENGI_DRUM, P_E7)->max, v, &u);
+        ok = ok && str_eq(v, "150");
+        param_format(&TP[P_DIST], TP[P_DIST].max, v, &u);
+        ok = ok && str_eq(v, "150");
+        param_format(&GP[G_CRSH], GP[G_CRSH].max, v, &u);
+        ok = ok && str_eq(v, "150");
+        param_format(&GP[G_RSIZE], GP[G_RSIZE].max, v, &u);
+        ok = ok && str_eq(v, "126");
+        result("over the top 2: FM, DIST, CRSH reach 150 %, SIZE 126 %", ok, 0);
+        /* FM ENV: the kick's attack (first 15 ms) at 100 % and 150 % */
+        trk[3].p[P_E7] = 127;
+        ot_hit(0, 15, &c0, &r0);
+        trk[3].p[P_E7] = 190;
+        ot_hit(0, 15, &c1, &r1);
+        snprintf(why, sizeof why, "attack sign changes %.0f at 100 %%, %.0f at 150 %%", c0, c1);
+        result("over the top 2: FM ENV past 100 % strikes brighter", c1 > c0 * 1.2f, why);
+        trk[3].p[P_E7] = fm0;
+        /* DRIVE: DRUM B's DRIVE 1..7 on the kick (dk_sel), the level near the same, the wave squarer (RMS up) */
+        dk_sel = DV_KICK;
+        drv0 = (uint8_t)dk_get(1, DKF_DRIVE);
+        dk_set(1, DKF_DRIVE, 1);
+        ot_hit(0, 80, &c0, &r0);
+        dk_set(1, DKF_DRIVE, 7);
+        ot_hit(0, 80, &c1, &r1);
+        ok = dk_get(1, DKF_DRIVE) == 7u && dk_max(1, DKF_DRIVE) == 7u && (dk_lane[DV_KICK].mode & DX_DRIVE);
+        dk_pack(pk);
+        dk_set(1, DKF_DRIVE, 2);
+        ok = ok && dk_unpack(pk, (uint32_t)dk_src) && dk_get(1, DKF_DRIVE) == 7u;
+        dk_set(1, DKF_DRIVE, 0);
+        ok = ok && !(dk_lane[DV_KICK].mode & DX_DRIVE);
+        snprintf(why, sizeof why, "RMS %.4f at DRIVE 1, %.4f at 7", r0, r1);
+        result("over the top 2: DRIVE 0..7 a lane (kept in the kit, 0 off), 7 drives harder", ok && r1 > r0 * 1.15f, why);
+        dk_set(1, DKF_DRIVE, drv0);
+        /* DIST past 100 %: the drum track's kick through it, bounded */
+        trk[3].p[P_DIST] = 127;
+        ot_hit(0, 80, &c0, &r0);
+        a0 = ot_asym;
+        trk[3].p[P_DIST] = 190;
+        ot_hit(0, 80, &c1, &r1);
+        a1 = ot_asym;
+        snprintf(why, sizeof why, "peak imbalance x%.2f at 100 %%, x%.2f at 150 %%; RMS %.4f", a0, a1, r1);
+        result("over the top 2: DIST past 100 % goes lopsided (the starved clip), stays bounded",
+               a1 > a0 * 1.5f && r1 == r1 && r1 < 1.0f, why);
+        trk[3].p[P_DIST] = dst0;
+        /* CRSH past 100 %: fewer distinct levels in the output (4 bits at 150 %) */
+        {
+            float lv0 = 0, lv1 = 0;
+            song.g[G_CRSH] = 127;
+            lv0 = ot_levels(0);
+            song.g[G_CRSH] = 190;
+            lv1 = ot_levels(0);
+            snprintf(why, sizeof why, "distinct levels in 80 ms: %.0f at 100 %%, %.0f at 150 %%", lv0, lv1);
+            result("over the top 2: CRSH past 100 % crushes further (fewer levels)", lv1 < lv0 * 0.6f, why);
+        }
+        song.g[G_CRSH] = cr0;
+        /* TUBE / STRING: a hit into the loop, then no input: 127 dies (4 s ring), 160 sustains, bounded */
+        for (uint32_t ty = 3u; ty <= 4u; ty++) {
+            song.g[G_RTYPE] = (int16_t)ty;
+            for (uint32_t i = 0; i < 2u; i++) {
+                song.g[G_RSIZE] = i ? 160 : 127;
+                trk[3].p[P_REV] = 0;
+                rev_clear();
+                fx.sp_lp = 0;
+                run_ms(300);
+                trk[3].p[P_REV] = 127;
+                web_smk_pad(1, 110);
+                run_ms(100);
+                web_smk_pad(1, 0);
+                trk[3].p[P_REV] = 0;
+                run_ms(7000);
+                *(i ? &a1 : &a0) = level_ms(500);
+            }
+            snprintf(why, sizeof why, "%s after 7 s: %.4f at SIZE 127, %.4f at 160", ty == 3u ? "TUBE" : "STRING", a0, a1);
+            result(ty == 3u ? "over the top 2: TUBE past 100 % self-oscillates, bounded"
+                            : "over the top 2: STRING past 100 % self-oscillates, bounded",
+                   a0 < 0.01f && a1 > 0.03f && a1 == a1 && a1 <= 1.0f, why);
+        }
+        song.g[G_RSIZE] = rs0;
+        rev_clear();
+        fx.sp_lp = 0;
+        song.g[G_RTYPE] = rt0;
+        trk[3].p[P_REV] = rv0;
+        trk[3].p[P_DLY] = dly0;
     }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;

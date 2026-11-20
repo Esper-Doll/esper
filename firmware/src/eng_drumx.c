@@ -204,6 +204,7 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
  * edit, the last pad struck (seq.c esper_pads_block) */
 static dx_lane_t dk_lane[DV_NLANE];
 static uint8_t dk_lay[DV_NLANE];
+static uint8_t dk_drv[DV_NLANE];                         /* DRIVE 0..7 (0 off; 1 JIANT's x3), the mode's DX_DRIVE with it */
 static volatile int16_t dk_src = -1;                     /* the factory kit the copy came from; -1: take KIT's again */
 static uint8_t dk_sel;
 static void dk_reset(void) { dk_src = -1; }
@@ -212,6 +213,11 @@ static void dk_take(uint32_t kit)                        /* (audio ISR, or the m
     kit %= DX_NKIT;
     memcpy(dk_lane, DX_KITS[kit].lane, sizeof dk_lane);
     memcpy(dk_lay, DX_KITS[kit].lay, sizeof dk_lay);
+    {
+        uint32_t l;
+        for (l = 0; l < DV_NLANE; l++)
+            dk_drv[l] = (uint8_t)(dk_lane[l].mode >> 7);
+    }
     dk_src = (int16_t)kit;
 }
 /* the copy into a project's 128-byte patch slot, every byte 7-bit (project.c checks): "DX", version 1, the kit; then per
@@ -229,7 +235,7 @@ static void dk_pack(uint8_t *b)
     }
     for (l = 0; l < DV_NLANE; l++) {
         b[o++] = dk_lane[l].mode & 0x7Fu;
-        b[o++] = dk_lane[l].mode >> 7;
+        b[o++] = dk_drv[l] & 7u;                         /* (DRIVE 0..7; a kit from before: 0 / 1) */
         for (i = 0; i < DXP_N; i++) b[o++] = dk_lane[l].a[i] & 0x7Fu;
         for (i = 0; i < DXP_N; i++) b[o++] = dk_lane[l].b[i] & 0x7Fu;
     }
@@ -244,10 +250,12 @@ static int dk_unpack(const uint8_t *b, uint32_t k)
 {
     uint32_t l, i, o = 4;
     dx_lane_t ln[DV_NLANE];
+    uint8_t drv[DV_NLANE];
     if (b[0] != 'D' || b[1] != 'X' || b[2] != 1u)
         return 0;
     for (l = 0; l < DV_NLANE; l++) {
-        ln[l].mode = (uint8_t)((b[o] & 0x7Fu) | (b[o + 1u] & 1u) << 7);
+        drv[l] = (uint8_t)(b[o + 1u] & 7u);
+        ln[l].mode = (uint8_t)((b[o] & 0x7Fu) | (drv[l] ? 0x80u : 0u));
         o += 2u;
         for (i = 0; i < DXP_N; i++) ln[l].a[i] = b[o++] & 0x7Fu;
         for (i = 0; i < DXP_N; i++) ln[l].b[i] = b[o++] & 0x7Fu;
@@ -255,6 +263,7 @@ static int dk_unpack(const uint8_t *b, uint32_t k)
     if (!dx_kit_ok(ln))
         return 0;
     memcpy(dk_lane, ln, sizeof dk_lane);
+    memcpy(dk_drv, drv, sizeof dk_drv);
     for (l = 0; l < DV_NLANE; l++, o += 2u)
         dk_lay[l] = (uint8_t)((b[o] & 15u) | (b[o + 1u] & 15u) << 4);
     dk_src = (int16_t)(k % DX_NKIT);
@@ -270,7 +279,7 @@ static uint32_t dk_max(uint32_t side, uint32_t f)
         return 127u;
     if (!side)
         return f == DKF_WAVE ? 3u : f == DKF_FILT ? 2u : 3u;
-    return f == DKF_LAYER ? 15u : 1u;
+    return f == DKF_LAYER ? 15u : f == DKF_DRIVE ? 7u : 1u;
 }
 static uint32_t dk_get(uint32_t side, uint32_t f)
 {
@@ -284,7 +293,7 @@ static uint32_t dk_get(uint32_t side, uint32_t f)
         return side ? L->b[f] : L->a[f];
     if (!side)
         return f == DKF_WAVE ? m & 3u : f == DKF_FILT ? (m >> 2) & 3u : (m >> 5) & 3u;
-    return f == DKF_SNAP ? (m >> 4) & 1u : f == DKF_DRIVE ? m >> 7 : dk_lay[dk_sel % DV_NLANE] & 15u;
+    return f == DKF_SNAP ? (m >> 4) & 1u : f == DKF_DRIVE ? dk_drv[dk_sel % DV_NLANE] : dk_lay[dk_sel % DV_NLANE] & 15u;
 }
 static void dk_set(uint32_t side, uint32_t f, uint32_t v)
 {
@@ -306,8 +315,10 @@ static void dk_set(uint32_t side, uint32_t f, uint32_t v)
         m = f == DKF_WAVE ? (m & ~3u) | v : f == DKF_FILT ? (m & ~0x0Cu) | v << 2 : (m & ~0x60u) | v << 5;
     else if (f == DKF_SNAP)
         m = (m & ~0x10u) | v << 4;
-    else if (f == DKF_DRIVE)
-        m = (m & 0x7Fu) | v << 7;
+    else if (f == DKF_DRIVE) {
+        dk_drv[dk_sel % DV_NLANE] = (uint8_t)v;
+        m = (m & 0x7Fu) | (v ? 0x80u : 0u);
+    }
     else
         dk_lay[dk_sel % DV_NLANE] = (uint8_t)((dk_lay[dk_sel % DV_NLANE] & 0xF0u) | v);
     L->mode = (uint8_t)m;
@@ -334,6 +345,7 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         dk_take(kit);
     dx_ln_cur = lane;                                    /* (the lane's LAYER, the kit's: drumx_voice.c dx_run) */
     dx_lay[lane] = dk_lay[lane];
+    dx_drv[lane] = dk_drv[lane];
     mr = clamp(p[P_E5], 0, 127);                         /* (ESPER) the mod wheel takes MRPH from the knob's value to
                                                           * the far end (B from below the middle, A from above), read
                                                           * every block: a ringing hit morphs too */
@@ -380,7 +392,7 @@ static const engine_t ENG_DRUM = {
         {"NOIS", F_PCT, 0, 127, 64, 0, 0},
         {"MRPH", F_PCT, 0, 127, 64, 0, 0},
         {"FOLD", F_PCT, 0, DX_FOLD_MAX, 0, 0, 0},       /* (ESPER: past 100 %, drumx_voice.c dx_run) */
-        {"FM", F_PCT, 0, 127, 0, 0, 0},
+        {"FM", F_PCT, 0, DX_FM_MAX, 0, 0, 0},           /* (ESPER: past 100 %, drumx_voice.c dx_run) */
     },
     .presets = DRUM_PRESETS,
     .npresets = NELEM(DRUM_PRESETS),

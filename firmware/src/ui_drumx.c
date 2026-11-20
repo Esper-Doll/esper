@@ -6,7 +6,7 @@
  * partner, 8 knobs on the ring:
  *   DRUM A: A's PITCH PMOD DECAY NOISE COLOR, WAVE (SINE FM METAL BELL), FILT (the noise's: LP BP HP), PM (the pitch
  *           modulation: DECAY LONG NOISE SINE)
- *   DRUM B: B's PITCH PMOD DECAY NOISE COLOR, SNAP (the noise's short envelope), DRIVE, LAYER (0..15)
+ *   DRUM B: B's PITCH PMOD DECAY NOISE COLOR, SNAP (the noise's short envelope), DRIVE (OFF, 1..7), LAYER (0..15)
  * MRPH (EDIT 2, the mod wheel) goes between A and B; WAVE .. LAYER are the lane's, both sides'. Included by ui_graph.c */
 
 static int dxp_page(uint32_t g) { return g >= GR_DXA && g <= GR_DXB2; }
@@ -36,7 +36,9 @@ static void dxp_card(uint32_t c, const char **lb, char *s, int32_t *ratio)
     uint32_t g = cur_page()->graph, side = dxp_side(g), f = dxp_field(g, c), v = dk_get(side, f), mx = dk_max(side, f);
     *lb = DXP_LABEL[side][f];
     *ratio = (int32_t)(v * 1000u / (mx ? mx : 1u));
-    if (f < DXP_N || (side && f == DKF_LAYER))
+    if (side && f == DKF_DRIVE && v)
+        fmt_int(s, (int32_t)v);
+    else if (f < DXP_N || (side && f == DKF_LAYER))
         fmt_int(s, (int32_t)v);
     else if (!side)
         str_cpy(s, f == DKF_WAVE ? DXP_WAVE[v & 3u] : f == DKF_FILT ? DXP_FILT[v % 3u] : DXP_PM[v & 3u], 12);

@@ -19,6 +19,7 @@
  * Envelopes per block (Q30 values, Q16 factors, dv_kb), ramped linearly inside it; the pitch ramps too. A hit
  * that has rung out (-84 dB) stops computing (live 0) and writes zeros. Only 32-bit products. */
 enum { DV_KICK, DV_SNARE, DV_CLAP, DV_HATC, DV_HATO, DV_TOM, DV_RIM, DV_BELL, DV_NLANE };   /* the kit's lanes */
+#define DX_FM_MAX 190     /* ESPER: FM ENV 0..190, 150 %: past 127 the index climbs 4x as fast (to 3x at 190) */
 #define DX_FOLD_MAX 190   /* ESPER: FOLD 0..190, 150 % (127: 100 %, JIANT's top; a user preset keeps a byte, v + 64) */
 enum { DXW_SINE, DXW_FM, DXW_METAL, DXW_BELL };
 enum { DXF_LP, DXF_BP, DXF_HP };
@@ -140,6 +141,10 @@ static dx_lane_t dx_kit[8];                              /* (defined below with 
 #define DX_LAY_INIT {0, 6, 0, 9, 9, 0, 0, 11}            /* (the factory kit's: DX_LAY_DEF) */
 static uint8_t dx_lay[8] = DX_LAY_INIT;
 static uint32_t dx_ln_cur;                               /* (ESPER) the lane of a lane not in dx_kit (eng_drumx.c) */
+/* ESPER: DRIVE as an amount, a lane's (eng_drumx.c dk_drv): 0 with DX_DRIVE set is 1, JIANT's x3; 2..7 harder, up to
+ * x40 into the soft clip (a square with a ragged edge) */
+static uint8_t dx_drv[8];
+static const uint8_t DX_DRV_G[8] = {3, 3, 5, 8, 12, 18, 27, 40};
 #define DX_LAY_L(x) ((uint32_t)(x) & 15u)
 #define DX_LAY_FB(x) ((uint32_t)(x) >> 4)
 #define DX_TONE_BP(t) ((uint32_t)(t) & 15u)
@@ -245,7 +250,9 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, dx_voice_t *v, 
     if (og) {                                            /* the oscillator */
         uint32_t ph = v->ph;
         int32_t fold = clamp(warp, 0, DX_FOLD_MAX);
-        fm = clamp(fm, 0, 127);
+        fm = clamp(fm, 0, DX_FM_MAX);
+        if (fm > 127)                                    /* ESPER: past 100 %, the strike's index 4x as steep */
+            fm = 127 + (fm - 127) * 4;
         warp = fm || lfb || lay ? 0x100 : 0;            /* (FM ENV, FEEDBK, LAYER: the loop below; the flag stripped there) */
         if (wave == DXW_SINE && q[DXP_COLOR] && !warp) {   /* drive x1 .. x2.5 into the soft clip */
             int32_t g = 4096 + q[DXP_COLOR] * 48;
@@ -289,9 +296,11 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, dx_voice_t *v, 
             v->mo = o;
         }
         v->ph = ph;
-        if (L->mode & DX_DRIVE)                         /* (JIANT 0.4) DRIVE: x3 into the soft clip, the level near */
+        if (L->mode & DX_DRIVE) {                       /* (JIANT 0.4) DRIVE: x3 into the soft clip, the level near */
+            int32_t dg = DX_DRV_G[dx_drv[ln] & 7u];      /* (ESPER: x3 .. x40) */
             for (i = 0; i < n; i++)
-                y[i] = (softclip(y[i] * 3) * 22000) >> 15;
+                y[i] = (softclip(y[i] * dg) * 22000) >> 15;
+        }
         if (fold > 127) {                                /* ESPER: FOLD past 100 %: x5.9 .. x24 into as many folds as */
             int32_t g = 95 + ((fold - 127) * 37 >> 3);   /* it takes (a triangle of period 4 x 16384; up to 127 the */
             for (i = 0; i < n; i++) {                    /* same as the three folds below). It aliases: that's the point */

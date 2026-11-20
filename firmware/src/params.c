@@ -96,7 +96,11 @@ static const param_desc_t TP[P_COUNT] = {
     [P_SDIV] = PE("DIV", N_DIV, 2),
     [P_SSWING] = PD("SWG", F_PCT, 0, 100, 0),
     [P_SGATE] = PD("GATE", F_PCT, 1, 127, 64),
+#if BOARD_SMK37
+    [P_DIST] = PD("DST", F_PCT, 0, 190, 0),        /* ESPER: past 100 % (fx.c track_dist); a user preset keeps a byte */
+#else
     [P_DIST] = PD("DST", F_PCT, 0, 127, 0),
+#endif
     [P_CHOR] = PD("CHO", F_PCT, 0, 127, 0),
     [P_DLY] = PD("DLY", F_PCT, 0, 127, 0),
     [P_REV] = PD("REV", F_PCT, 0, 127, 0),
@@ -161,7 +165,12 @@ static const param_desc_t GP[G_COUNT] = {
 #endif
     [G_DCOLOR] = PD("COLR", F_PCT, 0, 127, 70),
     [G_DMIX] = PD("MIX", F_PCT, 0, 127, 90),
+#if BOARD_SMK37
+    [G_RSIZE] = PD("SIZE", F_PCT, 0, 160, 90),     /* ESPER: past 100 %: TUBE / STRING self-oscillate (fx.c rev_wave);
+                                                    * ROOM, SPRING and HALL stay at their 127 (REV_SIZE) */
+#else
     [G_RSIZE] = PD("SIZE", F_PCT, 0, 127, 90),
+#endif
     [G_RDAMP] = PD("DAMP", F_PCT, 0, 127, 60),
     [G_CRATE] = PD("CRT", F_LFOHZ, 0, 127, 40),
     [G_CDEPTH] = PD("CDP", F_PCT, 0, 127, 60),
@@ -188,7 +197,11 @@ static const param_desc_t GP[G_COUNT] = {
      * on any part). On no page; kept so the ids and G_COUNT, which the project format and the
      * editor protocol depend on, do not move */
     [G_TAPE] = PD("TAPE", F_PCT, 0, 127, 0),       /* GHOULBOX: the mix through a worn cassette (tape.c) */
+#if BOARD_SMK37
+    [G_CRSH] = PD("CRSH", F_PCT, 0, 190, 0),       /* .. and a cheap sampler's bits and rate (ESPER: to 150 %, tape.c) */
+#else
     [G_CRSH] = PD("CRSH", F_PCT, 0, 127, 0),       /* .. and a cheap sampler's bits and rate */
+#endif
     [G_AMB] = PD("AMB", F_PCT, 0, 127, 0),         /* GHOULBOX: the ambience (ambience.c): 0 = off, as before */
     [G_CRKL] = PD("CRKL", F_PCT, 0, 127, 40),      /* .. its crackle: 0 = the wind alone */
     [G_KMODE] = PE("MODE", N_KMODE, 0),            /* GHOULBOX 2.1: HOME > KEYS */

@@ -40,6 +40,12 @@ static void tape_block(int32_t *l, int32_t *r, uint32_t n)
     }
     if (c) {                                            /* CRSH: hold every h-th sample, drop `sh` bits */
         uint32_t h = 1u + (((uint32_t)c * 6u) >> 7), sh = ((uint32_t)c * 10u) >> 7;
+#if BOARD_SMK37
+        if (c > 127) {                                  /* ESPER: past 100 %: 7 .. 4 bits, 1/6 .. 1/12 of the rate */
+            h = 6u + (uint32_t)(c - 127) * 6u / 63u;
+            sh = 9u + (uint32_t)(c - 127) * 3u / 63u;
+        }
+#endif
         for (i = 0; i < n; i++) {
             if (tp.hold_n == 0u)
                 for (k = 0; k < 2u; k++) {

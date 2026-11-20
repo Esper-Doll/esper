@@ -87,6 +87,11 @@ _Static_assert(sizeof rev_comb / 2u >= SP_LEN && sizeof rev_u.sp / 4u >= 4u * (S
  * make-up gain (straight into tanh over the full band, it would sound like a
  * broken digital fuzz). State per part (track_t dist_*). */
 #if BOARD_SMK37
+#define REV_SIZE() clamp(song.g[G_RSIZE], 0, 127)   /* ESPER: SIZE past 127 is TUBE / STRING's (rev_wave); the others stay at their top */
+#else
+#define REV_SIZE() song.g[G_RSIZE]
+#endif
+#if BOARD_SMK37
 /* ESPER: fader bank E's DIST and REV (main.c smk_faders) scale every track's DIST and REV send, 0..127 (127: as set);
  * the tracks' own values stay as they are (projects, presets): full at power-on, not saved */
 static volatile uint8_t esper_dist = 127, esper_rev = 127;
@@ -105,11 +110,26 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
     g = 4096 + d * d * 2;                                /* Q12: 1x .. ~9x, gentle at first */
     k = 32000 - d * 95;                                  /* tone: transparent at low drive .. ~3 kHz, Q15 */
     mk = 30000 - d * 120;                                /* make-up */
+#if BOARD_SMK37
+    int32_t xl = 230000;
+    if (d > 127) {                                       /* ESPER: past 100 %: ~9x .. ~18x, the tone opening again */
+        k = 32000 - 127 * 95 + (d - 127) * 150;          /* (~3 kHz .. ~8 kHz: fizz) and the bias up to ~34000, past */
+        mk = 30000 - 127 * 120;                          /* the clip's knee: the clipper starves, quiet parts gate */
+        bias = 2400 + (d - 127) * 500;                   /* out, one side folds flat: a sputtering, rectified fuzz */
+        xl = (0x7FFFFFFF / g) << 2;                      /* ((x >> 2) * g in 32 bits; the clip is flat out there) */
+        if (xl > 230000)
+            xl = 230000;
+    }
+#endif
     b0 = softclip(bias);
     for (i = 0; i < (int32_t)n; i++) {
         int32_t x = b[i], y;
         t->dist_hp += (x - t->dist_hp + 64) >> 7;           /* ~55 Hz low cut: keep the bass out of the clipper */
+#if BOARD_SMK37
+        x = clamp(x - t->dist_hp, -xl, xl);
+#else
         x = clamp(x - t->dist_hp, -230000, 230000);         /* (x >> 2) * g fits 32 bits; the clip is flat out there */
+#endif
         y = softclip((((x >> 2) * g) >> 10) + bias) - b0;   /* >> 2 first: no overflow for loud poly */
         t->dist_lp1 += mulq15(y - t->dist_lp1, k);         /* two poles: tames the fizz */
         t->dist_lp2 += mulq15(t->dist_lp1 - t->dist_lp2, k);
@@ -245,7 +265,7 @@ static uint32_t delay_samples(void)
 static __attribute__((noinline)) void rev_room(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
     uint32_t i, k;
-    int32_t size = 25000 + song.g[G_RSIZE] * 50, damp = 32767 - song.g[G_RDAMP] * 200;
+    int32_t size = 25000 + REV_SIZE() * 50, damp = 32767 - song.g[G_RDAMP] * 200;
     for (i = 0; i < n; i++) {
         int32_t a = 0;
         int16_t *c = rev_comb;
@@ -276,7 +296,7 @@ static __attribute__((noinline)) void rev_room(const int32_t *rev_in, int32_t *o
 /* SPRING (see the top), added to out */
 static __attribute__((noinline)) void rev_spring(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
-    uint32_t i, k, s = (uint32_t)song.g[G_RSIZE];
+    uint32_t i, k, s = (uint32_t)REV_SIZE();
     int32_t g = 19661 + (int32_t)s * 85;                /* the loop's gain: 0.6 .. 0.93 */
     int32_t kl = 26000 - song.g[G_RDAMP] * 160;         /* its low-pass: ~9 kHz .. ~1.3 kHz */
     int32_t len = (int32_t)(1323u + ((s * 1323u) >> 7)) << 8, L, L2, L3, f, w;
@@ -367,7 +387,9 @@ static __attribute__((noinline)) void rev_wave(uint32_t string, const int32_t *r
         g = (int32_t)(((32767u << 14) >> (y >> 12)) / (wg_exp2(y) >> 2));
         if (g > 32700)
             g = 32700;
-    }
+        if (s > 127)                                     /* past 100 %: the loop's gain over 1 (to x1.05): it rings */
+            g = 32768 + (s - 127) * 50;                  /* by itself and grows into the soft clip below, a drone at */
+    }                                                    /* the loop's pitch (TUNE plays it, DAMP colours it) */
     L = fx.wg_len >> 8;
     f = fx.wg_len & 255;
     if (string)                                          /* (each allpass delays ~(1 - a) / (1 + a) at low notes) */
@@ -396,7 +418,7 @@ static __attribute__((noinline)) void rev_wave(uint32_t string, const int32_t *r
         fx.sp_he = v & 255;
         fx.sp_hp += v >> 8;
         x -= fx.sp_hp;
-        ln[wp & SP_MASK] = (int16_t)clamp(x, -32768, 32767);
+        ln[wp & SP_MASK] = (int16_t)(s > 127 ? softclip(x) : clamp(x, -32768, 32767));   /* (ESPER: a runaway saturates) */
         fx.sp_w = (uint16_t)(wp + 1u);
         out[i] += r * 6;                                 /* (as loud as SPRING about) */
     }
@@ -440,7 +462,7 @@ static int32_t hall_decay(int32_t size)
 
 static __attribute__((noinline)) void rev_hall(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
-    uint32_t i, s = (uint32_t)song.g[G_RSIZE], p = fx.hl_p;
+    uint32_t i, s = (uint32_t)REV_SIZE(), p = fx.hl_p;
     uint32_t pd = 1u + ((s * (HL_D[H_PRE] - 1u)) >> 7);   /* pre-delay: 0 .. 63 ms */
     int32_t g = hall_decay((int32_t)s), kd = 32767 - song.g[G_RDAMP] * 220;   /* damping: open .. ~1 kHz */
     int32_t m = (osc_sine(fx.hl_ph) * HL_EXC) >> 7, m2 = (osc_sine(fx.hl_ph + 0x40000000u) * HL_EXC) >> 7;
