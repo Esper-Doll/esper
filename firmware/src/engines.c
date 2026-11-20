@@ -146,7 +146,9 @@ static const struct { uint8_t e; const char *name; } GB_HIDDEN[] = {
     {8, "GLITCH"}, {8, "SHIMMER"},
     {9, "BELL TREE"}, {9, "MARIMBA"}, {9, "PLUCK"}, {9, "BOWED METAL"}, {9, "KALIMBA"}, {9, "HAND DRUM"}, {9, "TOMS"},
     {9, "DRONE STRING"}, {9, "HARP"},
-    {10, "DRUM KIT"},
+#if !BOARD_SMK37
+    {10, "DRUM KIT"},                       /* (ESPER: DRUM-X's first kit is DRUMX, browsed) */
+#endif
     {11, "WIND"}, {11, "RAIN"}, {11, "ARCADE"}, {11, "METAL"},
     {12, "TINE EP"}, {12, "FM BASS"}, {12, "BRASS"}, {12, "MARIMBA"}, {12, "ORGAN"}, {12, "PLUCK"},
     {13, "CHOP"}, {13, "STUTTER"},

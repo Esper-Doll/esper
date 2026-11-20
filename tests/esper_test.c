@@ -755,7 +755,7 @@ int main(int argc, char **argv)
         go_home();
         while (song.sel != 3u)
             tap(SMK_BTN_KNOB_BANK);
-        apply_preset_to(&trk[3], 0);               /* DRUM KIT */
+        apply_preset_to(&trk[3], 0);               /* DRUMX */
         run_ms(100);
         for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "DRUM A"); i++)
             ;

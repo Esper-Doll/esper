@@ -360,7 +360,7 @@ static int32_t drum_keys(const track_t *t, uint32_t k)
 /* {KIT, TUNE, TONE, DECY, NOIS, MRPH, FOLD, FM}: a preset a kit (the first: core.h DRUM_KIT_E) */
 #define DXP(name, k, rev) {name, {k, 64, 64, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, rev), PAT(12)}
 static const preset_t DRUM_PRESETS[] = {
-    {"DRUM KIT", DRUM_KIT_E, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), PAT(12)},
+    {"DRUMX", DRUM_KIT_E, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), PAT(12)},   /* (ESPER: was DRUM KIT, hidden) */
     DXP("909 CLUB", 1, 20), DXP("808 BOOM", 2, 20), DXP("LOFI DUST", 3, 30), DXP("INDUSTRIAL", 4, 40),
     DXP("ACOUSTIC", 5, 30), DXP("DUB ROOTS", 6, 50), DXP("TECHNO RAW", 7, 20), DXP("BREAKS", 8, 20),
     /* ESPER: the industrial set, for the waveguides (REVERB TYPE TUBE / STRING) */

@@ -7,7 +7,7 @@
  *   build/drumx_loud table    the trims, as DX_TRIM's rows
  * Loudness: a hit through the engine's output stage (x1.25 into the soft knee, eng_drumx.c drum_render), K-weighted
  * (ITU-R BS.1770's two filters, at 44.1 kHz), the loudest 100 ms window's mean square, in dB; at MRPH 64 and 100
- * (the presets' and DRUM KIT's), averaged. The targets: as a drum machine is mixed, the kick and the snare up front. */
+ * (the presets', DRUMX's among them), averaged. The targets: as a drum machine is mixed, the kick and the snare up front. */
 #include <math.h>
 #include <stdio.h>
 #include <stdint.h>

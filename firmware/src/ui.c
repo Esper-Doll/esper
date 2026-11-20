@@ -1319,7 +1319,7 @@ static void gb_scene_load(uint32_t s)
 
 #if BOARD_SMK37
 /* ESPER: no scenes. Power-on is Felucca's own four parts (engines.c TRK_DEF: ANALOG ACID, FM6 PAD, LOFI PULSE LD, the
- * DRUM KIT on T4, the drum track), empty patterns, every global at its default (main.c felucca_init) */
+ * DRUMX kit on T4, the drum track), empty patterns, every global at its default (main.c felucca_init) */
 static void esper_power_on(void)
 {
     uint32_t i;
