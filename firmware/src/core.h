@@ -23,6 +23,14 @@
 #ifndef GHOULBOX_VERSION
 #define GHOULBOX_VERSION "2.1"   /* GHOULBOX's own: the ABOUT screen; the editor's version string ends " GB" it */
 #endif
+#if BOARD_SMK37
+/* ESPER: GHOULBOX's controls reworked for the SMK-37 Pro (8 knobs a page, fader banks, a drum track on the pads).
+ * Its name and version are what the screens and the editor show; the package identity stays the model's
+ * (felucca.c FELUCCA_ID: "SMK-37 Pro_900"), so the installer and M-Vave's updater still take the unit */
+#ifndef ESPER_VERSION
+#define ESPER_VERSION "0.1"
+#endif
+#endif
 #define NENGINES 15u             /* SLICE 13 (reserved without FELUCCA_SLICE: never offered), GURDY 14 (GHOULBOX):
                                   * every engine keeps its number in every build */
 #define ENGI_SLICE 13u
