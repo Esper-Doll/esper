@@ -411,6 +411,8 @@ static int esper_pads_led(uint32_t br)
         for (p = 0; p < SMK_NPAD; p++) {
             uint32_t l = esper_pad_lane(p), on = (fm1_in.pad_st[p] & 0x80u) != 0u;
             uint32_t lv = on ? 256u : (mute >> l) & 1u ? 12u : esper_pad_low(p) ? 40u : 104u;
+            if (esper_dk_page && l == dk_sel % NLANE && !on && (esper_dk_page == 2u || esper_pad_low(p) == dk_layer))
+                lv = 200u;                               /* (the drum editor: the lane, and DRUM LAYER's side, picked) */
             esper_pad_rgb(p, ESPER_LANE_RGB[l][0], ESPER_LANE_RGB[l][1], ESPER_LANE_RGB[l][2], lv);
         }
         return 1;
@@ -1561,7 +1563,7 @@ static int crank_select(void)
 static const char *const ESPER_PAIRS[][2] = {
     {"ENV", "ENV DEST"}, {"LFO", "LFO 2"}, {"FX", "SLICER"}, {"DLY", "REVERB"}, {"CHORUS", "TAPE"}, {"SCL", "CHORD"},
     {"EDIT 1", "EDIT 2"}, {"LANES", "LANES 2"}, {"OP1 ENV", "OP2 ENV"}, {"OP3 ENV", "OP4 ENV"}, {"VOICE", "VOICE 2"},
-    {"ARP", "ARP 2"}, {"CLOCK", "KEYS"}, {"DRUM A", "DRUM A 2"}, {"DRUM B", "DRUM B 2"}, {"EUCLID", "EUCLID 2"},
+    {"ARP", "ARP 2"}, {"CLOCK", "KEYS"}, {"DRUM LAYER", "DRUM LAYER 2"}, {"DRUM PART", "DRUM PART 2"}, {"DRUM MIX", "DRUM MIX 2"}, {"EUCLID", "EUCLID 2"},
 };
 #define ESPER_NONE 0xFFu
 #define ESPER_SECOND 0x80u                      /* (| the first's index: this page is the partner of that one) */
@@ -1691,6 +1693,7 @@ static void esper_tracks(void)
     else
         m = d < NTRK ? 1u : 0u;                  /* the drums, everywhere else (none: GHOULBOX's white keys) */
     esper_pad_mode = (uint8_t)m;
+    esper_dk_page = (uint8_t)(ui.home || ui.menu || page_over || !dxp_page(pg->graph) ? 0u : pg->graph <= GR_DXA2 ? 1u : 2u);
 }
 /* SEQ > STEP on a melodic track: pad p is step p of the page of 16 shown (ui.bank): a tap puts the cursor there (the
  * keys then write it, as on GHOULBOX's STEP page). Returns the note keys the pads pressed (they are no keys here) */

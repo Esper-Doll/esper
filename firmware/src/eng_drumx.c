@@ -408,59 +408,113 @@ static int dk_unpack(const uint8_t *b, uint32_t k)
     dk_src = (int16_t)(k % DX_NKIT);
     return 1;
 }
-/* the fields of DRUM A (side 0) and DRUM B (side 1), 8 each: the side's PITCH PMOD DECAY NOISE COLOR, then A: WAVE
- * FILT PM (the pitch modulation), B: SNAP DRIVE LAYER (the mode and the LAYER are the lane's, both sides') */
-enum { DKF_WAVE = DXP_N, DKF_FILT, DKF_PM };
-enum { DKF_SNAP = DXP_N, DKF_DRIVE, DKF_LAYER };
-static uint32_t dk_max(uint32_t side, uint32_t f)
+/* ESPER: the drum editor's fields (ui_drumx.c), 8 a page, of the lane dk_sel (the last pad struck):
+ *   DK_LAYER_A / DK_LAYER_B (DRUM LAYER, its side dk_layer: a top pad picks A, a bottom one B there): PITCH PMOD DECAY
+ *     NOISE COLOR, WAVE (SINE FM METAL BELL SAW), FILT (the noise's: LP BP HP), PM (DECAY LONG NOISE SINE)
+ *   DK_PART (DRUM PART, the lane's): SNAP, DRIVE (OFF 1..7), BIT (OFF 1..7), LAYER (0..15), FDBK (0..15), PAN (-16..15:
+ *     -64..60), REV, DLY (0..63, the lane's own feeds: dk_mix_put, in the drum track's parameters)
+ *   DK_MIX (DRUM MIX): the 8 lanes' A/B, one a knob (f the lane)
+ * dk_range, dk_fget, dk_fset; the kit taken first if it is not yet */
+enum { DK_LAYER_A, DK_LAYER_B, DK_PART, DK_MIX };
+static uint32_t esper_drum_tr(void)                     /* the drum track: the one DRUM track, T4 (engines.c) */
 {
-    if (f < DXP_N)
-        return 127u;
-    if (!side)
-        return f == DKF_WAVE ? 3u : f == DKF_FILT ? 2u : 3u;
-    return f == DKF_LAYER ? 15u : f == DKF_DRIVE ? 7u : 1u;
+    uint32_t i;
+    for (i = 0; i < NTRK && trk[i].eng_req % NENGINES != ENGI_DRUM; i++)
+        ;
+    return i;
 }
-static uint32_t dk_get(uint32_t side, uint32_t f)
+enum { DKL_WAVE = DXP_N, DKL_FILT, DKL_PM };
+enum { DKP_SNAP, DKP_DRIVE, DKP_BIT, DKP_LAYER, DKP_FDBK, DKP_PAN, DKP_REV, DKP_DLY };
+#define DK_WAVES 5u                                      /* SINE FM METAL BELL, SAW (dk_saw) */
+static uint8_t dk_layer;                                 /* DRUM LAYER's layer: 0 A, 1 B */
+static void dk_range(uint32_t k, uint32_t f, int32_t *mn, int32_t *mx)
 {
-    const dx_lane_t *L;
-    uint32_t m;
+    *mn = 0;
+    if (k <= DK_LAYER_B)
+        *mx = f < DXP_N ? 127 : f == DKL_WAVE ? (int32_t)DK_WAVES - 1 : f == DKL_FILT ? 2 : 3;
+    else if (k == DK_PART) {
+        static const int8_t MX[8] = {1, 7, 7, 15, 15, 15, 63, 63};
+        *mx = MX[f & 7u];
+        if (f == DKP_PAN)
+            *mn = -16;
+    } else
+        *mx = 127;
+}
+static void dk_ready(void)
+{
     if (dk_src < 0)                                      /* (not taken yet: the kit the selected track's KIT names) */
         dk_take(drum_kit_ix(trk[song.sel % NTRK].p));
-    L = &dk_lane[dk_sel % DV_NLANE];
-    m = L->mode;
-    if (f < DXP_N)
-        return side ? L->b[f] : L->a[f];
-    if (!side)
-        return f == DKF_WAVE ? m & 3u : f == DKF_FILT ? (m >> 2) & 3u : (m >> 5) & 3u;
-    return f == DKF_SNAP ? (m >> 4) & 1u : f == DKF_DRIVE ? dk_drv[dk_sel % DV_NLANE] : dk_lay[dk_sel % DV_NLANE] & 15u;
 }
-static void dk_set(uint32_t side, uint32_t f, uint32_t v)
+static int32_t dk_fget(uint32_t k, uint32_t f)
 {
-    dx_lane_t *L;
-    uint32_t m;
-    if (dk_src < 0)
-        dk_take(drum_kit_ix(trk[song.sel % NTRK].p));
-    L = &dk_lane[dk_sel % DV_NLANE];
-    m = L->mode;
-    v = v > dk_max(side, f) ? dk_max(side, f) : v;
-    if (f < DXP_N) {
-        if (side)
-            L->b[f] = (uint8_t)v;
+    uint32_t l = dk_sel % DV_NLANE, m;
+    const dx_lane_t *L = &dk_lane[l];
+    dk_ready();
+    if (k <= DK_LAYER_B) {
+        m = k == DK_LAYER_A ? L->mode : dk_modeb[l];
+        if (f < DXP_N)
+            return k == DK_LAYER_B ? L->b[f] : L->a[f];
+        if (f == DKL_WAVE)
+            return (dk_saw[l] >> (k == DK_LAYER_B)) & 1u ? (int32_t)DK_WAVES - 1 : (int32_t)(m & 3u);
+        return f == DKL_FILT ? (int32_t)((m >> 2) & 3u) : (int32_t)((m >> 5) & 3u);
+    }
+    if (k == DK_MIX)
+        return dk_bal[f & 7u];
+    switch (f) {
+    case DKP_SNAP: return (L->mode >> 4) & 1u;
+    case DKP_DRIVE: return dk_drv[l];
+    case DKP_BIT: return dk_bit[l];
+    case DKP_LAYER: return dk_lay[l] & 15u;
+    case DKP_FDBK: return dk_lay[l] >> 4;
+    default:
+        if (esper_drum_tr() < NTRK)
+            dk_mix_sync(&trk[esper_drum_tr()], drum_kit_ix(trk[esper_drum_tr()].p));
+        return f == DKP_PAN ? dk_pan[l] : f == DKP_REV ? dk_rev[l] : dk_dly[l];
+    }
+}
+static void dk_fset(uint32_t k, uint32_t f, int32_t v)
+{
+    uint32_t l = dk_sel % DV_NLANE, b = k == DK_LAYER_B;
+    dx_lane_t *L = &dk_lane[l];
+    int32_t mn, mx;
+    dk_ready();
+    dk_range(k, f, &mn, &mx);
+    v = clamp(v, mn, mx);
+    if (k <= DK_LAYER_B) {
+        uint8_t *m = b ? &dk_modeb[l] : &L->mode;
+        if (f < DXP_N) {
+            if (b)
+                L->b[f] = (uint8_t)v;
+            else
+                L->a[f] = (uint8_t)v;
+        } else if (f == DKL_WAVE) {
+            if (v == (int32_t)DK_WAVES - 1)
+                dk_saw[l] |= (uint8_t)(1u << b);
+            else {
+                dk_saw[l] &= (uint8_t)~(1u << b);
+                *m = (uint8_t)((*m & ~3u) | (uint32_t)v);
+            }
+        } else if (f == DKL_FILT)
+            *m = (uint8_t)((*m & ~0x0Cu) | (uint32_t)v << 2);
         else
-            L->a[f] = (uint8_t)v;
+            *m = (uint8_t)((*m & ~0x60u) | (uint32_t)v << 5);
         return;
     }
-    if (!side)
-        m = f == DKF_WAVE ? (m & ~3u) | v : f == DKF_FILT ? (m & ~0x0Cu) | v << 2 : (m & ~0x60u) | v << 5;
-    else if (f == DKF_SNAP)
-        m = (m & ~0x10u) | v << 4;
-    else if (f == DKF_DRIVE) {
-        dk_drv[dk_sel % DV_NLANE] = (uint8_t)v;
-        m = (m & 0x7Fu) | (v ? 0x80u : 0u);
+    if (k == DK_MIX) {
+        dk_bal[f & 7u] = (uint8_t)v;
+        return;
     }
-    else
-        dk_lay[dk_sel % DV_NLANE] = (uint8_t)((dk_lay[dk_sel % DV_NLANE] & 0xF0u) | v);
-    L->mode = (uint8_t)m;
+    switch (f) {
+    case DKP_SNAP: L->mode = (uint8_t)((L->mode & ~0x10u) | (uint32_t)v << 4); break;
+    case DKP_DRIVE: dk_drv[l] = (uint8_t)v; L->mode = (uint8_t)((L->mode & 0x7Fu) | (v ? 0x80u : 0u)); break;
+    case DKP_BIT: dk_bit[l] = (uint8_t)v; break;
+    case DKP_LAYER: dk_lay[l] = (uint8_t)((dk_lay[l] & 0xF0u) | (uint32_t)v); break;
+    case DKP_FDBK: dk_lay[l] = (uint8_t)((dk_lay[l] & 0x0Fu) | (uint32_t)v << 4); break;
+    default:
+        if (esper_drum_tr() < NTRK)
+            dk_mix_put(&trk[esper_drum_tr()], drum_kit_ix(trk[esper_drum_tr()].p), l,
+                       f == DKP_PAN ? 0u : f == DKP_REV ? 1u : 2u, v);
+    }
 }
 
 static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)

@@ -18,8 +18,12 @@ host bench (`tests/esper_test.c`) passes every check, and the browser emulator r
   Every lane of every kit is level-matched (within 2 dB).
 - **STACK** (after the volca drum's two layers): every hit strikes both of a drum's patches, A and B, as two voices
   summed. A/B is their balance (0 A alone, 64 both, 127 B alone); the mod wheel sweeps it.
-- **DRUM A / DRUM B** (EDIT, 8 knobs each): the struck pad's lane, its A and B patches (WAVE FILT PM / SNAP DRIVE
-  LAYER). The edited kit is saved with the project.
+- **The drum editor** (EDIT, 8 knobs a page, the drum you last struck):
+  - **DRUM LAYER**: one layer, PITCH PMOD DECAY NOISE / COLOR WAVE (SINE FM METAL BELL **SAW**) FILT PM. On this page a
+    **top pad picks that drum's A, a bottom pad its B** (lit brighter); they still play.
+  - **DRUM PART**: the drum's SNAP DRIVE (OFF, 1..7) BIT (OFF, 1..7) LAYER / FDBK PAN REV DLY.
+  - **DRUM MIX**: the 8 drums' A/B, one knob each. HOME's A/B tilts them all (64: as mixed).
+  The kit (both layers, each drum's A/B and BIT) is saved with the project; PAN / REV / DLY too.
 - **The pads.** A column per drum: the top row the drum as mixed, the pad below it with layer B leaning in (dimmer). On SEQ > STEP,
   the 16 steps.
 - **SEQ > MUTATE** (pattern and sound, ORBIT / DRIFT, every 1..32 bars) and **SEQ > EUCLID** on T4 (HITS ROT ACCNT

@@ -734,6 +734,8 @@ static void key_off(uint32_t k, track_t *t) { key_off_from(t, kb_chord[k], &kb_c
  * esper_pad_cnt[p] counts the presses (the UI compares: no lock) */
 #define ESPER_NO_DRUM 0xFFu
 static volatile uint8_t esper_pad_mode, esper_drum_t = ESPER_NO_DRUM, esper_play_t;
+static volatile uint8_t esper_dk_page;            /* the drum editor shown (the UI's): 1 DRUM LAYER (the pads pick the
+                                                   * side too), 2 DRUM PART / MIX; 0 none */
 static volatile uint8_t esper_pad_cnt[SMK_NPAD];
 static uint8_t esper_pchord[SMK_NPAD][CHORD_MAX], esper_pchn[SMK_NPAD], esper_ptrk[SMK_NPAD];
 static uint32_t esper_pprev;
@@ -759,7 +761,9 @@ static void esper_pads_block(void)
                 continue;
             {
                 uint32_t l = esper_pad_lane(p), note = DRUM_LANE_NOTE[l] - (esper_pad_low(p) ? 12u : 0u);
-                dk_sel = (uint8_t)l;                     /* (the lane DRUM A / B edit: eng_drumx.c) */
+                dk_sel = (uint8_t)l;                     /* (the lane the drum editor edits: eng_drumx.c) */
+                if (esper_dk_page == 1u)                 /* DRUM LAYER: a top pad picks A, a bottom one B */
+                    dk_layer = (uint8_t)esper_pad_low(p);
                 key_on_v = key_vel(n);
                 esper_ptrk[p] = (uint8_t)(d + 1u);
                 key_on_to(&trk[d], note, esper_pchord[p], &esper_pchn[p]);

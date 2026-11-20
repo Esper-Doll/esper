@@ -449,7 +449,7 @@ enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACK
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
        GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHORD, GR_SLICES, GR_EVENTS,
        GR_FMOP, GR_FMOP2, GR_FMENV,     /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
-       GR_DXA, GR_DXA2, GR_DXB, GR_DXB2,     /* ESPER: DRUM A / DRUM B, the struck lane's two patches (ui_drumx.c) */
+       GR_DXA, GR_DXA2, GR_DXB, GR_DXB2, GR_DXM, GR_DXM2,   /* ESPER: DRUM LAYER, DRUM PART, DRUM MIX (ui_drumx.c) */
        GR_MUT, GR_EUC, GR_EUC2 };            /* ESPER: MUTATE, EUCLID (esper_gen.c) */
 
 typedef struct {
@@ -487,10 +487,12 @@ static const page_t PAGES[] = {
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
 #if BOARD_SMK37
     /* ESPER: the drum track's struck lane (the last pad), patch A and B, 8 knobs each on the ring (ui_drumx.c) */
-    {"DRUM A", FAM_EDIT, SC_TRACK, GR_DXA, {0xFF, 0xFF, 0xFF, 0xFF}},
-    {"DRUM A 2", FAM_EDIT, SC_TRACK, GR_DXA2, {0xFF, 0xFF, 0xFF, 0xFF}},
-    {"DRUM B", FAM_EDIT, SC_TRACK, GR_DXB, {0xFF, 0xFF, 0xFF, 0xFF}},
-    {"DRUM B 2", FAM_EDIT, SC_TRACK, GR_DXB2, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM LAYER", FAM_EDIT, SC_TRACK, GR_DXA, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM LAYER 2", FAM_EDIT, SC_TRACK, GR_DXA2, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM PART", FAM_EDIT, SC_TRACK, GR_DXB, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM PART 2", FAM_EDIT, SC_TRACK, GR_DXB2, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM MIX", FAM_EDIT, SC_TRACK, GR_DXM, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"DRUM MIX 2", FAM_EDIT, SC_TRACK, GR_DXM2, {0xFF, 0xFF, 0xFF, 0xFF}},
 #endif
     {"SLICES", FAM_EDIT, SC_TRACK, GR_SLICES, {0xFF, 0xFF, 0xFF, 0xFF}},   /* SLICE only: the slices by hand (ui_slice.c) */
     {"OPERATOR", FAM_EDIT, SC_TRACK, GR_FMOP, {0xFF, 0xFF, 0xFF, 0xFF}},    /* FM6 only: KNOB 1 the operator, then its */

@@ -382,8 +382,8 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].graph >= GR_FMOP && PAGES[i].graph <= GR_FMENV)
         return TSEL->eng_req % NENGINES == ENGI_FM6;
-    if ((PAGES[i].graph >= GR_DXA && PAGES[i].graph <= GR_DXB2) || PAGES[i].graph == GR_EUC || PAGES[i].graph == GR_EUC2)
-        return TSEL->eng_req % NENGINES == ENGI_DRUM;   /* ESPER: DRUM A / B, EUCLID: the drum track's */
+    if ((PAGES[i].graph >= GR_DXA && PAGES[i].graph <= GR_DXM2) || PAGES[i].graph == GR_EUC || PAGES[i].graph == GR_EUC2)
+        return TSEL->eng_req % NENGINES == ENGI_DRUM;   /* ESPER: DRUM LAYER / PART / MIX, EUCLID: the drum track's */
 #if FELUCCA_SLICE
     if (PAGES[i].graph == GR_SLICES)
         return ENGINES[TSEL->eng_req % NENGINES] == &ENG_SLICE;

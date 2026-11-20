@@ -808,9 +808,10 @@ int main(int argc, char **argv)
         song.sel = (uint8_t)sel0;
         result("drum track: PRESETS and ENG list DRUM on T4 only; T2 refuses DRUM", !bad, 0);
     }
-    {   /* phase 2: DRUM A / DRUM B edit the struck lane, kept with a project, reset by a preset */
+    {   /* the drum editor: DRUM LAYER (the pads pick the drum and its layer), DRUM PART, DRUM MIX; kept with a project,
+         * reset by a preset */
         uint32_t i, kit;
-        uint8_t a0, c0, m0, pk[128];
+        uint8_t a0, c0, b0, pk[128];
         dx_lane_t was[DV_NLANE];
         int ok;
         go_home();
@@ -818,35 +819,71 @@ int main(int argc, char **argv)
             tap(SMK_BTN_KNOB_BANK);
         apply_preset_to(&trk[3], 0);               /* DRUMX */
         run_ms(100);
-        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "DRUM A"); i++)
+        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "DRUM LAYER"); i++)
             ;
         ui.home = 0;
         ui.page = (uint8_t)i;
         page_entered();
-        web_smk_pad(1, 110);                       /* SNARE (the second column) */
+        run_ms(60);
+        web_smk_pad(1, 110);                       /* SNARE's top pad: its A */
         run_ms(60);
         web_smk_pad(1, 0);
         run_ms(60);
-        ok = dk_sel == DV_SNARE;
+        ok = dk_sel == DV_SNARE && dk_layer == 0u && esper_dk_page == 1u;
         a0 = dk_lane[DV_SNARE].a[DXP_PITCH];
         c0 = dk_lane[DV_SNARE].a[DXP_COLOR];
+        b0 = dk_lane[DV_SNARE].b[DXP_PITCH];
         web_smk_knob(0, 3);                        /* K1: A's PITCH */
         run_ms(40);
         web_smk_knob(4, -3);                       /* K5 (the partner page): A's COLOR */
         run_ms(40);
         ok = ok && dk_lane[DV_SNARE].a[DXP_PITCH] > a0 && dk_lane[DV_SNARE].a[DXP_COLOR] < c0 &&
-             dk_lane[DV_KICK].a[DXP_PITCH] == DX_KITS[0].lane[DV_KICK].a[DXP_PITCH];
-        shot("11_drum_a");
-        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "DRUM B"); i++)
+             dk_lane[DV_SNARE].b[DXP_PITCH] == b0 && dk_lane[DV_KICK].a[DXP_PITCH] == DX_KITS[0].lane[DV_KICK].a[DXP_PITCH];
+        ui.force = 1;
+        shot("11_drum_layer_a");
+        web_smk_pad(9, 110);                       /* SNARE's bottom pad: its B */
+        run_ms(60);
+        web_smk_pad(9, 0);
+        run_ms(60);
+        ok = ok && dk_layer == 1u && dk_sel == DV_SNARE;
+        web_smk_knob(0, 3);                        /* K1: now B's PITCH */
+        run_ms(40);
+        web_smk_knob(5, 4);                        /* K6: B's WAVE, up to SAW */
+        run_ms(40);
+        ok = ok && dk_lane[DV_SNARE].b[DXP_PITCH] > b0 && dk_lane[DV_SNARE].a[DXP_PITCH] > a0 &&
+             dk_fget(DK_LAYER_B, DKL_WAVE) == (int32_t)DK_WAVES - 1 && (dk_saw[DV_SNARE] & 2u) && !(dk_saw[DV_SNARE] & 1u);
+        ui.force = 1;
+        shot("11_drum_layer_b");
+        result("DRUM LAYER: a top pad picks the drum's A, a bottom one its B; 8 knobs edit that layer (B's WAVE to SAW)", ok, 0);
+        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "DRUM PART"); i++)
             ;
         ui.page = (uint8_t)i;
         page_entered();
-        m0 = dk_lane[DV_SNARE].mode;
-        web_smk_knob(6, 1);                        /* K7: DRIVE on */
+        run_ms(60);
+        web_smk_knob(1, 2);                        /* K2: DRIVE */
         run_ms(40);
-        ok = ok && (dk_lane[DV_SNARE].mode & DX_DRIVE) && !(m0 & DX_DRIVE);
-        shot("12_drum_b");
-        result("DRUM A / B: the struck pad's lane edited on 8 knobs (K1..K4, K5..K8 the partner)", ok, 0);
+        web_smk_knob(5, -5);                       /* K6: PAN to the left */
+        run_ms(40);
+        web_smk_knob(6, 8);                        /* K7: REV */
+        run_ms(40);
+        ok = esper_dk_page == 2u && dk_drv[DV_SNARE] > 0u && (dk_lane[DV_SNARE].mode & DX_DRIVE) &&
+             dk_fget(DK_PART, DKP_PAN) < 0 && dk_fget(DK_PART, DKP_REV) > 0;
+        ui.force = 1;
+        shot("12_drum_part");
+        result("DRUM PART: the drum's SNAP DRIVE BIT LAYER / FDBK PAN REV DLY (PAN, REV into the track)", ok, 0);
+        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "DRUM MIX"); i++)
+            ;
+        ui.page = (uint8_t)i;
+        page_entered();
+        run_ms(60);
+        web_smk_knob(0, -20);                      /* K1: KICK toward A */
+        run_ms(40);
+        web_smk_knob(7, 20);                       /* K8: BELL toward B */
+        run_ms(40);
+        ok = dk_bal[DV_KICK] < 64u && dk_bal[DV_BELL] > 64u && dk_bal[DV_SNARE] == 64u;
+        ui.force = 1;
+        shot("13_drum_mix");
+        result("DRUM MIX: the 8 drums' A/B on the 8 knobs", ok, 0);
         memcpy(was, dk_lane, sizeof was);          /* a project keeps it */
         dk_pack(pk);
         for (i = 0, ok = 1; i < 128u; i++)
@@ -855,11 +892,12 @@ int main(int argc, char **argv)
         dk_reset();
         dk_take(kit);
         ok = ok && memcmp(was, dk_lane, sizeof was) && dk_unpack(pk, kit) && !memcmp(was, dk_lane, sizeof was);
-        result("DRUM A / B: the kit packed 7-bit into the patch slot and back the same", ok, 0);
+        result("drum editor: the kit packed 7-bit into the patch slot and back the same", ok, 0);
         apply_preset_to(&trk[3], 0);               /* a preset: the factory kit again */
         run_ms(60);
-        result("DRUM A / B: loading a drum preset takes the factory kit again",
-               !memcmp(dk_lane, DX_KITS[0].lane, sizeof dk_lane), 0);
+        result("drum editor: loading a drum preset takes the factory kit again",
+               !memcmp(dk_lane, DX_KITS[0].lane, sizeof dk_lane) && dk_bal[DV_KICK] == 64u, 0);
+        dk_layer = 0;
         go_home();
     }
     {   /* phase 3: EUCLID writes the struck lane's rhythm into the grid */
@@ -1100,20 +1138,24 @@ int main(int argc, char **argv)
         trk[3].p[P_E7] = fm0;
         /* DRIVE: DRUM B's DRIVE 1..7 on the kick (dk_sel), the level near the same, the wave squarer (RMS up) */
         dk_sel = DV_KICK;
-        drv0 = (uint8_t)dk_get(1, DKF_DRIVE);
-        dk_set(1, DKF_DRIVE, 1);
+        drv0 = (uint8_t)dk_fget(DK_PART, DKP_DRIVE);
+        dk_fset(DK_PART, DKP_DRIVE, 1);
         ot_hit(0, 80, &c0, &r0);
-        dk_set(1, DKF_DRIVE, 7);
+        dk_fset(DK_PART, DKP_DRIVE, 7);
         ot_hit(0, 80, &c1, &r1);
-        ok = dk_get(1, DKF_DRIVE) == 7u && dk_max(1, DKF_DRIVE) == 7u && (dk_lane[DV_KICK].mode & DX_DRIVE);
+        {
+            int32_t mn, mx;
+            dk_range(DK_PART, DKP_DRIVE, &mn, &mx);
+            ok = dk_fget(DK_PART, DKP_DRIVE) == 7 && mx == 7 && (dk_lane[DV_KICK].mode & DX_DRIVE);
+        }
         dk_pack(pk);
-        dk_set(1, DKF_DRIVE, 2);
-        ok = ok && dk_unpack(pk, (uint32_t)dk_src) && dk_get(1, DKF_DRIVE) == 7u;
-        dk_set(1, DKF_DRIVE, 0);
+        dk_fset(DK_PART, DKP_DRIVE, 2);
+        ok = ok && dk_unpack(pk, (uint32_t)dk_src) && dk_fget(DK_PART, DKP_DRIVE) == 7;
+        dk_fset(DK_PART, DKP_DRIVE, 0);
         ok = ok && !(dk_lane[DV_KICK].mode & DX_DRIVE);
         snprintf(why, sizeof why, "RMS %.4f at DRIVE 1, %.4f at 7", r0, r1);
         result("over the top 2: DRIVE 0..7 a lane (kept in the kit, 0 off), 7 drives harder", ok && r1 > r0 * 1.15f, why);
-        dk_set(1, DKF_DRIVE, drv0);
+        dk_fset(DK_PART, DKP_DRIVE, drv0);
         /* DIST past 100 %: the drum track's kick through it, bounded */
         trk[3].p[P_DIST] = 127;
         ot_hit(0, 80, &c0, &r0);

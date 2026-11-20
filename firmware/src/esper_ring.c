@@ -335,7 +335,7 @@ static int esper_ring_page(void)                 /* the pages the ring draws (th
     switch (pg->graph) {
     case GR_NONE: case GR_ADSR: case GR_LFO: case GR_FX: case GR_SCALE: case GR_CHORD: case GR_ARP: case GR_SLCR:
     case GR_TRK:
-    case GR_DXA: case GR_DXA2: case GR_DXB: case GR_DXB2:   /* (DRUM A / B: 8 knobs each) */
+    case GR_DXA: case GR_DXA2: case GR_DXB: case GR_DXB2: case GR_DXM: case GR_DXM2:   /* (the drum editor: 8 each) */
     case GR_MUT: case GR_EUC: case GR_EUC2:                 /* (MUTATE, EUCLID) */
         return 1;
     default:
