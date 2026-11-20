@@ -1,5 +1,8 @@
 # GHOULBOX on the M-Vave SMK-37
 
+**This branch builds ESPER** for the SMK-37 Pro (`BOARD=smk37`): see [ESPER.md](ESPER.md) for what it is, how to
+build it on Windows (WSL2), test it in the emulator, and flash it. The controls below are ESPER's where marked.
+
 GHOULBOX also builds for the M-Vave SMK-37, a 37-key controller with the same chip as the FM-1. The FM-1 build is
 unchanged; everything for the SMK-37 is behind `BOARD_SMK37`. On the SMK-37 it is the same GHOULBOX: the same
 sounds, screens, boot and manual.
