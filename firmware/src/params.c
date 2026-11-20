@@ -34,7 +34,11 @@ static const char *const N_MIDI_INPUT[] = {"USB", "TRS"};
 static const char *const N_ROUTE[] = {"CH1-4", "SEL", "CH5-8", "CH9-12", "CH13-16"};
 static const char *const N_NOTE[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const N_DASH[] = {"--"};
+#if BOARD_SMK37
+static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL", "TUBE", "STRING"};   /* (ESPER: + the waveguides) */
+#else
 static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL"};   /* G_RTYPE: the reverb bus's model (fx.c) */
+#endif   /* G_RTYPE: the reverb bus's model (fx.c) */
 static const char *const N_GO[] = {"--", "GO"};
 static const char *const N_SLCR[] = {"OFF", "GATE", "STUT"};             /* SL_OFF .. SL_STUT (slicer.c) */
 static const char *const N_SLDIV[] = {"1/8", "1/16", "1/32", "8T", "16T", "32T"};   /* SL_DEN */
@@ -187,6 +191,9 @@ static const param_desc_t GP[G_COUNT] = {
     [G_KTRK] = PE("TRK", N_KTRK, 3),               /* (T4: every scene's drone or drums) */
     [G_KSPLIT] = PE("SPLT", N_KSPLIT, 4),          /* (C4: F3..B3 below, seven keys) */
     [G_KOCT] = PE("OCT", N_KOCT, 2),               /* (0) */
+#if BOARD_SMK37
+    [G_RTUNE] = PD("TUNE", F_INT, 0, 127, 64),     /* ESPER: the waveguides' pitch (fx.c rev_wave; 64: ~190 Hz) */
+#endif
 };
 
 static const param_desc_t *track_desc(const track_t *t, uint32_t id)
@@ -425,7 +432,11 @@ static const page_t PAGES[] = {
     {"FX", FAM_FX, SC_TRACK, GR_FX, {P_DIST, P_CHOR, P_DLY, P_REV}},
     {"SLICER", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLPAT, P_SLRATE, P_SLDEPTH}},
     {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
+#if BOARD_SMK37
+    {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, G_RTUNE}},   /* TYPE: ROOM / SPRING / HALL / TUBE / STRING */
+#else
     {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, 0xFF}},   /* TYPE: ROOM / SPRING / HALL */
+#endif
     {"CHORUS", FAM_FX, SC_GLOBAL, GR_NONE, {G_CRATE, G_CDEPTH, 0xFF, 0xFF}},
     {"TAPE", FAM_FX, SC_GLOBAL, GR_NONE, {G_TAPE, G_CRSH, G_AMB, G_CRKL}},          /* GHOULBOX (tape.c, ambience.c) */
     {"SCL", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_QUANT, P_TRANS}},

@@ -27,6 +27,9 @@ static struct {
     uint16_t hl_p;                       /* HALL: the ring's pointer (counts down: hl_at) */
     int32_t hl_lpl, hl_lpr;              /* .. the two halves' damping low-passes */
     uint32_t hl_ph;                      /* .. the tank allpasses' slow modulation */
+#if BOARD_SMK37
+    int32_t wg_len;                      /* TUBE, STRING (ESPER): the loop's length, Q8 (glides; 0: not set yet) */
+#endif
 } fx;
 
 /* HALL (G_RTYPE 2, GHOULBOX): J. Dattorro's figure-eight tank ("Effect Design, Part 1", JAES 1997): a pre-delay
@@ -314,6 +317,92 @@ static __attribute__((noinline)) void rev_spring(const int32_t *rev_in, int32_t 
     }
 }
 
+#if BOARD_SMK37
+/* TUBE and STRING (G_RTYPE 3, 4, ESPER: after the Korg volca drum's waveguide resonator): one waveguide, a delay
+ * line closed into a loop, mono like the other buses, in the ROOM's own buffers (no RAM of its own: the line in
+ * rev_comb, STRING's allpasses in rev_u.sp). What the bus sends excites it; it rings at the loop's pitch.
+ *   TUNE (G_RTUNE) the loop's length, 4000 samples (11 Hz: 90 ms, a slap-back echo, delay-like) at 0 down to 8
+ *        (5.5 kHz) at 127, 9 octaves, exponential; it glides (a sample a block at most at the bottom, faster
+ *        at the top) so a turn while it rings bends the ring
+ *   SIZE (G_RSIZE) DECAY: the ring time, 50 ms .. 4 s at every TUNE (a knock .. a long ring)
+ *   DAMP (G_RDAMP) BODY: TUBE: the loop's low-pass, bright (0) .. dark, hollow (127); STRING: the stiffness, four
+ *        first-order allpasses in the loop (0: none, a plain plucked string .. 127: inharmonic, bell, metal) and
+ *        the low-pass a little brighter
+ * TUBE's loop inverts (a tube closed at one end: the odd harmonics, the hollow body), STRING's does not (all the
+ * harmonics). A DC block in the loop (no offset ever held). Every product rounds towards 0, as SPRING's. */
+#define WG_N 4u                                          /* STRING's allpasses */
+static uint32_t wg_exp2(uint32_t x)                     /* 2^(x / 4096) for the fraction of x, Q16 (cubic: 0.01 %) */
+{
+    uint32_t f = x & 4095u;
+    return 65536u + ((f * (45594u + ((f * (14851u + ((f * 5092u) >> 12))) >> 12))) >> 12);
+}
+static int32_t wg_len_q8(int32_t t)                      /* TUNE 0..127 -> the loop's length in samples, Q8 */
+{
+    uint32_t x = (uint32_t)clamp(t, 0, 127) * 9u * 4096u / 127u;          /* 4000 x 2^-(9 t / 127) */
+    return (int32_t)((((4000u << 8) >> (x >> 12)) << 12) / (wg_exp2(x) >> 4));   /* (Q12 over Q12: in 32 bits) */
+}
+static __attribute__((noinline)) void rev_wave(uint32_t string, const int32_t *rev_in, int32_t *out, uint32_t n)
+{
+    uint32_t i, k;
+    int32_t s = song.g[G_RSIZE], b = song.g[G_RDAMP], L, f, g, kl, ka, len, d;
+    int16_t *ln = rev_comb;
+    int32_t *ap = rev_u.sp;
+    g = 0;
+    kl = string ? 30000 - b * 70 : 30000 - b * 200;      /* the loop's low-pass, Q15 */
+    ka = string ? (b * 2600) / 127 : 0;                  /* STRING's allpass coefficient, Q12 (0 .. 0.63) */
+    len = wg_len_q8(song.g[G_RTUNE]);
+    if (!fx.wg_len)
+        fx.wg_len = len;
+    d = fx.wg_len >> 4;                                  /* the glide: 1/16 of the length a block at most */
+    if (d < 256)
+        d = 256;
+    fx.wg_len += clamp(len - fx.wg_len, -d, d);
+    {   /* DECAY as a ring time, the same at every TUNE: T60 = 50 ms x 2^(6.3 SIZE / 127) (50 ms .. 4 s); the loop's
+         * gain a pass g = 10^(-3 L / (fs T60)) = 2^-y, y = L log2(1000) / (fs T60) = L x 926 / T60 ms (Q12) */
+        uint32_t e = (uint32_t)clamp(s, 0, 127) * 6u * 4096u / 127u + (uint32_t)clamp(s, 0, 127) * 1229u / 127u;
+        uint32_t t = ((50u << (e >> 12)) * wg_exp2(e)) >> 16, y;
+        y = (uint32_t)(fx.wg_len >> 8) * 926u / (t | 1u);
+        if (y >= 14u * 4096u)
+            y = 14u * 4096u - 1u;
+        g = (int32_t)(((32767u << 14) >> (y >> 12)) / (wg_exp2(y) >> 2));
+        if (g > 32700)
+            g = 32700;
+    }
+    L = fx.wg_len >> 8;
+    f = fx.wg_len & 255;
+    if (string)                                          /* (each allpass delays ~(1 - a) / (1 + a) at low notes) */
+        L -= (int32_t)(WG_N * (4096u - (uint32_t)ka)) / (uint32_t)(4096 + ka);
+    if (L < 2)
+        L = 2;
+    for (i = 0; i < n; i++) {
+        uint32_t wp = fx.sp_w;
+        int32_t r0 = ln[(wp - (uint32_t)L) & SP_MASK], r1 = ln[(wp - (uint32_t)L - 1u) & SP_MASK];
+        int32_t r = r0 + (((r1 - r0) * f) >> 8), x, o, v;
+        fx.sp_lp += mulq15(r - fx.sp_lp, kl);            /* the loop's low-pass */
+        o = fx.sp_lp * g;
+        o = (o + ((o >> 31) & 32767)) >> 15;             /* the decay, towards 0 */
+        if (!string)
+            o = -o;                                      /* TUBE: the closed end inverts */
+        if (ka)
+            for (k = 0; k < WG_N; k++) {                 /* STRING's stiffness: y = a (x - y1) + x1 */
+                v = (o - ap[2u * k + 1u]) * ka;
+                x = ((v + ((v >> 31) & 4095)) >> 12) + ap[2u * k];
+                ap[2u * k] = o;
+                ap[2u * k + 1u] = x;
+                o = x;
+            }
+        x = mulq15(rev_in[i], 2580) + o;                 /* the excitation into the loop */
+        v = x - fx.sp_hp + fx.sp_he;                     /* the DC block, its remainder kept (as SPRING's low cut) */
+        fx.sp_he = v & 255;
+        fx.sp_hp += v >> 8;
+        x -= fx.sp_hp;
+        ln[wp & SP_MASK] = (int16_t)clamp(x, -32768, 32767);
+        fx.sp_w = (uint16_t)(wp + 1u);
+        out[i] += r * 6;                                 /* (as loud as SPRING about) */
+    }
+}
+#endif
+
 /* HALL (see the top) */
 static inline int32_t hl_mul(int32_t a, int32_t g)      /* a * g / 32768 towards 0 (|a| <= 32768) */
 {
@@ -407,10 +496,18 @@ static void rev_clear(void)
     for (i = 0; i < 4u; i++)
         fx.comb_lp[i] = 0;
     fx.sp_lp = fx.sp_hp = fx.sp_he = 0;
+#if BOARD_SMK37
+    fx.wg_len = 0;
+#endif
 }
 
 static void rev_run(uint32_t model, const int32_t *rev_in, int32_t *out, uint32_t n)   /* G_RTYPE's model */
 {
+#if BOARD_SMK37
+    if (model >= 3u)
+        rev_wave(model == 4u, rev_in, out, n);
+    else
+#endif
     if (model == 2u)
         rev_hall(rev_in, out, n);
     else if (model)
@@ -452,7 +549,11 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         y += mulq15(x << 1, dmix);
         wet[i] = y;
     }
+    #if BOARD_SMK37
+    rt = song.g[G_RTYPE] >= 0 && song.g[G_RTYPE] <= 4 ? song.g[G_RTYPE] : 0;   /* (ESPER: + TUBE, STRING) */
+#else
     rt = song.g[G_RTYPE] >= 0 && song.g[G_RTYPE] <= 2 ? song.g[G_RTYPE] : 0;
+#endif
     if (rt != fx.rtype) {                               /* the model changed: the old one's block fades out, */
         int32_t *t = part_buf, g = 65536, d = 65536 / (int32_t)n;   /* its buffers are cleared, the new */
         for (i = 0; i < n; i++)                                     /* one starts from silence */

@@ -100,7 +100,7 @@ enum {                          /* global parameters */
     G_ENGSEL, G_ENGGO,          /* no page: the editor switches the engine with a SET of G_ENGSEL; G_ENGGO is
                                  * unused (ids are fixed by the formats and the protocol) */
     G_CLRSEQ, G_INITSND,
-    G_RTYPE,                    /* REVERB TYPE: 0 ROOM, 1 SPRING, 2 HALL (fx.c). Was G_DRCH, the GM drum part's MIDI
+    G_RTYPE,                    /* REVERB TYPE: 0 ROOM, 1 SPRING, 2 HALL, (ESPER) 3 TUBE, 4 STRING (fx.c). Was G_DRCH, the GM drum part's MIDI
                                  * channel (inert since 1.0, never read); projects of formats before FUN7 load it
                                  * as ROOM (project.c proj_rtype_room) */
     G_TAPE, G_CRSH,             /* GHOULBOX: TAPE / CRSH (tape.c). Were G_DRLVL / G_DRREV, the GM drum part's level
@@ -112,6 +112,9 @@ enum {                          /* global parameters */
     G_KMODE, G_KTRK, G_KSPLIT, G_KOCT,   /* GHOULBOX 2.1: HOME > KEYS, what the keys play (seq.c keyboard_block): OFF,
                                  * LAYER (the selected track and KTRK together) or SPLIT (KTRK below key 3 + KSPLIT);
                                  * KOCT KTRK's octave (0..4: -2..+2). Appended: FUN10's tail (project.c PROJ_KEYS_OFF) */
+#if BOARD_SMK37
+    G_RTUNE,                    /* ESPER: the reverb's TUNE, for its waveguides TUBE and STRING (fx.c rev_wave). Appended */
+#endif
     G_COUNT
 };
 

@@ -167,7 +167,11 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * grow by two (8 bytes) before it */
 #define PROJ_KEYS_OFF (PROJ_AMB_OFF - 2u)
 typedef union { uint32_t align; uint8_t raw[PROJ_STORE_SIZE]; } project_store_t;
+#if BOARD_SMK37
+_Static_assert(PROJ_NG == 27u && G_COUNT == PROJ_NG + 7u, "FUN7 globals retain original IDs; GHOULBOX's six and ESPER's RTUNE in the tail");
+#else
 _Static_assert(PROJ_NG == 27u && G_COUNT == PROJ_NG + 6u, "FUN7 globals retain original IDs; GHOULBOX's six in the tail");
+#endif
 _Static_assert(sizeof(project_store_t) == 3840u && PROJ_STORE_V7 == sizeof(project_v6_t), "FUN10 / FUN7 sizes");
 typedef struct {                               /* a track of format 4, read only */
     int16_t p[PROJ_NP_V4];

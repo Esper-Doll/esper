@@ -878,6 +878,17 @@ int main(int argc, char **argv)
                 s++;
         }
     }
+    if (getenv("GSET")) {                               /* GSET=id:value,... (ESPER: global parameter ids, G_RTYPE = 24) */
+        const char *s = getenv("GSET");
+        int id, val, k;
+        while (sscanf(s, "%d:%d%n", &id, &val, &k) == 2) {
+            if (id >= 0 && id < G_COUNT)
+                song.g[id] = (int16_t)val;
+            s += k;
+            if (*s == ',')
+                s++;
+        }
+    }
     if (getenv("STEPS")) {                              /* STEPS=n,n,...: a pattern (0 = rest) played by the sequencer */
         const char *s = getenv("STEPS");
         int nt, k, c = 0;
