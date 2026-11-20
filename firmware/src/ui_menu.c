@@ -77,11 +77,24 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"Emilie Gillet / MIT", MC_TEXT},
     {"https://github.com/pichenettes/eurorack", MC_URL},
     {"", MC_TEXT},
+#if BOARD_SMK37
+    {"PIXELIFY SANS", MC_TITLE},            /* ESPER's text (tools/gen_aa_font.py --preset esper) */
+    {"The Pixelify Sans Project Authors", MC_TEXT},
+    {"SIL Open Font License 1.1", MC_TEXT},
+    {"https://github.com/eifetx/Pixelify-Sans", MC_URL},
+    {"", MC_TEXT},
+    {"JACQUARD 12", MC_TITLE},              /* .. its large figures */
+    {"The Soft Type Project Authors", MC_TEXT},
+    {"SIL Open Font License 1.1", MC_TEXT},
+    {"https://github.com/scfried/soft-type-jacquard", MC_URL},
+    {"", MC_TEXT},
+#else
     {"INTER TIGHT", MC_TITLE},
     {"The Inter Project Authors", MC_TEXT},
     {"SIL Open Font License 1.1", MC_TEXT},
     {"https://github.com/rsms/inter-tight", MC_URL},
     {"", MC_TEXT},
+#endif
     {"VSCO-2 CE + VCSL", MC_TITLE},
     {"Versilian Studios / CC0 1.0", MC_TEXT},
     {"https://github.com/sgossner/VSCO-2-CE", MC_URL},

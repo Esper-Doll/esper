@@ -1508,8 +1508,18 @@ static void preset_go(uint32_t n)                    /* load list index n into t
     if (e == NENGINES) {
         up_load(k);
     } else {
+#if BOARD_SMK37
+        if (e != TSEL->eng_req) {                    /* ESPER: no ENGINE message over the preset's name (the pop-up
+                                                      * list shows the engine: esper_ring.c esper_list) */
+            if (!esper_eng_allowed(song.sel, e))
+                return;
+            set_engine(e);
+            ui.force = 1;
+        }
+#else
         if (e != TSEL->eng_req)
             select_engine(e);
+#endif
         apply_preset(k);
     }
     preset_hinted();

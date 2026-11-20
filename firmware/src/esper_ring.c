@@ -119,11 +119,78 @@ static int32_t esper_cos(int32_t a) { return esper_sin(a + 90); }
 /* text of at most n characters, centred on cx, its line from y (VT323: crisp, so it lands on any colour) */
 static void esper_text_c(int32_t cx, int32_t y, const aafont_t *f, const char *s, uint32_t n, uint16_t c)
 {
-    char b[12];
+    char b[16];
     int32_t w;
     str_cpy(b, s, n + 1u < sizeof b ? n + 1u : sizeof b);
     w = text_w(f, b);
     cv_text(cx - w / 2, y, f, b, c);
+}
+
+/* ------------------------------------------------------- the presets' pop-up --- */
+/* HOME's < / > (ui_input.c esper_preset_step): for ~1.8 s after a step, the list in the ring's centre, between the
+ * knobs: the current sound's engine on top, the two sounds before it, it (a bar in the track's colour), the two after;
+ * another engine's dimmer. The PRESETS list as it is browsed (ALL wraps, FAV and a category stop at their ends); the
+ * drum track: DRUM's kits, every one, wrapping */
+static uint32_t esper_list_until;                /* fm1_ms it goes */
+#define ESPER_LIST_MS 1800u
+static int esper_list_on(void) { return esper_list_until && (int32_t)(esper_list_until - fm1_ms) > 0; }
+static void esper_list_show(void) { esper_list_until = fm1_ms + ESPER_LIST_MS; ui.hot_t = 0; ui.force = 1; }
+static const char *esper_list_name(uint32_t n, uint32_t *eng, char *ub)   /* list entry n: its name, *eng its engine */
+{
+    uint32_t k, e;
+    if (TSEL->eng_req % NENGINES == ENGI_DRUM) {
+        *eng = ENGI_DRUM;
+        return ENGINES[ENGI_DRUM]->presets[n % ENGINES[ENGI_DRUM]->npresets].name;
+    }
+    e = preset_at(n, &k);
+    *eng = e;
+    if (e == NENGINES) {
+        up_name(k, ub);
+        return ub;
+    }
+    return ENGINES[e]->presets[k].name;
+}
+static void esper_list(uint16_t tc)
+{
+    uint32_t total, cur, ce, e, r, n;
+    int wrap, drum = TSEL->eng_req % NENGINES == ENGI_DRUM;
+    char ub[16];
+    const char *nm;
+    if (drum) {
+        total = ENGINES[ENGI_DRUM]->npresets;
+        cur = user_of(TSEL) < UP_SLOTS ? 0u : TSEL->preset % (total ? total : 1u);
+        wrap = 1;
+    } else {
+        cur = preset_pos(&total);
+        wrap = !list_mode();
+    }
+    if (!total)
+        return;
+    if (cur >= total)
+        cur = 0;
+    esper_list_name(cur, &ce, ub);
+    cv_rect(62, 70, 116, 94, E_BLACK);
+    cv_rect(62, 70, 116, 1, E_MID);
+    cv_rect(62, 163, 116, 1, E_MID);
+    esper_text_c(E_CX, 72, &AF_S, ce == NENGINES ? "USER" : ENGINES[ce]->name, 10, E_MID);
+    for (r = 0; r < 5u; r++) {
+        int32_t off = (int32_t)r - 2, y = 88 + (int32_t)r * 15;
+        if (wrap)
+            n = (uint32_t)(((int32_t)cur + off + 4 * (int32_t)total) % (int32_t)total);
+        else if ((int32_t)cur + off < 0 || (int32_t)cur + off >= (int32_t)total)
+            continue;
+        else
+            n = (uint32_t)((int32_t)cur + off);
+        if (wrap && total < 5u && off && n == cur)
+            continue;                                /* (a short list: no sound twice) */
+        nm = esper_list_name(n, &e, ub);
+        if (!off) {
+            cv_rect(64, y - 1, 112, 15, tc);
+            esper_text_c(E_CX, y, &AF_S, nm, 12, E_BLACK);
+        } else {
+            esper_text_c(E_CX, y, &AF_S, nm, 12, e == ce ? E_WHITE : E_MID);
+        }
+    }
 }
 
 /* ---------------------------------------------------------- the knobs' texts --- */
@@ -302,7 +369,9 @@ static void esper_strip(int32_t y0, uint32_t hot)
     /* the centre */
     esper_disc(E_CX, E_CY, 27, E_BLACK);
     esper_circ(E_CX, E_CY, 27, E_MID, 1);
-    if (hot < 8u && esper_k[hot].used) {
+    if (ui.home && esper_list_on()) {                /* HOME's < / >: the presets' pop-up */
+        esper_list(tc);
+    } else if (hot < 8u && esper_k[hot].used) {
         const esper_knob_t *k = &esper_k[hot];
         const aafont_t *f = text_w(&AF_L, k->val) <= 52 ? &AF_L : &AF_M;
         esper_text_c(E_CX, E_CY - 27, &AF_S, k->label, 7, E_MID);

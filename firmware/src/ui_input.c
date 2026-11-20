@@ -1732,6 +1732,7 @@ static void esper_preset_step(int32_t d)
     }
     if (was)                                     /* the edits are gone; SAVE held brings the sound back (ui.c undo) */
         ui_message("EDITS GONE  SAVE: UNDO");
+    esper_list_show();                           /* the presets' pop-up (esper_ring.c) */
 }
 static void smk_page_step(int32_t d)
 {

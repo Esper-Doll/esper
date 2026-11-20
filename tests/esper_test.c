@@ -870,6 +870,24 @@ int main(int argc, char **argv)
         mu[0].pat = 0;
         go_home();
     }
+    {   /* HOME's < / >: the presets' pop-up, the header the preset's name (no ENGINE message over it) */
+        uint32_t i, e0;
+        go_home();
+        song.sel = 0;
+        run_ms(200);
+        e0 = trk[0].eng_req;
+        for (i = 0; i < 20u && trk[0].eng_req == e0; i++) {   /* into the next engine's sounds */
+            tap(SMK_BTN_RIGHT);
+            run_ms(60);
+        }
+        ui.force = 1;
+        run_ms(100);
+        shot("20_preset_list");
+        result("presets: < / > shows the pop-up list, no ENGINE message over the name",
+               esper_list_on() && trk[0].eng_req != e0 && !(ui.msg_t && str_eq(ui.msg, "ENGINE ")), 0);
+        run_ms(2000);
+        result("presets: the pop-up goes after ~1.8 s", !esper_list_on(), 0);
+    }
     {   /* the themes: MENU > COLOR lists ESPER's and switches the ring's colours */
         uint32_t i, ok = menu_n(MI_COLOR) == ESPER_NTHEME;
         uint16_t red0;
