@@ -26,6 +26,9 @@ host bench (`tests/esper_test.c`) passes every check, and the browser emulator r
   STEPS on the struck lane), both from JIANT; MUTATE is saved with the project.
 - **REVERB TYPEs 3 and 4: TUBE and STRING**, the volca drum's waveguide resonator (TUNE, SIZE as ring time, DAMP as
   body). TUNE is saved with the project.
+- **FOLD, on every track** (FX > FOLD, after DIST): FOLD (to 150 %), BIAS (lopsided, even folds), MIX. Off in every
+  project from before.
+- **Each drum's own PAN, REV and DLY** (DRUM-X, the volca's part send): a fresh kit starts with JIANT's factory sends.
 - **MENU > COLOR:** 8 themes (ESPER ACID COBALT AMBER RUST TOXIC ICE MONO).
 - **Faders:** bank E at power-on, soft takeover (a fader takes over once it reaches its value; the header says
   where it is).

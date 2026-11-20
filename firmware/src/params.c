@@ -71,7 +71,11 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ED_FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
     [P_ED_PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
     [P_ED_SHP] = PD("SHP", F_BIPCT, -64, 63, 0),
+#if BOARD_SMK37
+    [P_ED_FX] = PD("BIAS", F_BIPCT, -64, 63, 0),   /* ESPER: FOLD's BIAS (fx.c track_fold; nothing read P_ED_FX) */
+#else
     [P_ED_FX] = PD("FX", F_BIPCT, -64, 63, 0),
+#endif
     [P_LRATE] = PD("RATE", F_LFOHZ, 0, 127, 60),
     [P_LWAVE] = PE("WAVE", N_LWAVE, 0),
     [P_LPHASE] = PD("PHS", F_INT, 0, 127, 0),
@@ -142,11 +146,20 @@ static const param_desc_t TP[P_COUNT] = {
     [P_LPOL] = PE("POL", N_LPOL, 0),
     [P_SQNT] = PE("QNTZ", N_ONOFF, 1),            /* ON: every step on its start, as before 1.2 */
     [P_SPRD] = PD("SPRD", F_PCT, 0, 127, 0),      /* #148: 0 = every voice on PAN, as before (fx.c mix_spread) */
+#if BOARD_SMK37
+    [P_ITYPE] = PD("FOLD", F_PCT, 0, 190, 0),     /* ESPER: the FOLD insert, after DIST (fx.c track_fold): Felucca 1.5's
+                                                    * INSERT ids, reserved, their stored defaults FOLD 0 (off), MIX 127 */
+#else
     [P_ITYPE] = PD("-", F_INT, 0, 8, 0),          /* GHOULBOX: Felucca 1.5's, reserved: its ranges and defaults */
+#endif
     [P_IA] = PD("-", F_INT, 0, 127, 64),
     [P_IB] = PD("-", F_INT, 0, 127, 96),
     [P_IC] = PD("-", F_INT, 0, 127, 96),
+#if BOARD_SMK37
+    [P_IMIX] = PD("MIX", F_PCT, 0, 127, 127),      /* ESPER: FOLD's dry / wet */
+#else
     [P_IMIX] = PD("-", F_INT, 0, 127, 127),
+#endif
     [P_FTYPE] = PD("-", F_INT, 0, 2, 0),
     [P_ESYNC] = PD("-", F_INT, 0, 1, 0),
     [P_TEMP] = PE("TEMP", N_TEMP, 0),             /* GHOULBOX: EQUAL = every note as before */
@@ -454,6 +467,9 @@ static const page_t PAGES[] = {
     {"MOD", FAM_LFO, SC_TRACK, GR_MOD, {0xFF, P_M1SRC, P_M1DST, P_M1AMT}},   /* KNOB 1: the slot (mod_ui_slot) */
     {"FX", FAM_FX, SC_TRACK, GR_FX, {P_DIST, P_CHOR, P_DLY, P_REV}},
     {"SLICER", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLPAT, P_SLRATE, P_SLDEPTH}},
+#if BOARD_SMK37
+    {"FOLD", FAM_FX, SC_TRACK, GR_NONE, {P_ITYPE, P_ED_FX, P_IMIX, 0xFF}},   /* ESPER: the FOLD insert (fx.c track_fold) */
+#endif
     {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
 #if BOARD_SMK37
     {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, G_RTUNE}},   /* TYPE: ROOM / SPRING / HALL / TUBE / STRING */

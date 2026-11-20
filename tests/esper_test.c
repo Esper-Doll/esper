@@ -1593,6 +1593,128 @@ int main(int argc, char **argv)
         memcpy(t->p, keep, sizeof keep);
         run_ms(200);
     }
+    {   /* the FOLD insert (every track, after DIST): T1 holding a note */
+        static float y0[4410], y1[4410];
+        track_t *t = &trk[0];
+        int16_t keep[P_COUNT];
+        uint32_t i, pg, cx[4], ok;
+        float d, e, top = 0;
+        char why[128];
+        memcpy(keep, t->p, sizeof keep);
+        if (song.playing)
+            tap(16);
+        for (pg = 0; pg < NPAGES && !str_eq(PAGES[pg].title, "FOLD"); pg++)
+            ;
+        ok = pg < NPAGES && PAGES[pg].fam == FAM_FX && PAGES[pg].id[0] == P_ITYPE && PAGES[pg].id[1] == P_ED_FX &&
+             PAGES[pg].id[2] == P_IMIX && TP[P_ITYPE].def == 0 && TP[P_IMIX].def == 127 && TP[P_ITYPE].max == 190;
+        result("FOLD insert: an FX page (FOLD BIAS MIX), off by default (every project before plays as it did)", ok, 0);
+        go_home();
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+        t->p[P_REV] = t->p[P_DLY] = t->p[P_CHOR] = t->p[P_DIST] = 0;
+        t->p[P_ED_FX] = 0;
+        t->p[P_IMIX] = 127;
+        for (i = 0; i < 4u; i++) {                 /* FOLD 0, 64, 127, 190: sign changes in 100 ms of a held note */
+            static const int16_t F[4] = {0, 64, 127, 190};
+            uint32_t k, m, j, c = 0;
+            float last = 0;
+            t->p[P_ITYPE] = F[i];
+            run_ms(400);
+            web_smk_key(SMK_KEY_F3 + 7u, 100);
+            run_ms(150);
+            for (k = 0; k < 4410u; k += m) {
+                m = 4410u - k < 128u ? 4410u - k : 128u;
+                web_render(m);
+                for (j = 0; j < m; j++) {
+                    float x = out_l[j];
+                    top = (x < 0 ? -x : x) > top ? (x < 0 ? -x : x) : top;
+                    if (x > 0.002f || x < -0.002f) {
+                        c += last != 0 && (x < 0) != (last < 0);
+                        last = x;
+                    }
+                }
+            }
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(300);
+            cx[i] = c;
+        }
+        snprintf(why, sizeof why, "sign changes in 100 ms: FOLD 0 %u, 50 %% %u, 100 %% %u, 150 %% %u; peak %.2f",
+                 cx[0], cx[1], cx[2], cx[3], top);
+        result("FOLD insert: more folds as it turns (to 150 %), bounded", cx[2] > cx[0] * 2u && cx[3] > cx[2] &&
+               top == top && top <= 1.0f, why);
+        /* MIX 0: the dry sound (FOLD 190 makes no difference); BIAS moves the shape */
+        {
+            uint32_t k, m;
+            t->p[P_ITYPE] = 0;
+            run_ms(400);
+            web_smk_key(SMK_KEY_F3 + 7u, 100);
+            run_ms(150);
+            for (k = 0; k < 4410u; k += m) { m = 4410u - k < 128u ? 4410u - k : 128u; web_render(m); memcpy(y0 + k, out_l, m * 4); }
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(300);
+            t->p[P_ITYPE] = 190;
+            t->p[P_IMIX] = 0;
+            run_ms(400);
+            web_smk_key(SMK_KEY_F3 + 7u, 100);
+            run_ms(150);
+            for (k = 0; k < 4410u; k += m) { m = 4410u - k < 128u ? 4410u - k : 128u; web_render(m); memcpy(y1 + k, out_l, m * 4); }
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(300);
+            {                                      /* (two notes never start in phase: their sign changes and level) */
+                uint32_t c0 = 0, c1 = 0;
+                for (i = 1, d = e = 0; i < 4410u; i++) {
+                    c0 += (y0[i] < 0) != (y0[i - 1] < 0);
+                    c1 += (y1[i] < 0) != (y1[i - 1] < 0);
+                    d += y1[i] * y1[i], e += y0[i] * y0[i];
+                }
+                ok = c1 <= c0 + c0 / 10u + 2u && c1 + c1 / 10u + 2u >= c0 && d < e * 1.2f && d > e * 0.8f;
+                d = (float)c0, e = (float)c1;
+            }
+            t->p[P_IMIX] = 127;
+            t->p[P_ITYPE] = 40;                    /* (BIAS shapes light folds: which side folds first) */
+            t->p[P_ED_FX] = 0;
+            run_ms(400);
+            web_smk_key(SMK_KEY_F3 + 7u, 100);
+            run_ms(150);
+            for (k = 0; k < 4410u; k += m) { m = 4410u - k < 128u ? 4410u - k : 128u; web_render(m); memcpy(y0 + k, out_l, m * 4); }
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(300);
+            t->p[P_ED_FX] = 50;
+            run_ms(400);
+            web_smk_key(SMK_KEY_F3 + 7u, 100);
+            run_ms(150);
+            for (k = 0; k < 4410u; k += m) { m = 4410u - k < 128u ? 4410u - k : 128u; web_render(m); memcpy(y1 + k, out_l, m * 4); }
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(300);
+            {                                      /* BIAS, on the insert itself: a sine (5000, a track's usual
+                                                    * level), FOLD 40, BIAS 0 vs 50, sample by sample */
+                static int32_t s0[CTL], s1[CTL];
+                float dd = 0, ee = 0;
+                uint32_t blk;
+                int32_t keepi = t->p[P_ITYPE], keepb = t->p[P_ED_FX];
+                t->p[P_ITYPE] = 40;
+                for (blk = 0; blk < 40u; blk++) {
+                    for (i = 0; i < CTL; i++) {
+                        s0[i] = s1[i] = (int32_t)(5000.0 * sin((double)(blk * CTL + i) * 0.031));
+                    }
+                    t->p[P_ED_FX] = 0;
+                    fold_dc[0] = 0;
+                    track_fold(t, s0, CTL);
+                    t->p[P_ED_FX] = 50;
+                    fold_dc[0] = 0;
+                    track_fold(t, s1, CTL);
+                    for (i = 0; i < CTL; i++)
+                        dd += (float)(s1[i] - s0[i]) * (s1[i] - s0[i]), ee += (float)s0[i] * s0[i];
+                }
+                t->p[P_ITYPE] = (int16_t)keepi, t->p[P_ED_FX] = (int16_t)keepb;
+                snprintf(why, sizeof why, "sign changes: dry %.0f, FOLD 150 %% MIX 0 %.0f; BIAS 50 vs 0 on a sine apart %.2f",
+                         d, e, sqrtf(dd / (ee + 1e-6f)));
+                result("FOLD insert: MIX 0 is the dry sound; BIAS changes the fold", ok && dd > ee * 0.05f, why);
+            }
+        }
+        memcpy(t->p, keep, sizeof keep);
+        run_ms(200);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

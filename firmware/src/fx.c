@@ -137,6 +137,34 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
     }
 }
 
+#if BOARD_SMK37
+/* ESPER: FOLD, a track's insert after DIST (P_ITYPE FOLD, P_ED_FX BIAS, P_IMIX MIX; Felucca 1.5's reserved INSERT ids,
+ * whose stored defaults are FOLD 0: off, every project before plays as it did). DRUM-X's wavefolder for any sound: the
+ * input x1 .. x9.9 (FOLD 0..127) .. x32 (190), BIAS added, into a triangle of period 4 x 16384 (as many folds as it
+ * takes): at x1 a track's usual level (well under 16384 here, before its LEVEL) passes as it was. A one-pole DC block after it (BIAS's
+ * offset), then MIX between the dry and the folded. Its state a track's */
+static int32_t fold_dc[NPART];
+static void track_fold(track_t *t, int32_t *b, uint32_t n)
+{
+    int32_t f = t->p[P_ITYPE], g, bias, mix, *dc = &fold_dc[(uint32_t)(t - trk) % NPART];
+    uint32_t i;
+    if (f <= 0)
+        return;
+    g = f <= 127 ? 16 + (f * 9 >> 3) : 158 + ((f - 127) * 45 >> 3);   /* (Q4: x1 .. x9.9 .. x32: a track at its usual
+                                                                        * level starts to fold about a third of the way) */
+    bias = t->p[P_ED_FX] * 128;
+    mix = t->p[P_IMIX] * 258;
+    for (i = 0; i < n; i++) {
+        int32_t x = clamp(b[i], -2000000, 2000000), v = (int32_t)(((uint32_t)(((x * g) >> 4) + bias) + 16384u) & 65535u), y;
+        v = v < 32768 ? v - 16384 : 49152 - v;
+        y = v;
+        *dc += (y - *dc) >> 9;
+        y -= *dc;
+        b[i] = x + mulq15(y - x, mix);
+    }
+}
+#endif
+
 /* master: peak limiter in front of the soft clipper. Fast attack (~0.1 ms),
  * ~150 ms release, threshold where tanh is still nearly linear, so chords
  * get quieter instead of crushed. */
@@ -644,6 +672,9 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
     for (i = 0; i < n; i++)
         d[i] = (d[i] << 1) - b[i];                      /* left - right */
     track_dist(t, b, n);
+#if BOARD_SMK37
+    track_fold(t, b, n);                                /* ESPER: FOLD after DIST */
+#endif
     slicer_track_sd(t, b, d, n);
     if ((pf.mute >> (t - trk)) & 1u)
         perf_mute_sd((uint32_t)(t - trk), b, d, n);
@@ -680,6 +711,9 @@ static __attribute__((noinline)) void mix_drums(track_t *t, int32_t *b, uint32_t
     int32_t xmax = c > dl ? c : dl;
     xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);
     track_dist(t, b, n);
+#if BOARD_SMK37
+    track_fold(t, b, n);                                /* ESPER: FOLD after DIST */
+#endif
     slicer_track_sd(t, b, dk_side, n);
     if ((pf.mute >> (t - trk)) & 1u)
         perf_mute_sd((uint32_t)(t - trk), b, dk_side, n);
@@ -741,6 +775,9 @@ static void mix_part(track_t *t, uint32_t n)
         int32_t xmax = c > d ? c : d;
         xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);   /* sends: loud chords at a high LEVEL */
         track_dist(t, b, n);
+#if BOARD_SMK37
+        track_fold(t, b, n);                            /* ESPER: FOLD after DIST */
+#endif
         slicer_track(t, b, n);                          /* slicer.c: before the level, pan and sends */
         if ((pf.mute >> (t - trk)) & 1u)
             perf_mute((uint32_t)(t - trk), b, n);       /* perform.c: a black key in the FX layer */
