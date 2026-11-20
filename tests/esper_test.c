@@ -1414,6 +1414,112 @@ int main(int argc, char **argv)
         trk[3].p[P_REV] = rv0;
         trk[3].p[P_DLY] = dl0;
     }
+    {   /* kit v2: B's own sources, SAW, a lane's A/B and BIT; packed and back; a kit v1 still reads */
+        static float y0[4410], y1[4410];
+        uint8_t pk[128], v1[128];
+        dx_lane_t was[DV_NLANE];
+        uint8_t wmb[DV_NLANE], wsw[DV_NLANE], wbal[DV_NLANE], wbit[DV_NLANE];
+        int16_t ab0 = trk[3].p[P_E5], rv0 = trk[3].p[P_REV], dl0 = trk[3].p[P_DLY];
+        uint32_t i, l, o, ok = 1, kit;
+        float d, e;
+        char why[112];
+        if (song.playing)
+            tap(16);
+        trk[3].p[P_REV] = trk[3].p[P_DLY] = 0;
+        trk[3].p[P_E5] = 64;
+        apply_preset_to(&trk[3], 0);
+        run_ms(100);
+        kit = (uint32_t)dk_src;
+        /* round trip, every field set off its default */
+        for (l = 0; l < DV_NLANE; l++) {
+            dk_modeb[l] = (uint8_t)(((l + 1u) & 3u) | (l % 3u) << 2 | ((l >> 1) & 3u) << 5);
+            dk_saw[l] = (uint8_t)(l & 3u);
+            dk_bal[l] = (uint8_t)(l * 17u);
+            dk_bit[l] = (uint8_t)(l & 7u);
+        }
+        memcpy(was, dk_lane, sizeof was);
+        memcpy(wmb, dk_modeb, sizeof wmb), memcpy(wsw, dk_saw, sizeof wsw);
+        memcpy(wbal, dk_bal, sizeof wbal), memcpy(wbit, dk_bit, sizeof wbit);
+        dk_pack(pk);
+        for (i = 0; i < 128u; i++)
+            ok = ok && pk[i] <= 127u;
+        dk_take(kit);
+        ok = ok && dk_unpack(pk, kit) && pk[2] == 2u && !memcmp(was, dk_lane, sizeof was) &&
+             !memcmp(wmb, dk_modeb, sizeof wmb) && !memcmp(wsw, dk_saw, sizeof wsw) &&
+             !memcmp(wbal, dk_bal, sizeof wbal) && !memcmp(wbit, dk_bit, sizeof wbit) && DK_PACKED <= 128u;
+        result("kit v2: B's sources, SAW, A/B and BIT a lane, packed 7-bit and back the same", ok, 0);
+        /* a kit v1 (as saved before), written by hand: it reads, B's sources as A's, A/B 64, no BIT */
+        dk_take(kit);
+        memset(v1, 0, sizeof v1);
+        v1[0] = 'D', v1[1] = 'X', v1[2] = 1, v1[3] = (uint8_t)kit;
+        for (l = 0, o = 4; l < DV_NLANE; l++) {
+            v1[o++] = dk_lane[l].mode & 0x7Fu;
+            v1[o++] = dk_drv[l] & 7u;
+            for (i = 0; i < DXP_N; i++) v1[o++] = dk_lane[l].a[i];
+            for (i = 0; i < DXP_N; i++) v1[o++] = dk_lane[l].b[i];
+        }
+        for (l = 0; l < DV_NLANE; l++, o += 2u)
+            v1[o] = dk_lay[l] & 15u, v1[o + 1u] = dk_lay[l] >> 4;
+        memcpy(was, dk_lane, sizeof was);
+        for (l = 0; l < DV_NLANE; l++)
+            dk_bal[l] = 3, dk_bit[l] = 5, dk_saw[l] = 3;
+        ok = dk_unpack(v1, kit) && !memcmp(was, dk_lane, sizeof was);
+        for (l = 0; l < DV_NLANE; l++)
+            ok = ok && dk_bal[l] == 64u && !dk_bit[l] && !dk_saw[l] && dk_modeb[l] == (dk_lane[l].mode & DK_SRC_BITS);
+        result("kit v2: a kit saved before (v1) reads as it sounded (B's sources as A's, A/B 64, no BIT)", ok, 0);
+        /* B's own sources: the kick at B alone (dk_bal 127), B as A vs B a SAW */
+        dk_take(kit);
+        dk_bal[DV_KICK] = 127;
+        ot_take(0, y0, 4410);
+        dk_saw[DV_KICK] = 2;
+        ot_take(0, y1, 4410);
+        for (i = 0, d = e = 0; i < 4410u; i++)
+            d += (y1[i] - y0[i]) * (y1[i] - y0[i]), e += y0[i] * y0[i];
+        snprintf(why, sizeof why, "B a SAW vs B as A: apart %.2f", sqrtf(d / (e + 1e-12f)));
+        result("kit v2: B's own source (a SAW) changes B alone", d > e * 0.05f, why);
+        /* A unchanged by B's sources: the kick at A alone, B's SAW on or off */
+        dk_bal[DV_KICK] = 0;
+        dk_saw[DV_KICK] = 0;
+        ot_take(0, y0, 4410);
+        dk_saw[DV_KICK] = 2;
+        dk_modeb[DV_KICK] = DXW_BELL;
+        ot_take(0, y1, 4410);
+        for (i = 0, d = e = 0; i < 4410u; i++)
+            d += (y1[i] - y0[i]) * (y1[i] - y0[i]), e += y0[i] * y0[i];
+        snprintf(why, sizeof why, "A alone, B's sources changed: apart %.3f", sqrtf(d / (e + 1e-12f)));
+        result("kit v2: A alone is untouched by B's sources", d < e * 0.05f, why);
+        /* BIT 7: fewer levels */
+        dk_take(kit);
+        {
+            float l0, l1;
+            dk_bit[DV_SNARE] = 0;
+            l0 = ot_levels(1);
+            dk_bit[DV_SNARE] = 7;
+            l1 = ot_levels(1);
+            snprintf(why, sizeof why, "the snare's distinct levels in 80 ms: %.0f, BIT 7 %.0f", l0, l1);
+            result("kit v2: BIT crushes a lane", l1 < l0 * 0.6f, why);
+        }
+        /* a lane's A/B: the kick at 0 vs 127 apart; the snare not moved by the kick's */
+        dk_take(kit);
+        dk_bal[DV_KICK] = 0;
+        ot_take(1, y0, 4410);
+        dk_bal[DV_KICK] = 127;
+        ot_take(1, y1, 4410);
+        for (i = 0, d = e = 0; i < 4410u; i++)     /* (the snare is mostly noise, new each hit: its level) */
+            d += y1[i] * y1[i], e += y0[i] * y0[i];
+        ok = d > e * 0.8f && d < e * 1.25f;
+        ot_take(0, y0, 4410);
+        dk_bal[DV_KICK] = 0;
+        ot_take(0, y1, 4410);
+        for (i = 0, d = e = 0; i < 4410u; i++)
+            d += (y1[i] - y0[i]) * (y1[i] - y0[i]), e += y0[i] * y0[i];
+        snprintf(why, sizeof why, "the kick at its A/B 0 vs 127 apart %.2f", sqrtf(d / (e + 1e-12f)));
+        result("kit v2: each lane its own A/B (the kick's leaves the snare)", ok && d > e * 0.3f, why);
+        dk_take(kit);
+        trk[3].p[P_E5] = ab0;
+        trk[3].p[P_REV] = rv0;
+        trk[3].p[P_DLY] = dl0;
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

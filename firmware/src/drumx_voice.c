@@ -144,6 +144,9 @@ static uint32_t dx_ln_cur;                               /* (ESPER) the lane of 
 /* ESPER: DRIVE as an amount, a lane's (eng_drumx.c dk_drv): 0 with DX_DRIVE set is 1, JIANT's x3; 2..7 harder, up to
  * x40 into the soft clip (a square with a ragged edge) */
 static uint8_t dx_drv[8];
+/* ESPER: the side being run plays a SAW (a ramp, COLOR its tone: a one-pole low-pass ~300 Hz .. open) instead of its
+ * WAVE, when no FM ENV, FEEDBK or LAYER loop runs (with one, its WAVE as before) */
+static uint8_t dx_saw_cur;
 static const uint8_t DX_DRV_G[8] = {3, 3, 5, 8, 12, 18, 27, 40};
 #define DX_LAY_L(x) ((uint32_t)(x) & 15u)
 #define DX_LAY_FB(x) ((uint32_t)(x) >> 4)
@@ -254,7 +257,15 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, dx_voice_t *v, 
         if (fm > 127)                                    /* ESPER: past 100 %, the strike's index 4x as steep */
             fm = 127 + (fm - 127) * 4;
         warp = fm || lfb || lay ? 0x100 : 0;            /* (FM ENV, FEEDBK, LAYER: the loop below; the flag stripped there) */
-        if (wave == DXW_SINE && q[DXP_COLOR] && !warp) {   /* drive x1 .. x2.5 into the soft clip */
+        if (dx_saw_cur && !warp) {                      /* ESPER: SAW, through COLOR's low-pass (mo: its state) */
+            int32_t k = 1400 + q[DXP_COLOR] * 247, o = v->mo;
+            for (i = 0; i < n; i++, inc += dinc, ga += dga) {
+                o += mulq15(((int32_t)(ph >> 16) - 32768) - o, k);
+                y[i] = mulq15(o, ga >> 8);
+                ph += (uint32_t)inc << 4;
+            }
+            v->mo = o;
+        } else if (wave == DXW_SINE && q[DXP_COLOR] && !warp) {   /* drive x1 .. x2.5 into the soft clip */
             int32_t g = 4096 + q[DXP_COLOR] * 48;
             for (i = 0; i < n; i++, inc += dinc, ga += dga) {
                 y[i] = mulq15(softclip((sine_i(ph) * g) >> 12), ga >> 8);

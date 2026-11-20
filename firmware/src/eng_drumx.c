@@ -208,6 +208,19 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
 static dx_lane_t dk_lane[DV_NLANE];
 static uint8_t dk_lay[DV_NLANE];
 static uint8_t dk_drv[DV_NLANE];                         /* DRIVE 0..7 (0 off; 1 JIANT's x3), the mode's DX_DRIVE with it */
+/* ESPER (kit v2): layer B's own sources (WAVE | FILT << 2 | PM << 5, the mode's bits; A keeps dk_lane's), SAW on a
+ * side (bit 0 A, bit 1 B), the lane's A/B balance (STACK: 0 A .. 64 both .. 127 B) and its BIT (0 off, 1..7) */
+#define DK_SRC_BITS 0x6Fu                                /* (a mode's WAVE, FILT, PM: not SNAP, not DRIVE) */
+static uint8_t dk_modeb[DV_NLANE], dk_saw[DV_NLANE], dk_bal[DV_NLANE], dk_bit[DV_NLANE];
+static void dk_v2_defaults(void)                         /* (a factory kit, a kit v1: B as A, both, no BIT) */
+{
+    uint32_t l;
+    for (l = 0; l < DV_NLANE; l++) {
+        dk_modeb[l] = (uint8_t)(dk_lane[l].mode & DK_SRC_BITS);
+        dk_saw[l] = dk_bit[l] = 0;
+        dk_bal[l] = 64;
+    }
+}
 static volatile int16_t dk_src = -1;                     /* the factory kit the copy came from; -1: take KIT's again */
 static uint8_t dk_sel;
 static void dk_reset(void) { dk_src = -1; }
@@ -221,54 +234,106 @@ static void dk_take(uint32_t kit)                        /* (audio ISR, or the m
         for (l = 0; l < DV_NLANE; l++)
             dk_drv[l] = (uint8_t)(dk_lane[l].mode >> 7);
     }
+    dk_v2_defaults();
     dk_src = (int16_t)kit;
 }
-/* the copy into a project's 128-byte patch slot, every byte 7-bit (project.c checks): "DX", version 1, the kit; then per
- * lane its mode's low 7 bits, its DRIVE bit, A's five values, B's five; then each lane's LAYER byte as two nibbles */
-#define DK_PACKED (4u + DV_NLANE * 12u + DV_NLANE * 2u)
+/* the copy into a project's 128-byte patch slot, every byte 7-bit (project.c checks): "DX", the version, the kit; then
+ * (version 2, ESPER) a stream of bits, 7 a byte, low first, per lane: A's mode (WAVE FILT SNAP PM, 7), DRIVE 3, A's
+ * five values 7 each, B's five, LAYER 8, B's sources (WAVE FILT PM, 6), SAW 2, A/B 7, BIT 3: 106 bits a lane, 848 in
+ * all, 122 bytes after the 4. Version 1 (before: per lane the mode's 7 bits, DRIVE, A's five, B's five as bytes, then
+ * each lane's LAYER as two nibbles) still reads, B's sources as A's, A/B 64, no BIT */
+#define DK_LANE_BITS 106u
+#define DK_PACKED (4u + (DV_NLANE * DK_LANE_BITS + 6u) / 7u)
 _Static_assert(DK_PACKED <= 128u, "the kit fits a patch slot");
+typedef struct { uint8_t *b; const uint8_t *r; uint32_t pos; } dk_bits_t;
+static void dk_put(dk_bits_t *w, uint32_t v, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++, w->pos++)
+        w->b[4u + w->pos / 7u] |= (uint8_t)(((v >> i) & 1u) << (w->pos % 7u));
+}
+static uint32_t dk_get_bits(dk_bits_t *r, uint32_t n)
+{
+    uint32_t i, v = 0;
+    for (i = 0; i < n; i++, r->pos++)
+        v |= (uint32_t)((r->r[4u + r->pos / 7u] >> (r->pos % 7u)) & 1u) << i;
+    return v;
+}
 static void dk_pack(uint8_t *b)
 {
-    uint32_t l, i, o = 4;
+    uint32_t l, i;
+    dk_bits_t w = {b, 0, 0};
     memset(b, 0, 128);
-    b[0] = 'D', b[1] = 'X', b[2] = 1, b[3] = (uint8_t)(dk_src < 0 ? 0 : dk_src);
+    b[0] = 'D', b[1] = 'X', b[2] = 2, b[3] = (uint8_t)(dk_src < 0 ? 0 : dk_src);
     if (dk_src < 0) {                                    /* (not taken yet: the kit KIT names, as it would play) */
         b[2] = 0;
         return;
     }
     for (l = 0; l < DV_NLANE; l++) {
-        b[o++] = dk_lane[l].mode & 0x7Fu;
-        b[o++] = dk_drv[l] & 7u;                         /* (DRIVE 0..7; a kit from before: 0 / 1) */
-        for (i = 0; i < DXP_N; i++) b[o++] = dk_lane[l].a[i] & 0x7Fu;
-        for (i = 0; i < DXP_N; i++) b[o++] = dk_lane[l].b[i] & 0x7Fu;
-    }
-    for (l = 0; l < DV_NLANE; l++) {
-        b[o++] = dk_lay[l] & 15u;
-        b[o++] = dk_lay[l] >> 4;
+        dk_put(&w, dk_lane[l].mode & 0x7Fu, 7);
+        dk_put(&w, dk_drv[l] & 7u, 3);
+        for (i = 0; i < DXP_N; i++)
+            dk_put(&w, dk_lane[l].a[i] & 0x7Fu, 7);
+        for (i = 0; i < DXP_N; i++)
+            dk_put(&w, dk_lane[l].b[i] & 0x7Fu, 7);
+        dk_put(&w, dk_lay[l], 8);
+        dk_put(&w, (dk_modeb[l] & 0x0Fu) | ((dk_modeb[l] >> 5) & 3u) << 4, 6);
+        dk_put(&w, dk_saw[l] & 3u, 2);
+        dk_put(&w, dk_bal[l] & 0x7Fu, 7);
+        dk_put(&w, dk_bit[l] & 7u, 3);
     }
 }
-/* a slot that holds a kit (dk_pack's, version 1) into the copy, kit k its source (the track's KIT, so it is not taken
- * again): 1; anything else (a project from before, a slot never written): 0, the copy left to KIT */
+/* a slot that holds a kit (dk_pack's, version 1 or 2) into the copy, kit k its source (the track's KIT, so it is not
+ * taken again): 1; anything else (a project from before, a slot never written): 0, the copy left to KIT */
 static int dk_unpack(const uint8_t *b, uint32_t k)
 {
     uint32_t l, i, o = 4;
     dx_lane_t ln[DV_NLANE];
-    uint8_t drv[DV_NLANE];
-    if (b[0] != 'D' || b[1] != 'X' || b[2] != 1u)
+    uint8_t drv[DV_NLANE], lay[DV_NLANE], mb[DV_NLANE], sw[DV_NLANE], bal[DV_NLANE], bit[DV_NLANE];
+    if (b[0] != 'D' || b[1] != 'X' || (b[2] != 1u && b[2] != 2u))
         return 0;
-    for (l = 0; l < DV_NLANE; l++) {
-        drv[l] = (uint8_t)(b[o + 1u] & 7u);
-        ln[l].mode = (uint8_t)((b[o] & 0x7Fu) | (drv[l] ? 0x80u : 0u));
-        o += 2u;
-        for (i = 0; i < DXP_N; i++) ln[l].a[i] = b[o++] & 0x7Fu;
-        for (i = 0; i < DXP_N; i++) ln[l].b[i] = b[o++] & 0x7Fu;
+    if (b[2] == 1u) {
+        for (l = 0; l < DV_NLANE; l++) {
+            drv[l] = (uint8_t)(b[o + 1u] & 7u);
+            ln[l].mode = (uint8_t)((b[o] & 0x7Fu) | (drv[l] ? 0x80u : 0u));
+            o += 2u;
+            for (i = 0; i < DXP_N; i++) ln[l].a[i] = b[o++] & 0x7Fu;
+            for (i = 0; i < DXP_N; i++) ln[l].b[i] = b[o++] & 0x7Fu;
+        }
+        for (l = 0; l < DV_NLANE; l++, o += 2u)
+            lay[l] = (uint8_t)((b[o] & 15u) | (b[o + 1u] & 15u) << 4);
+        for (l = 0; l < DV_NLANE; l++) {
+            mb[l] = (uint8_t)(ln[l].mode & DK_SRC_BITS);
+            sw[l] = bit[l] = 0;
+            bal[l] = 64;
+        }
+    } else {
+        dk_bits_t r = {0, b, 0};
+        for (l = 0; l < DV_NLANE; l++) {
+            uint32_t m = dk_get_bits(&r, 7), s6;
+            drv[l] = (uint8_t)dk_get_bits(&r, 3);
+            ln[l].mode = (uint8_t)(m | (drv[l] ? 0x80u : 0u));
+            for (i = 0; i < DXP_N; i++) ln[l].a[i] = (uint8_t)dk_get_bits(&r, 7);
+            for (i = 0; i < DXP_N; i++) ln[l].b[i] = (uint8_t)dk_get_bits(&r, 7);
+            lay[l] = (uint8_t)dk_get_bits(&r, 8);
+            s6 = dk_get_bits(&r, 6);
+            mb[l] = (uint8_t)((s6 & 0x0Fu) | ((s6 >> 4) & 3u) << 5);
+            sw[l] = (uint8_t)dk_get_bits(&r, 2);
+            bal[l] = (uint8_t)dk_get_bits(&r, 7);
+            bit[l] = (uint8_t)dk_get_bits(&r, 3);
+            if (((mb[l] >> 2) & 3u) > DXF_HP)
+                return 0;
+        }
     }
     if (!dx_kit_ok(ln))
         return 0;
     memcpy(dk_lane, ln, sizeof dk_lane);
     memcpy(dk_drv, drv, sizeof dk_drv);
-    for (l = 0; l < DV_NLANE; l++, o += 2u)
-        dk_lay[l] = (uint8_t)((b[o] & 15u) | (b[o + 1u] & 15u) << 4);
+    memcpy(dk_lay, lay, sizeof dk_lay);
+    memcpy(dk_modeb, mb, sizeof dk_modeb);
+    memcpy(dk_saw, sw, sizeof dk_saw);
+    memcpy(dk_bal, bal, sizeof dk_bal);
+    memcpy(dk_bit, bit, sizeof dk_bit);
     dk_src = (int16_t)(k % DX_NKIT);
     return 1;
 }
@@ -349,7 +414,8 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     dx_ln_cur = lane;                                    /* (the lane's LAYER, the kit's: drumx_voice.c dx_run) */
     dx_lay[lane] = dk_lay[lane];
     dx_drv[lane] = dk_drv[lane];
-    mr = clamp(p[P_E5], 0, 127);                         /* (ESPER) A/B, the mod wheel taking it from the knob's value
+    mr = clamp(dk_bal[lane] + (p[P_E5] - 64) * 2, 0, 127);   /* (ESPER) the lane's A/B (DRUM MIX), HOME's A/B a tilt
+                                                          * over all (64: as mixed); the mod wheel taking it from there
                                                           * to the far end (B from below the middle, A from above),
                                                           * read every block: a ringing hit moves too */
     if (t->mw)
@@ -366,6 +432,7 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     ga = (ga * nm) >> 12;
     gb = (gb * nm) >> 12;
     tr = L->st * 16 + (p[P_E1] - 64) * 3;
+    dx_saw_cur = (uint8_t)(dk_saw[lane] & 1u);
     if (ga)
         dx_run(&dk_lane[lane], &L->x, 0, tr, p[P_E3] - 64, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], y, n);
     else {
@@ -373,12 +440,21 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         for (i = 0; i < n; i++)
             y[i] = 0;
     }
-    if (gb)
-        dx_run(&dk_lane[lane], &L->xb, 127, tr, p[P_E3] - 64, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], yb, n);
-    else
+    if (gb) {                                            /* B with its own sources (kit v2: dk_modeb, SAW) */
+        dx_lane_t lb = dk_lane[lane];
+        lb.mode = (uint8_t)((lb.mode & ~DK_SRC_BITS) | (dk_modeb[lane] & DK_SRC_BITS));
+        dx_saw_cur = (uint8_t)((dk_saw[lane] >> 1) & 1u);
+        dx_run(&lb, &L->xb, 127, tr, p[P_E3] - 64, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], yb, n);
+    } else
         L->xb.live = L->xb.trig = 0;
     for (i = 0; i < n; i++)
         y[i] = ((y[i] >> 2) * ga + (gb ? (yb[i] >> 2) * gb : 0)) >> 10;
+    if (dk_bit[lane]) {                                  /* (ESPER) BIT: the lane's bits, 12 .. 4 kept (towards 0) */
+        static const uint8_t SH[8] = {0, 4, 6, 8, 9, 10, 11, 12};
+        uint32_t sh = SH[dk_bit[lane] & 7u];
+        for (i = 0; i < n; i++)
+            y[i] = y[i] < 0 ? -((-y[i]) >> sh << sh) : y[i] >> sh << sh;
+    }
     if ((drum_mute[(uint32_t)(t - trk) % NPART] >> lane) & 1u)
         return;                                          /* (a muted lane rings on unheard) */
     tr = DX_TRIM[kit][lane] >> 1;                        /* (ESPER) the lane evened out with the others, Q11 */
@@ -398,7 +474,8 @@ static int32_t drum_keys(const track_t *t, uint32_t k)
 /* {KIT, TUNE, TONE, DECY, NOIS, MRPH, FOLD, FM}: a preset a kit (the first: core.h DRUM_KIT_E) */
 #define DXP(name, k, rev) {name, {k, 64, 64, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, rev), PAT(12)}
 static const preset_t DRUM_PRESETS[] = {
-    {"DRUMX", DRUM_KIT_E, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), PAT(12)},   /* (ESPER: was DRUM KIT, hidden) */
+    {"DRUMX", {0, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), PAT(12)},   /* (ESPER: was DRUM
+                                                          * KIT, hidden; DRUM_KIT_E with A/B 64: as mixed) */
     DXP("909 CLUB", 1, 20), DXP("808 BOOM", 2, 20), DXP("LOFI DUST", 3, 30), DXP("INDUSTRIAL", 4, 40),
     DXP("ACOUSTIC", 5, 30), DXP("DUB ROOTS", 6, 50), DXP("TECHNO RAW", 7, 20), DXP("BREAKS", 8, 20),
     /* ESPER: the industrial set, for the waveguides (REVERB TYPE TUBE / STRING) */
