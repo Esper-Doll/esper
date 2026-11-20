@@ -20,7 +20,7 @@ host bench (`tests/esper_test.c`) passes every check, and the browser emulator r
   summed. A/B is their balance (0 A alone, 64 both, 127 B alone); the mod wheel sweeps it.
 - **DRUM A / DRUM B** (EDIT, 8 knobs each): the struck pad's lane, its A and B patches (WAVE FILT PM / SNAP DRIVE
   LAYER). The edited kit is saved with the project.
-- **The pads.** A column per drum: the top row the drum, the pad below it an octave down (dimmer). On SEQ > STEP,
+- **The pads.** A column per drum: the top row the drum as mixed, the pad below it with layer B leaning in (dimmer). On SEQ > STEP,
   the 16 steps.
 - **SEQ > MUTATE** (pattern and sound, ORBIT / DRIFT, every 1..32 bars) and **SEQ > EUCLID** on T4 (HITS ROT ACCNT
   STEPS on the struck lane), both from JIANT; MUTATE is saved with the project.

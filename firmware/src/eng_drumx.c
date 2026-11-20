@@ -25,8 +25,8 @@
  *   FM    the FM struck with each hit, gone with its pitch envelope: a beater, a click, a metal edge (was DRV: 0)
  *
  * Keys and notes: the General MIDI drum map with the kick on the first C, as DRUM's. ESPER: a note below 35 plays the
- * lane its octave of 36..47 plays, pitched down 12 semitones for each octave below: the pads' bottom row
- * (seq.c esper_pads_block) is each drum an octave down, and a sequence records it as that note.
+ * lane its octave of 36..47 plays, at its pitch, with B leaning in: its A/B pushed halfway on toward B (STACK). The
+ * pads' bottom row (seq.c esper_pads_block) is each drum B-leaning, and a sequence records it as that note.
  *
  * Levels (ESPER): JIANT's raw lanes spread over ~25 dB (the kicks and toms on top, the closed hats ~20 dB under):
  * each lane of each kit is trimmed (eng_drumx_trim.h, measured K-weighted by tests/drumx_loud.c) so a kit plays
@@ -57,18 +57,14 @@ static const int8_t DRUM_GM[47][2] = {
     {DV_RIM, 7}, {DV_RIM, 5}, {DV_HATC, -4}, {DV_HATC, -6}, {DV_RIM, 0}, {DV_RIM, -4},                /* 71 */
     {DV_RIM, -7}, {DV_TOM, 12}, {DV_TOM, 8}, {DV_BELL, 12}, {DV_BELL, 12},                            /* 77 */
 };
-/* a note's row of the map and its extra semitones: 35..81 as they are; below 35 its octave of 36..47, 12 down for
- * each octave below (ESPER: the pitched-down pads); above 81 its octave of 36..47 as it is */
+/* a note's row of the map and its extra semitones: 35..81 as they are; outside, its octave of 36..47 as it is (ESPER:
+ * below 35 at its pitch, the hit leaning to B: drum_note_on) */
 static uint32_t drum_gm_ix(uint32_t note, int32_t *down)
 {
-    uint32_t b;
     *down = 0;
     if (note >= 35u && note <= 81u)
         return note - 35u;
-    b = 36u + (note + 120u - 36u) % 12u;
-    if (note < 35u)
-        *down = -12 * (int32_t)((b - note) / 12u);
-    return b - 35u;
+    return 36u + (note + 120u - 36u) % 12u - 35u;
 }
 
 /* the grid's lanes: the GM note of each lane at its own pitch (as DRUM's) */
@@ -131,7 +127,8 @@ typedef struct {
     dx_voice_t x;                /* the hit: patch A's voice */
     dx_voice_t xb;               /* (ESPER, STACK) patch B's voice, struck with it */
     uint8_t owner;               /* the voice playing the lane: index + 1, 0 = none */
-    int8_t st;                   /* its semitones from the lane's pitch (the GM map, the pads' octave down) */
+    int8_t st;                   /* its semitones from the lane's pitch (the GM map) */
+    uint8_t lean;                /* (ESPER) 1: the hit leans to B (a note below 35, the pads' bottom row) */
 } drum_lane_t;
 ENG_MEM_FITS("DRUM-X", sizeof(drum_lane_t) * DV_NLANE);
 
@@ -174,6 +171,7 @@ static void drum_note_on(track_t *t, voice_t *v)
         L->owner = 0;
     L = &K[lane];
     L->st = (int8_t)clamp(DRUM_GM[ix][1] + down, -48, 24);
+    L->lean = (uint8_t)(v->note < 35u);                  /* (ESPER) below 35: B leaning in */
     L->owner = (uint8_t)(i + 1u);                        /* (its last voice, if another, ends: drum_amp) */
     v->s[0] = (int32_t)lane;
     v->env_out = v->vel * 258;                           /* the hit starts at its level (no ramp from 0) */
@@ -356,6 +354,8 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
                                                           * read every block: a ringing hit moves too */
     if (t->mw)
         mr += ((mr < 64 ? 127 - mr : -mr) * (int32_t)t->mw) / 127;
+    if (L->lean)                                         /* a B-leaning hit (the pads' bottom row): halfway on to B */
+        mr += (128 - mr) / 2;
     /* STACK: A and B, each a voice of its own (A at morph 0, B at 127), summed. Their gains (Q12): both full from the
      * middle out to the far side's quarter, then the far one down to 0 at its end; the sum x1 at either end, x2/3 with
      * both full (two layers of one drum add up close to in phase). A side at 0 is not run, and its hit ends there (a

@@ -468,8 +468,8 @@ static void check_pads(void)
     hit(0, &d, &t1);                               /* top left: KICK (phase 2: a column a drum) */
     snprintf(why, sizeof why, "drums %d, T1 %d", (int)d, (int)t1);
     result("7a HOME, T1 selected: a pad plays the drums, not T1", esper_pad_mode == 1u && d > 64 && t1 < 64, why);
-    hit(8, &d, &t1);                               /* below it: KICK an octave down (GM 24) */
-    result("7a the pad below plays too (the drum an octave down)", d > 64, 0);
+    hit(8, &d, &t1);                               /* below it: KICK leaning to B (GM 24) */
+    result("7a the pad below plays too (the drum, B leaning in)", d > 64, 0);
     tap(9);                                        /* CHORD: ENV */
     hit(3, &d, &t1);                               /* HAT CL */
     result("7a on ENV too", esper_pad_mode == 1u && d > 64 && t1 < 64, 0);
@@ -488,7 +488,7 @@ static void check_pads(void)
     c0 = padled_rgb[0], c8 = padled_rgb[8], c1 = padled_rgb[4], c9 = padled_rgb[12];   /* KICK, HAT OP: top, below */
     ok = c0 != c1 && (c0 >> 16) > (c8 >> 16) && (c1 & 255u) > (c9 & 255u) && c8 && c9;
     snprintf(why, sizeof why, "kick %06x low %06x, hat op %06x low %06x", c0, c8, c1, c9);
-    result("8a drums: each sound its colour, the octave-down pad below it dimmer", ok, why);
+    result("8a drums: each sound its colour, the B-leaning pad below it dimmer", ok, why);
     shot("14_pads_drums");
     /* SEQ: the DRUM grid with the drums selected; the steps with T1 */
     tap(15);                                       /* SEQ: STEP */
@@ -1272,7 +1272,7 @@ int main(int argc, char **argv)
         run_ms(80);
         web_smk_pad(0, 0);
         run_ms(250);
-        web_smk_pad(9, 110);                       /* SNARE an octave down (bottom row) */
+        web_smk_pad(9, 110);                       /* SNARE leaning to B (bottom row) */
         run_ms(80);
         web_smk_pad(9, 0);
         run_ms(200);
@@ -1385,6 +1385,31 @@ int main(int argc, char **argv)
         snprintf(why, sizeof why, "1 s with 8 lanes ringing: both layers x%.2f the time of one (the whole emulator)",
                  c2 / (c1 > 0 ? c1 : 1));
         result("STACK: the cost of both layers stays under twice one", c2 < c1 * 2.0, why);
+        {   /* the pads: A/B 0 (A alone), the top pad plays A as it is, the bottom one leans to B (here: both) */
+            static float yt[4410], yd[4410];
+            float sbt = 0, sbd = 0, stt = 0, sdd = 0, sbb = 0, ct, cd, pt = 0, pd = 0;
+            trk[3].p[P_E5] = 127;
+            ot_take(0, yb, 4410);                  /* B alone, for the comparison */
+            trk[3].p[P_E5] = 0;
+            ot_take(0, yt, 4410);
+            ot_take(8, yd, 4410);
+            for (i = 0; i < 4410u; i++) {
+                sbt += yb[i] * yt[i];
+                sbd += yb[i] * yd[i];
+                stt += yt[i] * yt[i];
+                sdd += yd[i] * yd[i];
+                sbb += yb[i] * yb[i];
+            }
+            for (i = 0; i < 2205u; i++) {          /* the bottom pad: the pitch the same (its first 50 ms' period) */
+                pt += yt[i] > 0 && yt[i + 1] <= 0;
+                pd += yd[i] > 0 && yd[i + 1] <= 0;
+            }
+            ct = sbt / (sqrtf(sbb * stt) + 1e-12f);
+            cd = sbd / (sqrtf(sbb * sdd) + 1e-12f);
+            snprintf(why, sizeof why, "like B: top %.3f, bottom %.3f; crossings in 50 ms top %.0f, bottom %.0f", ct, cd, pt, pd);
+            result("pads: the bottom row leans to B (at its own pitch, not an octave down)",
+                   cd > ct + 0.1f && pd > pt * 0.7f, why);
+        }
         trk[3].p[P_E5] = ab0;
         trk[3].p[P_REV] = rv0;
         trk[3].p[P_DLY] = dl0;
