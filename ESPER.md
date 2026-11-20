@@ -14,8 +14,10 @@ host bench (`tests/esper_test.c`) passes every check, and the browser emulator r
   by the bottom knob. HOME K8 is the DLY send. KNOB BANK steps through the four tracks; < / > on HOME open the
   full-screen preset selector (the engine on top, the sound on a bar in the track's colour, sliding to the next).
 - **T4 the drum track, DRUM-X.** JIANT's DRUM-X voice in DRUM's place (same lanes, grid, mutes, GM map, choke):
-  KIT TUNE TONE DECY NOIS MRPH FOLD FM, the 9 factory kits plus FOUNDRY, RUST BELT and PISTON. DRUM lives on T4 only.
-  Every lane of every kit is level-matched (within 2 dB). The mod wheel sweeps MRPH.
+  KIT TUNE TONE DECY NOIS A/B FOLD FM, the 9 factory kits plus FOUNDRY, RUST BELT and PISTON. DRUM lives on T4 only.
+  Every lane of every kit is level-matched (within 2 dB).
+- **STACK** (after the volca drum's two layers): every hit strikes both of a drum's patches, A and B, as two voices
+  summed. A/B is their balance (0 A alone, 64 both, 127 B alone); the mod wheel sweeps it.
 - **DRUM A / DRUM B** (EDIT, 8 knobs each): the struck pad's lane, its A and B patches (WAVE FILT PM / SNAP DRIVE
   LAYER). The edited kit is saved with the project.
 - **The pads.** A column per drum: the top row the drum, the pad below it an octave down (dimmer). On SEQ > STEP,

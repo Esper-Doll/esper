@@ -8,6 +8,7 @@
  *      -o build/esper_test tests/esper_test.c -lm && build/esper_test
  * Exit status: the number of FAILs. */
 #include "../web/emu/felucca_web.c"
+#include <time.h>
 
 static int fails, todos;
 static const char *shots;
@@ -685,6 +686,18 @@ static void ot_hit(uint32_t pad, uint32_t ms, float *cross, float *rms)
     *rms = sqrtf(e / (float)n);
     ot_asym = hi > -lo ? hi / (-lo + 1e-6f) : -lo / (hi + 1e-6f);
 }
+static void ot_take(uint32_t pad, float *buf, uint32_t n)   /* pad p struck: n samples of the output */
+{
+    uint32_t k, m;
+    run_ms(1200);
+    web_smk_pad(pad, 110);
+    for (k = 0; k < n; k += m) {
+        m = n - k < 128u ? n - k : 128u;
+        web_render(m);
+        memcpy(buf + k, out_l, m * sizeof *buf);
+    }
+    web_smk_pad(pad, 0);
+}
 static float ot_levels(uint32_t pad)               /* distinct output values over 80 ms after a hit */
 {
     static float seen[4096];
@@ -1152,32 +1165,17 @@ int main(int argc, char **argv)
         trk[3].p[P_REV] = rv0;
         trk[3].p[P_DLY] = dly0;
     }
-    {   /* over the top 3: DRUM-X MRPH past A and B; TAPE past 100 % (a faster wow, a warble, dropouts) */
+    {   /* over the top 3: TAPE past 100 % (a faster wow, a warble, dropouts) */
         char v[8], why[112];
         const char *u;
-        float c0, c1, c2, r0, r1, r2;
-        int16_t mr0 = trk[3].p[P_E5], tape0 = song.g[G_TAPE], rt0 = song.g[G_RTYPE], rs0 = song.g[G_RSIZE];
+        int16_t tape0 = song.g[G_TAPE], rt0 = song.g[G_RTYPE], rs0 = song.g[G_RSIZE];
         int16_t rv0 = trk[3].p[P_REV], dly0 = trk[3].p[P_DLY];
-        uint32_t ok;
         if (song.playing)
             tap(16);
         trk[3].p[P_DLY] = trk[3].p[P_REV] = 0;
         run_ms(1500);
-        param_format(param_desc_of(ENGI_DRUM, P_E5), DX_MR_MAX, v, &u);
-        ok = str_eq(v, "150") && param_desc_of(ENGI_DRUM, P_E5)->min == DX_MR_MIN;
         param_format(&GP[G_TAPE], GP[G_TAPE].max, v, &u);
-        result("over the top 3: MRPH -50 % .. 150 %, TAPE to 150 %", ok && str_eq(v, "150"), 0);
-        trk[3].p[P_E5] = 127;                      /* the snare (A and B apart): at B, past B, past A */
-        ot_hit(1, 80, &c0, &r0);
-        trk[3].p[P_E5] = DX_MR_MAX;
-        ot_hit(1, 80, &c1, &r1);
-        trk[3].p[P_E5] = DX_MR_MIN;
-        ot_hit(1, 80, &c2, &r2);
-        snprintf(why, sizeof why, "sign changes / RMS: B %.0f %.4f, past B %.0f %.4f, past A %.0f %.4f", c0, r0, c1, r1, c2, r2);
-        result("over the top 3: MRPH past B and past A each sound apart from B",
-               (c1 > c0 * 1.1f || c1 < c0 * 0.9f || r1 > r0 * 1.1f || r1 < r0 * 0.9f) &&
-               (c2 > c0 * 1.1f || c2 < c0 * 0.9f || r2 > r0 * 1.1f || r2 < r0 * 0.9f) && r1 == r1 && r2 == r2, why);
-        trk[3].p[P_E5] = mr0;
+        result("over the top 3: TAPE to 150 %", str_eq(v, "150"), 0);
         /* TAPE: TUBE self-oscillating (a steady tone) through it, 2 s at 127 and at 190: the spread of the tone's
          * periods (the wow and flutter as pitch), and its 20 ms level's lowest over its median (a dropout) */
         song.g[G_RTYPE] = 3;
@@ -1328,6 +1326,68 @@ int main(int argc, char **argv)
         memcpy(trk[0].step, keep0, sizeof keep0);
         while (song.sel != 0u)
             tap(SMK_BTN_KNOB_BANK);
+    }
+    {   /* STACK: every hit strikes A and B as two voices; A/B (P_E5) their balance */
+        static float ya[4410], yb[4410], ym[4410];
+        float sab = 0, sm = 0, smm = 0, d = 0, e = 0, corr, sa = 0, sb = 0, saa = 0, sbb = 0, ca, cb;
+        int16_t ab0 = trk[3].p[P_E5], rv0 = trk[3].p[P_REV], dl0 = trk[3].p[P_DLY];
+        char v[8], why[112];
+        const char *u;
+        uint32_t i;
+        clock_t t0;
+        double c1, c2;
+        if (song.playing)
+            tap(16);
+        trk[3].p[P_REV] = trk[3].p[P_DLY] = 0;
+        param_format(param_desc_of(ENGI_DRUM, P_E5), 127, v, &u);
+        result("STACK: the knob is A/B, 0..127", str_eq(param_desc_of(ENGI_DRUM, P_E5)->label, "A/B") &&
+               param_desc_of(ENGI_DRUM, P_E5)->min == 0 && str_eq(v, "100"), 0);
+        trk[3].p[P_E5] = 0;
+        ot_take(0, ya, 4410);                      /* the kick: A alone, B alone, both */
+        trk[3].p[P_E5] = 127;
+        ot_take(0, yb, 4410);
+        trk[3].p[P_E5] = 64;
+        ot_take(0, ym, 4410);
+        for (i = 0; i < 4410u; i++) {              /* both = (A + B) x 2/3: their correlation */
+            float x = (ya[i] + yb[i]) * (2.f / 3.f);
+            sab += x * x;
+            sm += ym[i] * x;
+            smm += ym[i] * ym[i];
+            d += (ya[i] - yb[i]) * (ya[i] - yb[i]);
+            e += ya[i] * ya[i];
+            sa += ym[i] * ya[i];
+            sb += ym[i] * yb[i];
+            saa += ya[i] * ya[i];
+            sbb += yb[i] * yb[i];
+        }
+        corr = sm / (sqrtf(sab * smm) + 1e-12f);
+        ca = sa / (sqrtf(saa * smm) + 1e-12f);    /* (against A alone, B alone: the noise differs each hit, so the */
+        cb = sb / (sqrtf(sbb * smm) + 1e-12f);    /* sum's correlation is below 1; it must beat either layer's) */
+        snprintf(why, sizeof why, "A vs B apart %.2f; 64 vs A+B %.3f (vs A %.3f, vs B %.3f), level %.2f",
+                 sqrtf(d / (e + 1e-12f)), corr, ca, cb, sqrtf(smm / (sab + 1e-12f)));
+        result("STACK: A/B 0 and 127 are A and B; at 64 both sound together, summed",
+               d > e * 0.05f && corr > 0.85f && corr > ca + 0.03f && corr > cb + 0.03f && smm > sab * 0.8f &&
+               smm < sab * 1.25f, why);
+        /* the cost: all 8 lanes struck, 1 s rendered, A alone vs both */
+        for (i = 0; i < 2u; i++) {
+            uint32_t l;
+            trk[3].p[P_E5] = i ? 64 : 0;
+            run_ms(1500);
+            t0 = clock();
+            for (l = 0; l < 8u; l++)
+                web_smk_pad(l, 100);
+            run_ms(40);
+            for (l = 0; l < 8u; l++)
+                web_smk_pad(l, 0);
+            run_ms(960);
+            *(i ? &c2 : &c1) = (double)(clock() - t0);
+        }
+        snprintf(why, sizeof why, "1 s with 8 lanes ringing: both layers x%.2f the time of one (the whole emulator)",
+                 c2 / (c1 > 0 ? c1 : 1));
+        result("STACK: the cost of both layers stays under twice one", c2 < c1 * 2.0, why);
+        trk[3].p[P_E5] = ab0;
+        trk[3].p[P_REV] = rv0;
+        trk[3].p[P_DLY] = dl0;
     }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;

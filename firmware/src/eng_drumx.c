@@ -18,8 +18,9 @@
  *   TONE  every lane's COLOR (filter, FM, drive)  (was TONE)
  *   DECY  every lane's DECAY                      (was DECY)
  *   NOIS  every lane's noise / oscillator mix     (was SNAP: 64 neutral)
- *   MRPH  A .. B of every lane                    (was ACC: 100 by default, toward B); ESPER: the mod wheel
- *         sweeps it from the knob's value to the far end
+ *   A/B   ESPER, STACK (was MRPH, A .. B; was ACC): every hit strikes both of a lane's patches, A and B, as two
+ *         voices summed (the volca drum's two layers); A/B is their balance: 0 A alone, 64 both at full, 127 B
+ *         alone. The mod wheel sweeps it from the knob's value to the far end
  *   FOLD  every oscillator through a wavefolder after its envelope (was KICK: 0)
  *   FM    the FM struck with each hit, gone with its pitch envelope: a beater, a click, a metal edge (was DRV: 0)
  *
@@ -127,7 +128,8 @@ static void step_to_grid(step_t *s)
 }
 
 typedef struct {
-    dx_voice_t x;                /* the hit */
+    dx_voice_t x;                /* the hit: patch A's voice */
+    dx_voice_t xb;               /* (ESPER, STACK) patch B's voice, struck with it */
     uint8_t owner;               /* the voice playing the lane: index + 1, 0 = none */
     int8_t st;                   /* its semitones from the lane's pitch (the GM map, the pads' octave down) */
 } drum_lane_t;
@@ -178,8 +180,11 @@ static void drum_note_on(track_t *t, voice_t *v)
     v->env = 1 << 24;                                    /* the ADSR held at full from here (a key-off before the
                                                           * first block must not end a fresh voice) */
     dx_trigger(&L->x);
-    if (lane == DV_HATC)                                 /* a closed hat chokes the open one */
+    dx_trigger(&L->xb);                                  /* (ESPER, STACK: B with it) */
+    if (lane == DV_HATC) {                               /* a closed hat chokes the open one */
         dx_choke(&K[DV_HATO].x);
+        dx_choke(&K[DV_HATO].xb);
+    }
 }
 
 static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
@@ -188,7 +193,7 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
     (void)adsr;
     if (!v->active)
         return 0;
-    if (!L || (!L->x.live && !L->x.trig)) {
+    if (!L || (!L->x.live && !L->x.trig && !L->xb.live && !L->xb.trig)) {
         v->active = v->gate = 0;
         v->stage = 0;
         v->env = 0;
@@ -329,7 +334,7 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int16_t *p = t->p;
     drum_lane_t *L = drum_lane_of(t, v);
     uint32_t lane = (uint32_t)v->s[0] & (DV_NLANE - 1u), kit = drum_kit_ix(p), i;
-    int32_t y[CTL], lv = clamp(p[P_LN0 + lane], 0, 127), tr, mr;
+    int32_t y[CTL], yb[CTL], lv = clamp(p[P_LN0 + lane], 0, 127), tr, mr, ga, gb, nm;
     vmod_t ml;
     if (!L)
         return;
@@ -346,16 +351,34 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     dx_ln_cur = lane;                                    /* (the lane's LAYER, the kit's: drumx_voice.c dx_run) */
     dx_lay[lane] = dk_lay[lane];
     dx_drv[lane] = dk_drv[lane];
-    mr = clamp(p[P_E5], DX_MR_MIN, DX_MR_MAX);           /* (ESPER) the mod wheel takes MRPH from the knob's value to
-                                                          * the far end (B from below the middle, A from above), read
-                                                          * every block: a ringing hit morphs too. A knob past A or B:
-                                                          * the far end past the other one (-50 % .. 150 %) */
-    if (t->mw) {
-        int32_t lo = mr > 127 ? DX_MR_MIN : 0, hi = mr < 0 ? DX_MR_MAX : 127;
-        mr += ((mr < 64 ? hi - mr : lo - mr) * (int32_t)t->mw) / 127;
+    mr = clamp(p[P_E5], 0, 127);                         /* (ESPER) A/B, the mod wheel taking it from the knob's value
+                                                          * to the far end (B from below the middle, A from above),
+                                                          * read every block: a ringing hit moves too */
+    if (t->mw)
+        mr += ((mr < 64 ? 127 - mr : -mr) * (int32_t)t->mw) / 127;
+    /* STACK: A and B, each a voice of its own (A at morph 0, B at 127), summed. Their gains (Q12): both full from the
+     * middle out to the far side's quarter, then the far one down to 0 at its end; the sum x1 at either end, x2/3 with
+     * both full (two layers of one drum add up close to in phase). A side at 0 is not run, and its hit ends there (a
+     * wheel bringing it back later brings it with the next hit, not a stale one) */
+    ga = mr <= 64 ? 4096 : (127 - mr) * 4096 / 63;
+    gb = mr >= 64 ? 4096 : mr * 4096 / 64;
+    nm = (4096 << 12) / (4096 + (ga < gb ? ga : gb) / 2);
+    ga = (ga * nm) >> 12;
+    gb = (gb * nm) >> 12;
+    tr = L->st * 16 + (p[P_E1] - 64) * 3;
+    if (ga)
+        dx_run(&dk_lane[lane], &L->x, 0, tr, p[P_E3] - 64, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], y, n);
+    else {
+        L->x.live = L->x.trig = 0;
+        for (i = 0; i < n; i++)
+            y[i] = 0;
     }
-    dx_run(&dk_lane[lane], &L->x, mr, L->st * 16 + (p[P_E1] - 64) * 3, p[P_E3] - 64, p[P_E2] - 64,
-           p[P_E4] - 64, p[P_E6], p[P_E7], y, n);
+    if (gb)
+        dx_run(&dk_lane[lane], &L->xb, 127, tr, p[P_E3] - 64, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], yb, n);
+    else
+        L->xb.live = L->xb.trig = 0;
+    for (i = 0; i < n; i++)
+        y[i] = ((y[i] >> 2) * ga + (gb ? (yb[i] >> 2) * gb : 0)) >> 10;
     if ((drum_mute[(uint32_t)(t - trk) % NPART] >> lane) & 1u)
         return;                                          /* (a muted lane rings on unheard) */
     tr = DX_TRIM[kit][lane] >> 1;                        /* (ESPER) the lane evened out with the others, Q11 */
@@ -393,7 +416,7 @@ static const engine_t ENG_DRUM = {
         {"TONE", F_PCT, 0, 127, 64, 0, 0},
         {"DECY", F_PCT, 0, 127, 64, 0, 0},
         {"NOIS", F_PCT, 0, 127, 64, 0, 0},
-        {"MRPH", F_PCT, DX_MR_MIN, DX_MR_MAX, 64, 0, 0},   /* (ESPER: past A and B, drumx_voice.c dx_run) */
+        {"A/B", F_PCT, 0, 127, 64, 0, 0},               /* (ESPER: STACK's balance, drum_render) */
         {"FOLD", F_PCT, 0, DX_FOLD_MAX, 0, 0, 0},       /* (ESPER: past 100 %, drumx_voice.c dx_run) */
         {"FM", F_PCT, 0, DX_FM_MAX, 0, 0, 0},           /* (ESPER: past 100 %, drumx_voice.c dx_run) */
     },

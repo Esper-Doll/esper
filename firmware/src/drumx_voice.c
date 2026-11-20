@@ -20,11 +20,7 @@
  * that has rung out (-84 dB) stops computing (live 0) and writes zeros. Only 32-bit products. */
 enum { DV_KICK, DV_SNARE, DV_CLAP, DV_HATC, DV_HATO, DV_TOM, DV_RIM, DV_BELL, DV_NLANE };   /* the kit's lanes */
 #define DX_FM_MAX 190     /* ESPER: FM ENV 0..190, 150 %: past 127 the index climbs 4x as fast (to 3x at 190) */
-#define DX_FOLD_MAX 190
-/* ESPER: MRPH -64..190 (-50 % .. 150 %): past A and past B, each value pushed on the way it goes from A to B (to
- * 0..127, where it stops); a user preset keeps a byte, v + 64 */
-#define DX_MR_MIN (-64)
-#define DX_MR_MAX 190   /* ESPER: FOLD 0..190, 150 % (127: 100 %, JIANT's top; a user preset keeps a byte, v + 64) */
+#define DX_FOLD_MAX 190   /* ESPER: FOLD 0..190, 150 % (127: 100 %, JIANT's top; a user preset keeps a byte, v + 64) */
 enum { DXW_SINE, DXW_FM, DXW_METAL, DXW_BELL };
 enum { DXF_LP, DXF_BP, DXF_HP };
 #define DX_MODE(w, f, snap) ((uint8_t)((w) | (f) << 2 | (snap) << 4))
@@ -193,9 +189,9 @@ static __attribute__((noinline)) void dx_run(const dx_lane_t *L, dx_voice_t *v, 
     n >>= 1;                                             /* (0.6.17) at half rate (22 kHz): the hit is low-passed
                                                           * at ~8 kHz below anyway; the block back to full rate at
                                                           * the end, linearly (half the work of the heaviest lanes) */
-    morph = clamp(morph, DX_MR_MIN, DX_MR_MAX);
-    for (k = 0; k < DXP_N; k++)                          /* (ESPER: past A or B, held to 0..127) */
-        q[k] = clamp(L->a[k] + ((L->b[k] - L->a[k]) * morph) / 127, 0, 127);
+    morph = clamp(morph, 0, 127);                        /* (ESPER: STACK runs a lane at 0, A, and at 127, B) */
+    for (k = 0; k < DXP_N; k++)
+        q[k] = L->a[k] + ((L->b[k] - L->a[k]) * morph) / 127;
     q[DXP_DECAY] = clamp(q[DXP_DECAY] + dofs, 0, 127);
     q[DXP_COLOR] = clamp(q[DXP_COLOR] + cofs, 0, 127);
     q[DXP_NOISE] = clamp(q[DXP_NOISE] + nofs, 0, 127);

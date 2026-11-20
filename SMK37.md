@@ -42,7 +42,7 @@ the FM-1's names (HOME, SAVE, OCT-, OCT+, ...).
 | FADER BANK | ESPER: E MAIN (at power-on: MASTER, DIST of every track, REV send of every track, the delay's MIX), then A LEVEL, B PAN, C REV send, D DLY send of tracks 1..4 (lit off bank E) |
 | Faders 1..4 | ESPER: soft takeover: a fader sets its value only once it reaches (or crosses) it; until then the header says where it is ("MASTER 90  FADER 40 UP"). A value changed by a knob or a sound load lets go of its fader. E's DIST and REV scale the tracks' own values (not saved) |
 | Pitch wheel | pitch bend of the selected track (its MIDI channel's bend range, 2 semitones unless set); also sent as MIDI |
-| Mod wheel | the selected track's mod wheel (CC1, the MOD matrix's MODW source); also sent as MIDI. ESPER: on DRUM-X it sweeps MRPH from the knob's value to the far end |
+| Mod wheel | the selected track's mod wheel (CC1, the MOD matrix's MODW source); also sent as MIDI. ESPER: on DRUM-X it sweeps A/B (STACK's balance) from the knob's value to the far end |
 | OCTAVE- + OCTAVE+ held at power-on | HARDWARE CALIBRATION: teach the buttons and knobs again |
 | OCTAVE- held at power-on | the USB RESCUE |
 | OCTAVE- + OCTAVE+ held 5 s | UPDATE MODE |
