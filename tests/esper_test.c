@@ -517,8 +517,44 @@ static void check_pads(void)
     go_home();
 }
 
+static void check_modified(void)
+{
+    uint32_t id0, ok;
+    int16_t v;
+    go_home();
+    while (song.sel)
+        tap(SMK_BTN_KNOB_BANK);
+    run_ms(200);
+    ok = !(esper_mod & 1u);
+    web_smk_knob(0, 4);                            /* HOME K1: the sound's first knob */
+    run_ms(60);
+    result("9a a sound knob marks the track modified", ok && (esper_mod & 1u), 0);
+    shot("16_modified");
+    v = TSEL->p[ENGINES[TSEL->eng_req % NENGINES]->knob[0]];
+    id0 = TSEL->eng_req | (uint32_t)TSEL->preset << 8;
+    tap(SMK_BTN_RIGHT);                            /* the next sound: the edit is dropped */
+    run_ms(100);
+    result("9b > on a modified sound: the next sound, unmodified, and the header says so",
+           !(esper_mod & 1u) && (TSEL->eng_req | (uint32_t)TSEL->preset << 8) != id0 && str_eq(ui.msg, "EDITS GONE  SAVE: UNDO"), ui.msg);
+    web_smk_buttons(1u << 11);                     /* BT = SAVE, held: UNDO */
+    run_ms(900);
+    web_smk_buttons(0);
+    run_ms(200);
+    result("9c SAVE held brings the edited sound back", (TSEL->eng_req | (uint32_t)TSEL->preset << 8) == id0 &&
+           TSEL->p[ENGINES[TSEL->eng_req % NENGINES]->knob[0]] == v, 0);
+    web_smk_knob(4, 2);                            /* HOME K5: LEVEL, the mix */
+    run_ms(60);
+    tap(SMK_BTN_RIGHT);
+    run_ms(100);
+    web_smk_knob(4, 2);
+    run_ms(60);
+    result("9d LEVEL (the mix) is no sound edit", !(esper_mod & 1u), 0);
+    tap(SMK_BTN_LEFT);
+}
+
 static void check_phase1(void)
 {
+    check_modified();
     check_faders();
     check_nav();
     check_menu();

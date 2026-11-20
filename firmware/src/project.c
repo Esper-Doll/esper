@@ -1100,6 +1100,9 @@ static void project_load(uint32_t slot)
     if (!project_restore_runtime(&proj_scratch)) {
         proj_cur = (uint8_t)(slot & 3u);
         pat_from_set((slot & 3u) + 1u);
+#if BOARD_SMK37
+        esper_mod = 0;                                  /* (ESPER: the project's sounds, as saved) */
+#endif
     }
 }
 

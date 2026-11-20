@@ -1622,6 +1622,25 @@ static void esper_knobs_lo(uint32_t quiet)
     }
 }
 
+/* ESPER: the selected track's sound as a hash (its parameters but LEVEL PAN MUTE: the mix is not the sound) */
+static uint32_t esper_sound_hash(const track_t *t)
+{
+    uint32_t h = 2166136261u, i;
+    for (i = 0; i < P_COUNT; i++)
+        if (i != P_LEVEL && i != P_PAN && i != P_MUTE)
+            h = (h ^ (uint16_t)t->p[i]) * 16777619u;
+    return h;
+}
+/* after the knobs: a sound page's (HOME, ENV LFO FX EDIT ARP SCL) turn that changed the sound marks it modified */
+static void esper_mark(uint32_t h0)
+{
+    const page_t *pg = cur_page();
+    if (!ui.home && (page_over || pg->fam == FAM_SEQ || pg->fam == FAM_TRK || pg->fam == FAM_GLO || pg->fam == FAM_SAVE))
+        return;
+    if (esper_sound_hash(TSEL) != h0)
+        esper_mod |= (uint8_t)(1u << (song.sel % NTRK));
+}
+
 /* ESPER: the drum track (the first DRUM track), the keys' track (the last melodic one selected) and the pads' role
  * (seq.c esper_pad_mode), every pass */
 static void esper_tracks(void)
@@ -1681,14 +1700,16 @@ static uint32_t esper_pad_steps(void)
 static void esper_preset_step(int32_t d)
 {
     const engine_t *en = ENGINES[ENGI_DRUM];
-    uint32_t np = en->npresets, k;
+    uint32_t np = en->npresets, k, was = (esper_mod >> (song.sel % NTRK)) & 1u;
     if (TSEL->eng_req % NENGINES != ENGI_DRUM || !np) {
         preset_step(d);
-        return;
+    } else {
+        k = user_of(TSEL) < UP_SLOTS ? 0u : (TSEL->preset % np + (d > 0 ? 1u : np - 1u)) % np;
+        apply_preset(k);
+        preset_hinted();
     }
-    k = user_of(TSEL) < UP_SLOTS ? 0u : (TSEL->preset % np + (d > 0 ? 1u : np - 1u)) % np;
-    apply_preset(k);
-    preset_hinted();
+    if (was)                                     /* the edits are gone; SAVE held brings the sound back (ui.c undo) */
+        ui_message("EDITS GONE  SAVE: UNDO");
 }
 static void smk_page_step(int32_t d)
 {
@@ -1723,6 +1744,9 @@ static void ui_input(void)
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
     static uint32_t lock_ms;                            /* BPM LOCK: the last locked SELECT turn (fm1_ms | 1; 0 none) */
+#if BOARD_SMK37
+    uint32_t esper_h0;
+#endif
 #if BOARD_SMK37
     /* KNOB BANK: what holding HOME does (the menu, or leave it); < / >: a page back / forward (in the menu: a row) */
     uint32_t smk_kb = ((pressed >> SMK_BTN_KNOB_BANK) & 1u) && smk_btn_free(SMK_BTN_KNOB_BANK);
@@ -2041,6 +2065,9 @@ static void ui_input(void)
             lock_ms = fm1_ms | 1u;
         }
     }
+#if BOARD_SMK37
+    esper_h0 = esper_sound_hash(TSEL);                  /* (ESPER: the sound before the knobs) */
+#endif
     for (k = 0; k < 4u && !kq; k++) {
         const page_t *pg = cur_page();
         int16_t *hv;
@@ -2078,6 +2105,7 @@ static void ui_input(void)
     }
 #if BOARD_SMK37
     esper_knobs_lo(kq);                                 /* ESPER: KNOB 5..8 */
+    esper_mark(esper_h0);                               /* .. a sound turned: modified */
 #endif
     ui_notices();
 }

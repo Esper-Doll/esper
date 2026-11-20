@@ -594,6 +594,10 @@ static void up_ui_named(uint32_t op, uint32_t k, const char *name, uint32_t cat)
         ui_message(op == 1u ? "ERASE ERROR" : "SAVE ERROR");
     else
         ui_say(op == 1u ? "ERASED " : op == 3u ? "RENAMED " : "SAVED ", l);
+#if BOARD_SMK37
+    if (op == 2u && (rc == 0 || rc == 3))
+        esper_mod &= (uint8_t)~(1u << (song.sel % NTRK));   /* (ESPER: saved as it is) */
+#endif
     ui.force = 1;
 }
 static void up_ui(uint32_t op, uint32_t k) { up_ui_named(op, k, 0, 0); }

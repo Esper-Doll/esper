@@ -602,6 +602,9 @@ static void note_name(char *b, uint32_t n)
 static int esper_skip_page(uint32_t i);           /* ESPER: a page that is another's KNOB 5..8 (ui_input.c) */
 /* ESPER: PATCH only goes HOME, so HOME's own pages (MIXER, CLOCK + KEYS) join GLOBE's: GLO = SONG, MIXER, CLOCK */
 static uint32_t esper_fam(uint32_t i) { return PAGES[i].fam == FAM_TRK ? (uint32_t)FAM_GLO : PAGES[i].fam; }
+/* ESPER: a track's sound changed by a knob since it was loaded (bit = track; ui_input.c esper_mark): the header's "*".
+ * Cleared by a sound load into it (load_end), a project load, a user preset saved from it */
+static uint8_t esper_mod;
 #endif
 static void open_family(uint32_t fam)
 {
@@ -830,6 +833,9 @@ static void load_end(track_t *t)
     if (--undo_depth)
         return;
     if (load_mo & 1u) {                           /* a sound load: the motion on the common parameters stays */
+#if BOARD_SMK37
+        esper_mod &= (uint8_t)~(1u << trk_index(t));   /* (ESPER: the sound as loaded) */
+#endif
         (void)motion_sound_loaded(t, load_from, t->eng_req);
         if ((load_mo & 2u) && motion_count(t))
             motion_set_enabled(t, 1);

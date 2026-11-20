@@ -293,6 +293,8 @@ static void esper_strip(int32_t y0, uint32_t hot)
         esper_text_c(E_CX, E_CY - 20, &AF_M, "HOME", 6, E_RED);
         b[0] = 'T', b[1] = (char)('1' + sel), b[2] = 0;
         esper_text_c(E_CX, E_CY + 0, &AF_M, b, 4, tc);
+        if ((esper_mod >> sel) & 1u)
+            esper_text_c(E_CX, E_CY + 13, &AF_S, "EDITED", 6, E_WHITE);
     } else {
         esper_page_of(&n, &m);
         esper_text_c(E_CX, E_CY - 20, &AF_M, cur_page()->title, 7, E_RED);
@@ -309,8 +311,11 @@ static void esper_strip(int32_t y0, uint32_t hot)
             if (*q != '[' && *q != ']')
                 b[n++] = *q;
         b[n] = 0;
-    } else
+    } else {
         sound_name(TSEL, b + 3);
+        if ((esper_mod >> sel) & 1u)                 /* modified since loaded */
+            str_cpy(b + str_len(b), "*", 2);
+    }
     cv_text(4, 1, &AF_S, b, ui.msg_t && ui.msg[0] ? E_WHITE : tc);
     fmt_int(b, song.g[G_BPM]);
     cv_text_r(236, 1, &AF_S, b, E_RED, E_BLACK);
