@@ -213,6 +213,7 @@ static void proj_fx_get(int16_t *g, const uint8_t *b)
     for (k = 0; k < sizeof PROJ_FX_G; k++)
         g[PROJ_FX_G[k]] = 0;
 }
+static uint8_t proj_dtime_new;                 /* ESPER: the project read holds TIME continuous (proj_import_any) */
 static void proj_fold_put(uint8_t *pt, const int16_t *p)   /* pt: a track's patch, written */
 {
     uint32_t v = 1u | (uint32_t)clamp(p[P_FRATE], 0, 127) << 1 | (uint32_t)clamp(p[P_FDEPTH], 0, 127) << 8, k;
@@ -583,7 +584,27 @@ static int proj_import(project_t *q, const void *b, int n)
     proj_perc(q);
     return 1;
 }
+#if BOARD_SMK37
+/* ESPER (2026-11-21): DELAY's TIME was a note value (N_DIV: 1/4 1/8 1/16 1/32 8T 16T 1/2 1/1 2BAR 4BAR); a project
+ * stored before (no mark: proj_pack's, bit 7 of track 1's FM6 byte 15) has it converted to the continuous TIME's same
+ * value (params.c dtime_r14; 1/32, 2BAR and 4BAR to its ends) */
+static int proj_import_any0(project_t *q, const void *b, int n);
 static int proj_import_any(project_t *q, const void *b, int n)
+{
+    static const uint8_t DT_OF_DIV[10] = {64, 40, 16, 0, 50, 26, 88, 112, 127, 127};
+    proj_dtime_new = 0;
+    if (!proj_import_any0(q, b, n))
+        return 0;
+    if (!proj_dtime_new) {
+        q->g[G_DTIME] = DT_OF_DIV[clamp(q->g[G_DTIME], 0, 9)];
+        q->sum = proj_sum(q);
+    }
+    return 1;
+}
+static int proj_import_any0(project_t *q, const void *b, int n)
+#else
+static int proj_import_any(project_t *q, const void *b, int n)
+#endif
 {
     if (n == PROJ_STORE_SIZE && ((const uint32_t *)b)[0] == PROJ_MAGIC)
         return proj_unpack(q, b, PROJ_STORE_SIZE);
@@ -597,6 +618,9 @@ static int proj_import_any(project_t *q, const void *b, int n)
     if (n == (int)PROJ_STORE_V7 && ((const uint32_t *)b)[0] == PROJ_MAGIC_V7)
         return proj_unpack(q, b, PROJ_STORE_V7);
     if (n == (int)sizeof *q && proj_ok((const project_t *)b)) {
+#if BOARD_SMK37
+        proj_dtime_new = 1;                     /* (a project as it is in RAM: today's) */
+#endif
         memcpy(q, b, sizeof *q);
         proj_drums_to_part(q);
         proj_phys(q);
@@ -742,6 +766,7 @@ static int proj_pack(project_store_t *out, const project_t *q)
 #if BOARD_SMK37
     for (t = 0; t < NTRK; t++)                          /* ESPER: FOLD's RATE and DEPTH, and the mark */
         proj_fold_put(b + PROJ_FM6_OFF + t * FM6_PACKED, q->t[t].p);
+    b[PROJ_FM6_OFF + 15u] |= 0x80u;                     /* ESPER: TIME continuous (proj_dtime_old) */
 #endif
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
@@ -878,6 +903,9 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         proj_fold_get(q->t[t].p, v7 ? 0 : b + end + t * FM6_PACKED, q->t[t].engine);   /* ESPER: FOLD 2 */
 #endif
     }
+#if BOARD_SMK37
+    proj_dtime_new = !v7 && (b[end + 15u] & 0x80u);     /* (TIME stored continuous: as it is) */
+#endif
     {
         char n[PROJ_NAME_LEN + 1u];
         memcpy(q->name, n, proj_name_get(n, b + name_off));

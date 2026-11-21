@@ -183,7 +183,12 @@ static const param_desc_t GP[G_COUNT] = {
     [G_SWING] = PD("SWG", F_PCT, 0, 100, 0),
     [G_CLOCK] = PE("CLK", N_CLOCK, 0),
     [G_TUNE] = PD("TUNE", F_INT, -50, 50, 0),     /* cents; edited on MENU > AUDIO TUNE (1.2: menu_items.c MI_TUNE) */
+#if BOARD_SMK37
+    [G_DTIME] = PD("TIME", F_DTIME, 0, 127, 40),   /* ESPER (2026-11-21): continuous, 1/16 .. 1/1 and past (dtime_r14);
+                                                    * a project from before converts (project.c proj_dtime_old) */
+#else
     [G_DTIME] = PE("TIME", N_DIV, 1),
+#endif
 #if BOARD_SMK37
     [G_DFDBK] = PD("FDBK", F_PCT, 0, 160, 60),     /* ESPER: past 100 % (127), runaway (fx.c fx_buses) */
 #else
@@ -369,6 +374,32 @@ static int32_t param_turn(const param_desc_t *d, int32_t v, int32_t steps)
     return enum_step(d, v, clamp(v + steps, d->min, d->max));
 }
 
+#if BOARD_SMK37
+/* ESPER (2026-11-21): DELAY's TIME, 0..127 without steps: a quarter x 2^((v - 64) / 24) (24 steps an octave of time:
+ * 16 a 1/16, 40 a 1/8, 64 a 1/4, 88 a 1/2, 112 a 1/1; a dotted value 10 steps over its note, a triplet 14 under),
+ * the note values exactly (and named), the rest between them as smooth as the knob turns */
+static const uint8_t DT_V[13] = {16, 26, 30, 40, 50, 54, 64, 74, 78, 88, 98, 102, 112};
+static const uint8_t DT_NUM[13] = {1, 1, 3, 1, 2, 3, 1, 4, 3, 2, 8, 3, 4}, DT_DEN[13] = {4, 3, 8, 2, 3, 4, 1, 3, 2, 1, 3, 1, 1};
+static const char *const DT_NAME[13] = {"1/16", "16T", "1/16.", "1/8", "8T", "1/8.", "1/4", "4T", "1/4.", "1/2", "2T",
+                                        "1/2.", "1/1"};
+static const uint16_t DT_OCT[24] = {16384, 16864, 17358, 17867, 18390, 18929, 19484, 20055, 20643, 21247, 21870, 22511, 23170, 23849, 24548, 25268, 26008, 26770, 27554, 28362, 29193, 30048, 30929, 31835};   /* 2^(k / 24), Q14 */
+static int32_t dtime_named(int32_t v)
+{
+    int32_t i;
+    for (i = 0; i < 13; i++)
+        if (DT_V[i] == v)
+            return i;
+    return -1;
+}
+static uint32_t dtime_r14(int32_t v)             /* TIME -> its length in quarters, Q14 */
+{
+    int32_t i = dtime_named(v), o = clamp(v, 0, 127) - 64, oc = o >= 0 ? o / 24 : -((23 - o) / 24), k = o - oc * 24;
+    if (i >= 0)
+        return 16384u * DT_NUM[i] / DT_DEN[i];
+    return oc >= 0 ? (uint32_t)DT_OCT[k] << oc : (uint32_t)DT_OCT[k] >> -oc;
+}
+#endif
+
 static uint8_t fmt_named;        /* the last param_format was a name (F_ENUM, even "4"): ui_draw.c's digits do not roll it */
 
 /* value string (<= 5 chars) and unit for a parameter value */
@@ -377,6 +408,23 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
     *unit = "";
     fmt_named = d->fmt == F_ENUM;
     switch (d->fmt) {
+#if BOARD_SMK37
+    case F_DTIME: {                                 /* ESPER: a note value's name, or its length at the tempo */
+        int32_t i = dtime_named(v);
+        uint32_t ms = (uint32_t)(((uint64_t)60000u * dtime_r14(v) / (uint32_t)(song.g[G_BPM] > 0 ? song.g[G_BPM] : 120)) >> 14);
+        if (i >= 0) {
+            str_cpy(val, DT_NAME[i], 6);
+            fmt_named = 1;
+        } else if (ms < 1000u) {
+            fmt_int(val, (int32_t)ms);
+            *unit = "ms";
+        } else {
+            fmt_fix(val, (int32_t)(ms / 10u), 2);
+            *unit = "s";
+        }
+        break;
+    }
+#endif
     case F_PCT:                                     /* a 0..100 range (SWG) is its value, others a share of 127 */
         fmt_int(val, d->max == 100 ? v : (v * 100 + 63) / 127);
         *unit = "%";

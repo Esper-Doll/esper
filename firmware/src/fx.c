@@ -382,11 +382,21 @@ static uint32_t div_samples(uint32_t div)
 #include "ambience.c"                                /* GHOULBOX: the ambience (AMB, CRKL) into the mix */
 #include "click.c"                                   /* the metronome's click (after the master: audio.c) */
 
+#if BOARD_SMK37
+static uint32_t delay_samples(void)             /* ESPER: TIME's length (params.c dtime_r14); the line holds it at half
+                                                 * rate: twice its slots (HALL: the front half) */
+{
+    uint64_t s = ((uint64_t)beat_samples() * dtime_r14(song.g[G_DTIME])) >> 14;
+    uint32_t len = (fx.rtype == 2u ? DLY_LEN / 2u : DLY_LEN) * 2u - 2400u;   /* (room for the right ear's tap) */
+    return s < 64u ? 64u : s >= len ? len - 1u : (uint32_t)s;
+}
+#else
 static uint32_t delay_samples(void)
 {
     uint32_t s = div_samples((uint32_t)song.g[G_DTIME]), len = fx.rtype == 2u ? DLY_LEN / 2u : DLY_LEN;
     return s < 16u ? 16u : s >= len ? len - 1u : s;
 }
+#endif
 
 /* ROOM (G_RTYPE 0): 4 damped combs + 2 allpasses (Freeverb-like, mono), added to out */
 static __attribute__((noinline)) void rev_room(const int32_t *rev_in, int32_t *out, uint32_t n)
@@ -668,6 +678,27 @@ static void rev_run(uint32_t model, const int32_t *rev_in, int32_t *out, uint32_
 static int32_t part_buf[CTL];                            /* a part's block (mix_part); the fade of a model change */
 
 #if BOARD_SMK37
+static int32_t dly_cur, dly_wh, dly_side[CTL];          /* ESPER: the length gliding (Q8), the half-rate write's held
+                                                          * sample, the echoes' side (the right ear's tap: L - R) */
+static uint8_t dly_par;
+#define DLY_AP1 223u
+#define DLY_AP2 317u
+static int16_t dly_ap[DLY_AP1 + DLY_AP2];               /* .. the loop's diffusion: two allpasses */
+static uint16_t dly_api[2];
+static inline int32_t dly_allpass(int16_t *buf, uint32_t len, uint16_t *ix, int32_t x, int32_t g)
+{
+    int32_t z = buf[*ix], v = clamp(x - mulq15(z, g), -32768, 32767);
+    buf[*ix] = (int16_t)v;
+    if (++*ix >= len)
+        *ix = 0;
+    return z + mulq15(v, g);
+}
+static inline int32_t dly_read(int32_t dq8, uint32_t dm)   /* dq8 samples back (Q8, full rate), between the slots */
+{
+    uint32_t r = ((fx.dly_w - 1u) << 8) + (dly_par ? 128u : 0u) - ((uint32_t)dq8 >> 1), p = (r >> 8) & dm;
+    int32_t c0 = dly_buf[p], c1 = dly_buf[(p + 1u) & dm];
+    return c0 + (((c1 - c0) * (int32_t)(r & 255u)) >> 8);
+}
 static int32_t dly_thp, dly_env, dly_off;               /* ESPER, DELAY 2 (fx_buses): THIN's state, DUCK's envelope, */
 static uint32_t dly_wph, dly_fph;                       /* WOW's offset (Q8) and its two sines */
 
@@ -814,7 +845,7 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         col -= (col - 3700) * (fv - 127) / 33;          /* COLOR says: a murky dub swell, not a screech */
     dly_wph += LFO_INC[30], dly_fph += LFO_INC[84];
     off1 = wow ? (int32_t)(((int64_t)(osc_sine(dly_wph) + (osc_sine(dly_fph) >> 3)) * wow * 470) >> 15) : 0;   /* (Q8) */
-    if ((uint32_t)(off1 < 0 ? -off1 : off1) >> 8 >= dl - 16u || dl + 300u >= dm)
+    if ((uint32_t)(off1 < 0 ? -off1 : off1) >> 8 >= dl - 16u || dl + 2700u >= 2u * dm)
         off1 = 0;                                       /* (a delay too short or too long to wobble: still) */
     dly_off = off1;
     dg = (off1 - off0) / (int32_t)(n ? n : 1u);
@@ -823,6 +854,17 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
 #endif
     int32_t dmix = song.g[G_DMIX] * 258;
     int32_t cdepth = song.g[G_CDEPTH] * 6, rt;
+#if BOARD_SMK37
+    /* ESPER (2026-11-21): the delay deeper. The length glides to TIME's (~0.2 s: turned, the echoes bend as a tape's);
+     * the right ear's tap later by a sixteenth of it (to ~30 ms), WOW the other way: the echoes wide; the loop
+     * diffused, the more the more FDBK (each repeat a little more of a cloud), its ~12 ms taken off the read so the
+     * echoes stay in time (from TIME ~50 ms: shorter, none) */
+    int32_t dfu = dl >= 2400u, dg2 = dfu ? (fv > 127 ? 127 : fv) * 110 : 0;
+    int32_t dtarget = (int32_t)(dl - (dfu ? DLY_AP1 + DLY_AP2 : 0u)) << 8, dsp;
+    if (!dly_cur)
+        dly_cur = dtarget;
+    dsp = dly_cur >> 4 < (1300 << 8) ? dly_cur >> 4 : 1300 << 8;
+#endif
     uint32_t cinc = LFO_INC[song.g[G_CRATE] & 127] / CTL;
     for (i = 0; i < n; i++) {
         int32_t y = 0, x, r;
@@ -848,18 +890,14 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
 #endif
         /* delay with a low-passed feedback */
 #if BOARD_SMK37
-        if (wow) {                                      /* (WOW: read between samples, the point moving) */
-            int32_t r = (int32_t)dl * 256 + off0 + dg * (int32_t)i;
-            uint32_t ri = (uint32_t)r >> 8;
-            int32_t f = r & 255, c0 = dly_buf[(fx.dly_w - ri) & dm], c1 = dly_buf[(fx.dly_w - ri - 1u) & dm];
-            x = c0 + (((c1 - c0) * f) >> 8);
-        } else
-#endif
-        x = dly_buf[(fx.dly_w - dl) & dm];
-        fx.dly_lp += mulq15(x - fx.dly_lp, col);
-#if BOARD_SMK37
         {
-            int32_t fbs = fx.dly_lp, w, a = dly_in[i] < 0 ? -dly_in[i] : dly_in[i];
+            int32_t wo = off0 + dg * (int32_t)i, xr;
+            dly_cur += (dtarget - dly_cur) >> 13;       /* (the glide) */
+            x = dly_read(dly_cur + wo, dm);             /* the left ear's tap, the loop's */
+            xr = dly_read(dly_cur + dsp - wo, dm);      /* the right ear's */
+            fx.dly_lp += mulq15(x - fx.dly_lp, col);
+            {
+            int32_t fbs = fx.dly_lp, w, a = dly_in[i] < 0 ? -dly_in[i] : dly_in[i], g;
             if (tc) {                                   /* THIN */
                 dly_thp += mulq15(fbs - dly_thp, tc);
                 fbs -= dly_thp;
@@ -874,15 +912,26 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
                 w = (softclip((int32_t)(((int64_t)w * gg) >> 8)) << 8) / gg;
                 w = (w >> gsh) << gsh;
             }
-            dly_buf[fx.dly_w & dm] = (int16_t)clamp(w, -32768, 32767);
-            fx.dly_w++;
+            if (dfu) {                                  /* the diffusion */
+                w = dly_allpass(dly_ap, DLY_AP1, &dly_api[0], w, dg2);
+                w = dly_allpass(dly_ap + DLY_AP1, DLY_AP2, &dly_api[1], w, dg2);
+            }
+            w = clamp(w, -32768, 32767);
+            if (dly_par) {                              /* (half rate: a slot for two samples, their mean) */
+                dly_buf[fx.dly_w & dm] = (int16_t)((dly_wh + w) >> 1);
+                fx.dly_w++;
+            } else
+                dly_wh = w;
+            dly_par ^= 1u;
             dly_env += (a - dly_env) >> (a > dly_env ? 4 : 13);
-            if (duck)                                   /* DUCK */
-                y += mulq15(mulq15(x << 1, dmix), 32767 - clamp((clamp(dly_env, 0, 1000000) * duck) >> 5, 0, 31000));
-            else
-                y += mulq15(x << 1, dmix);
+            g = duck ? 32767 - clamp((clamp(dly_env, 0, 1000000) * duck) >> 5, 0, 31000) : 32767;   /* DUCK */
+            y += mulq15(mulq15(x + xr, dmix), g);
+            dly_side[i] = mulq15(mulq15(x - xr, dmix), g);
+            }
         }
 #else
+        x = dly_buf[(fx.dly_w - dl) & dm];
+        fx.dly_lp += mulq15(x - fx.dly_lp, col);
         dly_buf[fx.dly_w & dm] =
             (int16_t)clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);
         fx.dly_w++;
@@ -1134,8 +1183,13 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
     uint32_t i;
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
     for (i = 0; i < n; i++) {
+#if BOARD_SMK37
+        mix_l[i] += wet[i] + dly_side[i];               /* ESPER: the echoes wide */
+        mix_r[i] += wet[i] - dly_side[i];
+#else
         mix_l[i] += wet[i];
         mix_r[i] += wet[i];
+#endif
     }
     tape_block(mix_l, mix_r, n);                        /* GHOULBOX: TAPE / CRSH, before MASTER */
     for (i = 0; i < n; i++) {
@@ -1197,8 +1251,13 @@ static void mix_block(int32_t *out, uint32_t n)
         return;
     }
     for (i = 0; i < n; i++) {
+#if BOARD_SMK37
+        mix_l[i] += wet[i] + dly_side[i];               /* ESPER: the echoes wide */
+        mix_r[i] += wet[i] - dly_side[i];
+#else
         mix_l[i] += wet[i];
         mix_r[i] += wet[i];
+#endif
     }
     tape_block(mix_l, mix_r, n);                        /* GHOULBOX: TAPE / CRSH, before MASTER */
     for (i = 0; i < n; i++) {

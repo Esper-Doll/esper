@@ -1939,7 +1939,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             uint32_t pass, blk, i, nb = 830u, same = 1;
             int32_t ns = 1;
             memcpy(gk, song.g, sizeof gk);
-            song.g[G_DTIME] = 2, song.g[G_DFDBK] = 90, song.g[G_RTYPE] = 0, song.g[G_RSIZE] = 100;
+            song.g[G_DTIME] = 16, song.g[G_DFDBK] = 90, song.g[G_RTYPE] = 0, song.g[G_RSIZE] = 100;   /* (1/16) */
             song.g[G_CDEPTH] = 80, song.g[G_CRATE] = 60;
             for (pass = 0; pass < NK + 4u; pass++) {   /* 0..2: the defaults (delay, reverb, chorus); a knob each; plain */
                 uint32_t kn = pass - 3u, bus = pass < 3u ? pass : pass < NK + 3u ? BUS[kn] : 1u;
@@ -1954,6 +1954,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                 for (k = 0; k < 4u; k++) fx.comb_i[k] = 0;
                 fx.ap_i[0] = fx.ap_i[1] = 0;
                 dly_thp = dly_env = dly_off = 0, dly_wph = dly_fph = 0;
+                memset(dly_ap, 0, sizeof dly_ap), dly_api[0] = dly_api[1] = 0, dly_cur = dly_wh = 0, dly_par = 0;
                 rv_thp = rv_env = 0, rv_gate = 32767, rv_hold = 0, rv_pw = 0;
                 ns = 1;
                 for (blk = 0; blk < nb; blk++) {
@@ -2031,6 +2032,78 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             memcpy(song.g, gk, sizeof gk), memcpy(trk[1].p, pk, sizeof pk);
             result("FX rings in a project: DELAY 2, REVERB 2, CHORUS and FOLD 2 saved and loaded; a save from before: the defaults", ok, 0);
         }
+    }
+    {   /* ESPER, DELAY (2026-11-21): TIME without steps, the note values exact and named, ~3 s at its longest; an
+         * echo on time and wide; a project from before has its note value converted */
+        static int32_t ci[CTL], di[CTL], ri[CTL], w[CTL];
+        static project_t q, q2;
+        static project_store_t st;
+        int16_t gk[G_COUNT];
+        uint32_t ok = 1, v, prev = 0, worst = 0, lng, blk, i, pk = 0, at = 0, dl;
+        float side = 0, mid = 0, top = 0;
+        char why[200], val[8];
+        const char *unit;
+        memcpy(gk, song.g, sizeof gk);
+        song.g[G_BPM] = 120, song.g[G_RTYPE] = 0;
+        fx.rtype = 0;
+        song.g[G_DTIME] = 40, ok = ok && delay_samples() == beat_samples() / 2u;          /* 1/8 */
+        song.g[G_DTIME] = 54, ok = ok && delay_samples() == beat_samples() * 3u / 4u;     /* 1/8 dotted */
+        song.g[G_DTIME] = 50, ok = ok && delay_samples() + 2u >= beat_samples() * 2u / 3u && delay_samples() <= beat_samples() * 2u / 3u + 2u;   /* 8T (its third: to a sample) */
+        for (v = 0; v <= 127u; v++) {                   /* smooth: no step more than ~6 % */
+            uint32_t ds;
+            song.g[G_DTIME] = (int16_t)v;
+            ds = delay_samples();
+            if (v && ds < prev)
+                ok = 0;
+            if (v && prev && (ds - prev) * 1000u / prev > worst)
+                worst = (ds - prev) * 1000u / prev;
+            prev = ds;
+        }
+        lng = prev;
+        param_format(&GP[G_DTIME], 40, val, &unit);
+        ok = ok && str_eq(val, "1/8");
+        param_format(&GP[G_DTIME], 45, val, &unit);
+        ok = ok && str_eq(unit, "ms");
+        song.g[G_DTIME] = 64, song.g[G_DFDBK] = 0, song.g[G_DMIX] = 127, song.g[G_DWOW] = 0, song.g[G_DDUCK] = 0;
+        song.g[G_DGRIT] = 0, song.g[G_DTHIN] = 0;
+        dl = delay_samples();
+        memset(dly_buf, 0, sizeof dly_buf), memset(dly_ap, 0, sizeof dly_ap);
+        dly_api[0] = dly_api[1] = 0, dly_cur = dly_wh = 0, dly_par = 0, fx.dly_w = 0, fx.dly_lp = 0;
+        for (blk = 0; blk * CTL < dl * 3u / 2u; blk++) {   /* a click into the delay alone: its echo */
+            for (i = 0; i < CTL; i++)
+                ci[i] = ri[i] = 0, di[i] = blk == 0u && i < 8u ? 30000 : 0, w[i] = 0;
+            fx_buses(ci, di, ri, w, CTL);
+            for (i = 0; i < CTL; i++) {
+                float a = (float)(w[i] < 0 ? -w[i] : w[i]);
+                if (a > top)
+                    top = a, at = blk * CTL + i;
+                mid += (float)w[i] * w[i], side += (float)dly_side[i] * dly_side[i];
+            }
+        }
+        pk = at > dl ? at - dl : dl - at;
+        if (!(ok && pk < 700u && side > mid * 0.2f && lng > 120000u && worst < 62u))
+            printf("   (TIME: ok %u)\n", ok), ok = 0;
+        q = (project_t){0};
+        song.g[G_DTIME] = 45;
+        project_capture(&q);
+        {
+            int r1 = proj_pack(&st, &q), r2 = r1 && proj_import_any(&q2, st.raw, PROJ_STORE_SIZE);
+            if (!r1 || !r2 || q2.g[G_DTIME] != 45)
+                printf("   (TIME round trip: pack %d load %d TIME %d)\n", r1, r2, (int)q2.g[G_DTIME]), ok = 0;
+        }
+        st.raw[PROJ_FM6_OFF + 15u] &= 0x7Fu;            /* a save from before: TIME a note value (1: 1/8) */
+        st.raw[8u + 2u * G_DTIME] = 1, st.raw[9u + 2u * G_DTIME] = 0;
+        {
+            uint32_t sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
+            memcpy(st.raw + PROJ_STORE_SIZE - 4u, &sum, 4);
+        }
+        ok = ok && proj_import_any(&q2, st.raw, PROJ_STORE_SIZE) && q2.g[G_DTIME] == 40;
+        memcpy(song.g, gk, sizeof gk);
+        snprintf(why, sizeof why, "1/4 at 120: echo at %u (TIME %u); the right ear apart %.2f; longest %.2f s; worst step %u.%u %%; "
+                 "a save from before 1/8 -> %d", at, dl, sqrtf(side / (mid + 1e-6f)), lng / 44100.0, worst / 10u, worst % 10u,
+                 (int)q2.g[G_DTIME]);
+        result("DELAY: TIME smooth (the note values exact, named), ~3 s; its echo on time and wide; a save from before converted",
+               ok, why);
     }
     {   /* the scenes: each engine's, on HOME, a note held (shots 30_scene_*); DRUM-X on T4 with the pads */
         static const struct { uint8_t e; const char *nm; } SCN[] = {{12, "fm6"}, {14, "gurdy"}, {7, "organ"}, {5, "vox"},
