@@ -186,8 +186,13 @@ static const param_desc_t GP[G_COUNT] = {
 #else
     [G_DFDBK] = PD("FDBK", F_PCT, 0, 120, 60),
 #endif
+#if BOARD_SMK37
+    [G_DCOLOR] = PD("COLOR", F_PCT, 0, 127, 70),
+    [G_DMIX] = PD("LEVEL", F_PCT, 0, 127, 90),     /* ESPER: what it is, the echoes' return (the dry never goes through) */
+#else
     [G_DCOLOR] = PD("COLR", F_PCT, 0, 127, 70),
     [G_DMIX] = PD("MIX", F_PCT, 0, 127, 90),
+#endif
 #if BOARD_SMK37
     [G_RSIZE] = PD("SIZE", F_PCT, 0, 160, 90),     /* ESPER: past 100 %: TUBE / STRING self-oscillate (fx.c rev_wave);
                                                     * ROOM, SPRING and HALL stay at their 127 (REV_SIZE) */
@@ -488,13 +493,20 @@ static const page_t PAGES[] = {
     {"SLICER", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLPAT, P_SLRATE, P_SLDEPTH}},
 #if BOARD_SMK37
     /* ESPER: the effects a ring each (8 knobs: a page and its partner, ui_input.c ESPER_PAIRS), with their scene in the
-     * window (esper_scene.c): FOLD (fx.c track_fold), DELAY and REVERB (fx.c fx_buses, rev_bus) */
+     * window (esper_scene.c): FOLD (fx.c track_fold), DELAY and REVERB (fx.c fx_buses, rev_bus). One layout for all
+     * (2026-11-21), the top row the effect itself, the bottom row how it moves and sounds, the last knob what is heard:
+     *   K1 its main knob   FOLD   TIME   SIZE      K5 motion             RATE   WOW    TUNE
+     *   K2 its partner     BIAS   FDBK   PRE       K6 depth / low cut    DEPTH  THIN   THIN
+     *   K3 character       SHAPE  GRIT   TYPE      K7 tone (high cut)    TONE   COLOR  DAMP
+     *   K4 dynamics, sym   SYM    DUCK   GATE      K8 output             MIX    LEVEL  LEVEL
+     * K8: MIX on an insert (the track's own sound, dry .. wet), LEVEL on a send bus (its return: the dry sound never
+     * goes through it) */
     {"FOLD", FAM_FX, SC_TRACK, GR_EFOLD, {P_ITYPE, P_ED_FX, P_IC, P_IA}},
     {"FOLD 2", FAM_FX, SC_TRACK, GR_NONE, {P_FRATE, P_FDEPTH, P_IB, P_IMIX}},
-    {"DELAY", FAM_FX, SC_GLOBAL, GR_EDLY, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
-    {"DELAY 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_DWOW, G_DTHIN, G_DGRIT, G_DDUCK}},
-    {"REVERB", FAM_FX, SC_GLOBAL, GR_EREV, {G_RTYPE, G_RSIZE, G_RDAMP, G_RTUNE}},   /* TYPE: ROOM / SPRING / HALL / TUBE / STRING */
-    {"REVERB 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_RPRE, G_RTHIN, G_RGATE, G_RLVL}},
+    {"DELAY", FAM_FX, SC_GLOBAL, GR_EDLY, {G_DTIME, G_DFDBK, G_DGRIT, G_DDUCK}},
+    {"DELAY 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_DWOW, G_DTHIN, G_DCOLOR, G_DMIX}},
+    {"REVERB", FAM_FX, SC_GLOBAL, GR_EREV, {G_RSIZE, G_RPRE, G_RTYPE, G_RGATE}},   /* TYPE: ROOM / SPRING / HALL / TUBE / STRING */
+    {"REVERB 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTUNE, G_RTHIN, G_RDAMP, G_RLVL}},
 #else
     {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
     {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, 0xFF}},   /* TYPE: ROOM / SPRING / HALL */

@@ -1772,6 +1772,19 @@ int main(int argc, char **argv)
                 ok = PAGES[pg].id[k] != 0xFF && PAGES[p2].id[k] != 0xFF;
         }
         result("FX rings: FOLD, DELAY and REVERB each a ring of 8 (a page and its partner)", ok, 0);
+        {   /* one layout (params.c): K1 the main knob, K7 the tone, K8 the output (MIX on the insert, LEVEL on a bus) */
+            static const uint8_t K1[3] = {P_ITYPE, G_DTIME, G_RSIZE}, K7[3] = {P_IB, G_DCOLOR, G_RDAMP}, K8[3] = {P_IMIX, G_DMIX, G_RLVL};
+            ok = 1;
+            for (r = 0; r < 3u; r++) {
+                uint32_t p2;
+                for (pg = 0; pg < NPAGES && !str_eq(PAGES[pg].title, R[r][0]); pg++)
+                    ;
+                p2 = esper_pair(pg);
+                ok = ok && PAGES[pg].id[0] == K1[r] && PAGES[p2].id[2] == K7[r] && PAGES[p2].id[3] == K8[r];
+                ok = ok && str_eq((r ? GP[K8[r]] : TP[K8[r]]).label, r ? "LEVEL" : "MIX");
+            }
+            result("FX rings: one layout (K1 the main knob, K7 the tone, K8 MIX on the insert / LEVEL on a bus)", ok, 0);
+        }
         {   /* FOLD 2 on the insert itself: a sine at a track's usual level, FOLD 100 */
             static int32_t s0[CTL], s1[CTL];
             track_t *t = &trk[0];
