@@ -767,48 +767,62 @@ static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, i
 }
 static void sc_head_out(sc_pt h) { sc.c = h.x * 256, sc.rt = (uint32_t)(h.y * 256); }   /* (her sweat) */
 
-/* ANALOG: the valve wheel; she wrenches it a quarter on each note, the gauge's needle jumps, the vent spits */
+/* ANALOG: the switchboard. Her iron collar is patched into it by a cord; each note she yanks a cable into another
+ * jack, it sparks and its lamp burns; the dead cables hang like nooses */
 static void sc_analog(uint32_t now)
 {
-    int32_t w = sc.a / 256, k, since = (int32_t)(now - sc.t), g = 200 - (since < 600 ? 120 - since / 5 : 0);
-    sc_pt hd;
-    int32_t push;
-    static const sc_crank_k K = {Q(0.2), Q(0.3), Q(0.4), 2, Q(0.3)};
-    sc_floor();
-    sc_line(34, 22, 34, 44, SC_R2), sc_line(34, 30, 55, 30, SC_R3), sc_line(34, 33, 55, 33, SC_R2);
-    sc_disc(34, 22, 9, SC_R1), sc_ring(34, 22, 9, SC_R4);
-    for (k = 0; k < 4; k++)
-        sc_line(34, 22, 34 + sc_rd(9 * esper_cos(w + k * 90)), 22 + sc_rd(9 * esper_sin(w + k * 90)), SC_R3);
-    sc_px(34, 22, SC_R5);
-    sc_ring(47, 10, 5, SC_R4), sc_disc(47, 10, 4, SC_R1);
-    sc_line(47, 10, 47 + sc_rd(4 * esper_cos(g)), 10 + sc_rd(4 * esper_sin(g)), since < 300 ? SC_HOT : SC_R5);
-    if (since < 300)
-        for (k = 0; k < 5; k++)
-            sc_px(52 + sc_r(3), 26 - k * 2 + sc_r(2), SC_HOT);
-    sc_skull(44, 36, SC_R4, 1);
-    sc_crank_girl(P(34, 22), 9, w + 180, P(17, 34), P(14, 44), P(21, 44), 1, &K, &hd, &push);
-    sc_chain(13, 43, 33, 44), sc_candle(4, 44, now), sc_candle(52, 44, now);
-    sc_head_out(P(hd.x / 256, hd.y / 256));
-}
-
-/* PHASE: a bent scythe-pendulum she shoves on each note; it swings out and slowly settles */
-static void sc_phase(uint32_t now)
-{
-    int32_t ang = sc.amp * esper_sin((int32_t)(now * 360u / 1100u % 360u)) / 256 * 40 / 256, since = (int32_t)(now - sc.t);
-    int32_t bx = 34 + sc_rd(30 * esper_sin(ang)), by = 3 + sc_rd(30 * esper_cos(ang));
+    int32_t k, since = (int32_t)(now - sc.t), j = sc.lp % 15u, jx = 30 + (j % 5) * 5, jy = 14 + (j / 5) * 8, hit = since < 260;
     sc_pt hd;
     sc_floor();
-    sc_line(20, 2, 50, 2, SC_R2), sc_line(46, 2, 46, 44, SC_R2), sc_px(34, 3, SC_R5);
-    sc_line(34, 3, bx, by, SC_R3);
-    sc_line(bx - 6, by + 1, bx + 5, by - 2, SC_R5), sc_line(bx - 6, by + 2, bx - 3, by + 3, SC_R4);   /* the blade */
-    if (since < 150)
-        sc_px(bx, by - 1, SC_HOT);
-    sc_skull(48, 39, SC_R3, 1);
-    hd = since < 180 ? sc_stand(16, 1, P(25, 22), P(25, 24), 30, 1) : sc_stand(14, 1, P(18, 27), P(19, 28), 8, 0);
-    sc_chain(13, 43, 45, 44), sc_candle(5, 44, now), sc_candle(40, 44, now);
+    sc_rect(26, 4, 29, 38, SC_R1), sc_line(26, 4, 54, 4, SC_R3), sc_line(26, 4, 26, 41, SC_R3), sc_line(54, 4, 54, 41, SC_R2);
+    sc_skull(38, -1, SC_R5, 1);
+    for (k = 0; k < 15; k++) {                    /* the jacks, a lamp over each */
+        int32_t x = 30 + (k % 5) * 5, y = 14 + (k / 5) * 8, on = k == j && since < 700;
+        sc_px(x, y, on && hit ? SC_HOT : SC_R4), sc_px(x, y - 3, on ? SC_HOT : SC_R2);
+    }
+    sc_line(35, 22, 33, 34, SC_R3), sc_line(33, 34, 45, 30, SC_R3), sc_line(45, 14, 47, 36, SC_R2);   /* the dead cables */
+    sc_line(50, 22, 50, 31, SC_R2), sc_rect(49, 31, 3, 2, SC_R2);
+    hd = hit ? sc_stand(15, 1, P(jx, jy), P(22, 30), 28, 1) : sc_stand(14, 1, P(24, 27), P(22, 30), 10, 0);
+    sc_line(sc_rd(hd.x * 256), sc_rd(hd.y * 256) + 4, 30, 30, SC_R4);   /* her collar's cord, plugged in */
+    if (hit) {
+        sc_line(jx, jy, 30 + (j * 3 % 5) * 5, 38, SC_TC);
+        if (since < 80)
+            for (k = 0; k < 3; k++)
+                sc_px(jx - 1 + sc_r(3), jy - 1 + sc_r(3), SC_HOT);
+    }
+    sc_candle(5, 44, now), sc_candle(30, 44, now);
     sc_head_out(hd);
 }
-
+/* PHASE: she floats cross-legged over the ritual circle, eyes shut; above her a wave bends (the phase distorted),
+ * harder on each note; she weeps on the hits */
+static void sc_phase(uint32_t now)
+{
+    int32_t x, since = (int32_t)(now - sc.t), lift = sc.held ? 3 + (int32_t)((now / 300u) & 1u) : 0, bend = sc.amp * 50 / 256 + 10;
+    int32_t py = -1, cy = 30 - lift;
+    sc_fig_t f;
+    sc_pt hd;
+    sc_floor();
+    for (x = 0; x < 360; x += 20)                 /* the circle on the floor, candles round it */
+        sc_px(28 + sc_rd(20 * esper_cos(x)), 42 + sc_rd(3 * esper_sin(x)), SC_R2);
+    sc_candle(9, 43, now), sc_candle(47, 43, now), sc_candle(16, 41, now), sc_candle(40, 41, now);
+    for (x = 8; x <= 48; x++) {                   /* the bent wave */
+        int32_t ph = (x * 18 + (int32_t)(now / 6u)) % 360, y = 9 + sc_rd(5 * esper_sin(ph + bend * esper_sin(ph) / 256));
+        if (py >= 0)
+            sc_line(x - 1, py, x, y, since < 200 ? SC_HOT : SC_TC);
+        py = y;
+    }
+    f.h = P(28, cy - 10), f.n = P(28, cy - 7), f.hip = P(28, cy + 1), f.eye = 0;   /* lotus: knees out, hands joined */
+    f.kl = P(22, cy + 4), f.kr = P(34, cy + 4), f.fl = P(31, cy + 5), f.fr = P(25, cy + 5);
+    f.el = P(24, cy - 2), f.hl = P(28, cy - 3), f.er = P(32, cy - 2), f.hr = P(28, cy - 3);
+    if (since < 140)
+        f.h.x += 256;                             /* the jolt */
+    hd = sc_girl(&f, 1);
+    if (lift)
+        sc_line(24, cy + 7, 32, cy + 7, SC_R2);
+    if (since < 60 && sc_chance(32768))
+        sc_add(sc_drops, Q(hd.x + 1), Q(hd.y + 1), 0, 0, 20, 0);
+    sc.c = (hd.x + 1) * 256, sc.rt = (uint32_t)((hd.y + 1) * 256);
+}
 /* SAMPLE: the hamster wheel belted to two tape reels; she runs while a note sounds, slumps when it stops */
 static void sc_sample(uint32_t now)
 {
@@ -841,31 +855,28 @@ static void sc_sample(uint32_t now)
     sc_head_out(hd);
 }
 
-/* TRIO (and LOFI): three skull posts, an oscillator each; she stamps on one a note, it flares */
+/* TRIO (and LOFI): three haunted dolls on stools, strung to a crossbar; she works them, the strings tied to her
+ * wrists; each note jerks one up, its stitched eyes glow, and yanks her with it */
 static void sc_trio(uint32_t now)
 {
-    int32_t k, since = (int32_t)(now - sc.t), at = sc.lp % 3u, x = 13 + at * 15, hop = since < 140 ? 3 : 0;
+    int32_t k, since = (int32_t)(now - sc.t), at = sc.lp % 3u, jerk = since < 180, tw = (int32_t)((now / 120u) & 1u);
     sc_pt hd;
     sc_floor();
-    sc_line(4, 6, 52, 6, SC_R2);
+    sc_line(14, 6, 50, 6, SC_R4), sc_line(10, 6, 14, 6, SC_R3);     /* the crossbar */
     for (k = 0; k < 3; k++) {
-        int lit = k == at && since < 220;
-        sc_line(13 + k * 15, 30, 13 + k * 15, 44, SC_R2);
-        sc_rect(10 + k * 15, 28, 7, 2, lit ? SC_HOT : SC_R3);
-        sc_skull(11 + k * 15, 38, lit ? SC_HOT : SC_R3, 1);
-        sc_line(13 + k * 15, 7, 13 + k * 15, 10 + (lit ? 2 : 0), SC_R3), sc_px(13 + k * 15, 11 + (lit ? 2 : 0), lit ? SC_HOT : SC_R4);
+        int32_t x = 22 + k * 13, up = k == at && jerk ? 4 : 0, y = 26 - up, hot = k == at && since < 400;
+        sc_line(x, 6, x, y - 3, k == at && jerk ? SC_HOT : SC_R3);     /* its string */
+        sc_rect(x - 3, 37, 7, 2, SC_R2), sc_line(x - 2, 39, x - 3, 44, SC_R2), sc_line(x + 2, 39, x + 3, 44, SC_R2);
+        sc_rect(x - 2, y - 3, 5, 5, SC_R4);                            /* the head, X-stitched eyes */
+        sc_px(x - 1, y - 2, hot ? SC_HOT : SC_BK), sc_px(x + 1, y - 2, hot ? SC_HOT : SC_BK), sc_px(x, y, SC_R1);
+        sc_line(x, y + 2, x - 4, y + 10, SC_R3), sc_line(x, y + 2, x + 4, y + 10, SC_R3), sc_line(x - 4, y + 10, x + 4, y + 10, SC_R3);
+        sc_line(x - 2, y + 4, x - 4 - (up ? 1 : 0), y + 7 - up, SC_R4), sc_line(x + 2, y + 4, x + 4 + (up ? 1 : 0), y + 7 - up, SC_R4);
     }
-    {
-        sc_fig_t f;
-        f.hip = P(x, 18 - hop), f.n = P(x, 10 - hop), f.h = P(x + 1, 7 - hop), f.eye = !hop;
-        f.fl = P(x - 2, 27 - (hop ? 2 : 0)), f.fr = P(x + 3, 27 - hop), f.kl = P(x - 2, 23 - hop), f.kr = P(x + 3, 23 - hop);
-        f.el = P(x - 4, 13 - hop), f.hl = P(x - 5, hop ? 8 : 16), f.er = P(x + 4, 13 - hop), f.hr = P(x + 5, hop ? 8 : 16);
-        hd = sc_girl(&f, 1);
-    }
-    sc_candle(5, 44, now), sc_candle(51, 44, now);
+    hd = sc_stand(8, 1, P(13, jerk ? 5 : 8 + tw), P(14, jerk ? 6 : 9 + tw), jerk ? 20 : 4, jerk);
+    sc_line(13, 8, 14, 6, SC_R3);
+    sc_candle(52, 44, now);
     sc_head_out(hd);
 }
-
 /* GRAIN: the great hourglass; she flips it on each note, the sand pours grain by grain while the note holds */
 static void sc_grain(uint32_t now)
 {
@@ -888,23 +899,27 @@ static void sc_grain(uint32_t now)
     sc_head_out(hd);
 }
 
-/* PHYS: the hanging bell; she swings the mallet into it, it rocks and rings in ripples */
+/* PHYS: the great harp strung with sinew; she plucks a string each note, it shakes hot, her fingers bleed */
 static void sc_phys(uint32_t now)
 {
-    int32_t since = (int32_t)(now - sc.t), sw = sc.amp * esper_sin((int32_t)(now * 360u / 700u % 360u)) / 256 * 12 / 256, y, r;
-    int32_t cx = 38 + sc_rd(10 * esper_sin(sw)), strike = since < 160;
+    int32_t k, since = (int32_t)(now - sc.t), st = sc.lp % 7u, sx = 21 + st * 4, top, bot, strum = since < 400;
     sc_pt hd;
     sc_floor();
-    sc_line(22, 3, 54, 3, SC_R2), sc_line(52, 3, 52, 44, SC_R2), sc_line(38, 3, cx, 10, SC_R3);
-    for (y = 0; y < 14; y++)                      /* the bell, flaring */
-        sc_line(cx - 3 - y / 3, 11 + y, cx + 3 + y / 3, 11 + y, y == 13 ? SC_R5 : y < 2 ? SC_R4 : SC_R2);
-    sc_px(cx, 26 + (strike ? 1 : 0), SC_R5);
-    if (since < 900)                              /* the ring: ripples out */
-        for (r = since / 60 + 9; r < since / 60 + 13; r += 3)
-            sc_ring(cx, 18, r, since < 300 ? SC_HOT : SC_R3);
-    hd = strike ? sc_stand(16, 1, P(27, 18), P(28, 18), 25, 1) : sc_stand(14, 1, P(9, 16), P(10, 16), 0, 0);
-    sc_line(sc_rd(hd.x * 256) + (strike ? 13 : -5), strike ? 18 : 16, strike ? 31 : 4, strike ? 17 : 9, SC_R4);   /* the mallet */
-    sc_chain(13, 43, 51, 44), sc_candle(5, 44, now), sc_candle(46, 44, now);
+    sc_line(17, 4, 17, 44, SC_R3), sc_line(16, 4, 16, 44, SC_R2);             /* the pillar */
+    sc_skull(14, -1, SC_R5, 1);
+    sc_line(17, 5, 30, 8, SC_R3), sc_line(30, 8, 46, 4, SC_R3);               /* the neck, curving */
+    sc_line(17, 42, 48, 14, SC_R3), sc_line(18, 43, 49, 15, SC_R2);           /* the soundboard */
+    for (k = 0; k < 7; k++) {
+        int32_t x = 21 + k * 4, j = k == st && strum ? ((now / 40u) & 1u ? 1 : -1) : 0;
+        top = x < 30 ? 5 + (x - 17) * 3 / 13 : 8 - (x - 30) * 4 / 16;
+        bot = 42 - (x - 17) * 28 / 31;
+        sc_line(x, top + 1, x + j, (top + bot) / 2, k == st && strum ? SC_HOT : SC_R4);
+        sc_line(x + j, (top + bot) / 2, x, bot - 1, k == st && strum ? SC_HOT : SC_R4);
+    }
+    hd = since < 220 ? sc_stand(48, -1, P(sx + 1, 22), P(sx + 2, 24), 26, 1) : sc_stand(49, -1, P(44, 27), P(45, 29), 8, 0);
+    sc_chain(48, 43, 55, 44), sc_candle(7, 44, now), sc_candle(53, 44, now);
+    if (since < 120 && sc_chance(26214))
+        sc_add(sc_drops, Q(sx + 1), Q(23), 0, 0, 30, 0);   /* blood from her fingers */
     sc_head_out(hd);
 }
 
@@ -970,14 +985,12 @@ static void esper_scene_frame(uint32_t now)
                     sc_add(sc_puffs, Q(SC_PX[i / 2u] + 1), Q(SC_PT[i / 2u] - 2), 0, -115, 16, 0);
         } else if (eng == ENGI_NOISE && sc_chance(19661))
             sc.ghost = now;
-        else if (eng == 0u)
-            sc.b += Q(90);                        /* ANALOG: the wheel a quarter on */
-        else if (eng == 2u || eng == 9u)
-            sc.amp = 256;                         /* PHASE, PHYS: a full swing */
-        else if (eng == 3u || eng == 6u) {        /* TRIO, LOFI: the post of the note */
+        else if (eng == 2u)
+            sc.amp = 256;                         /* PHASE: the wave bent hard */
+        else if (eng == 0u || eng == 3u || eng == 6u || eng == 9u) {   /* the jack, the doll, the string of the note */
             for (i = 0; i < NVOICE; i++)
                 if (TSEL->v[i].active && TSEL->v[i].gate)
-                    sc.lp = (uint8_t)(TSEL->v[i].note % 3u);
+                    sc.lp = (uint8_t)(TSEL->v[i].note % (eng == 0u ? 15u : eng == 9u ? 7u : 3u));
         } else if (eng == 8u)
             sc.b ^= 1;                            /* GRAIN: the glass flipped */
     }
@@ -1049,7 +1062,6 @@ static void esper_scene_frame(uint32_t now)
                 sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt + 256, 0, 0, 24, 0);
             break;
         case 0u:                                  /* ANALOG */
-            sc.a += (sc.b - sc.a) * 40 / 256;
             if (sc_chance(1311))
                 sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt, 0, 0, 24, 0);
             break;
