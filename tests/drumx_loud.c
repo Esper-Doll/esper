@@ -21,10 +21,15 @@
 
 #define FSR 44100.0
 static const char *LANE[8] = {"KICK", "SNARE", "CLAP", "HATCL", "HATOP", "TOM", "RIM", "BELL"};
-static const char *KIT[] = {"DRUMX", "909", "808", "LOFI", "INDUS", "ACOUS", "DUB", "TECHN", "BREAK"};
-/* the targets, dB from the DRUM-X kit's kick */
+static const char *KIT[] = {"CRYPT", "FURNC", "SEANC", "BONES", "RESON", "BOOM", "GLTCH", "MARCH", "LOCST", "DUST"};
+/* the targets, dB from the reference */
 static const double TARGET[8] = {0, -1, -2, -6, -5, -2, -4, -5};
-#define REF_OFS (-5.0)                                  /* (the targets 5 dB under the DRUM-X kick: the quiet lanes up, the kicks down) */
+#define REF_OFS (-5.0)                                  /* (the targets 5 dB under the reference: the quiet lanes up, the kicks down) */
+/* ESPER (2026-11-21): the reference fixed at the old DRUM-X kick's -8.3 dB (the kits written anew are as loud as the
+ * ones before them), and each part heard as eng_drumx.c drum_render plays it: STACK (A and B, each with its own sources,
+ * SAW, at the part's A/B), its DRIVE, LAYER and BIT; at the top pads' A/B and the bottom pads' (leaning to B), averaged */
+#define REF_DB (-8.3)
+#define DK_SRC_BITS 0x6Fu
 
 typedef struct { double b0, b1, b2, a1, a2, z1, z2; } bq_t;
 static double bq(bq_t *f, double x)
@@ -67,13 +72,39 @@ static double loud(uint32_t k, uint32_t l, int32_t m, int32_t tr)
     bq_t s1, s2;
     uint32_t i, j;
     double best = 0, acc = 0;
+    dx_voice_t vb;
+    int32_t yb[CTL], ga, gb, nm, mr;
+    const dx_kit_t *K = &DX_KITS[k];
+    dx_lane_t la = K->lane[l], lb;
     memset(&v, 0, sizeof v);
+    memset(&vb, 0, sizeof vb);
     kweight(&s1, &s2);
     dx_ln_cur = l;
-    dx_lay[l] = DX_KITS[k].lay[l];
+    dx_lay[l] = K->lay[l];
+    dx_drv[l] = K->drv[l] & 7u;
+    la.mode = (uint8_t)((la.mode & 0x7Fu) | (K->drv[l] ? 0x80u : 0u));
+    lb = la;
+    lb.mode = (uint8_t)((lb.mode & ~DK_SRC_BITS) | (K->modeb[l] & DK_SRC_BITS));
+    mr = m < 0 ? K->bal[l] : K->bal[l] + (128 - K->bal[l]) / 2;   /* (m < 0: a top pad; else a bottom one, leaning to B) */
+    ga = mr <= 64 ? 4096 : (127 - mr) * 4096 / 63;      /* (eng_drumx.c drum_render's gains) */
+    gb = mr >= 64 ? 4096 : mr * 4096 / 64;
+    nm = (4096 << 12) / (4096 + (ga < gb ? ga : gb) / 2);
+    ga = (ga * nm) >> 12, gb = (gb * nm) >> 12;
     dx_trigger(&v);
+    dx_trigger(&vb);
     for (i = 0; i < N; i += CTL) {
-        dx_run(&DX_KITS[k].lane[l], &v, m, 0, 0, 0, 0, 0, 0, y, CTL);
+        dx_saw_cur = (uint8_t)(K->saw[l] & 1u);
+        if (ga) dx_run(&la, &v, 0, 0, 0, 0, 0, 0, 0, y, CTL); else memset(y, 0, sizeof y);
+        dx_saw_cur = (uint8_t)((K->saw[l] >> 1) & 1u);
+        if (gb) dx_run(&lb, &vb, 127, 0, 0, 0, 0, 0, 0, yb, CTL); else memset(yb, 0, sizeof yb);
+        for (j = 0; j < CTL; j++) {
+            y[j] = ((y[j] >> 2) * ga + (yb[j] >> 2) * gb) >> 10;
+            if (K->bit[l]) {
+                static const uint8_t SH[8] = {0, 4, 6, 8, 9, 10, 11, 12};
+                uint32_t sh = SH[K->bit[l] & 7u];
+                y[j] = y[j] < 0 ? -((-y[j]) >> sh << sh) : y[j] >> sh << sh;
+            }
+        }
         for (j = 0; j < CTL; j++) {
             int32_t s = (int32_t)((y[j] * (int64_t)tr) >> 12);
             double x = soft_knee(s + (s >> 2), 24000) / 32768.0;
@@ -88,15 +119,15 @@ static double loud(uint32_t k, uint32_t l, int32_t m, int32_t tr)
     }
     return 10.0 * log10(best / W + 1e-12);
 }
-static double loud2(uint32_t k, uint32_t l, int32_t tr) { return 0.5 * (loud(k, l, 64, tr) + loud(k, l, 100, tr)); }
+static double loud2(uint32_t k, uint32_t l, int32_t tr) { return 0.5 * (loud(k, l, -1, tr) + loud(k, l, 1, tr)); }
 
 int main(int argc, char **argv)
 {
     uint32_t k, l;
     int fails = 0, table = argc > 1 && !strcmp(argv[1], "table");
-    double ref = loud2(0, DV_KICK, 4096);              /* the DRUM-X kit's kick, untrimmed: the reference */
+    double ref = REF_DB;                               /* (the old DRUM-X kick, untrimmed) */
     if (table)
-        printf("    /* drumx_loud table: K-weighted, the reference (the DRUM-X kick) at %.1f dB, the targets 5 dB under it */\n", ref);
+        printf("    /* drumx_loud table: K-weighted, as drum_render plays them, the reference at %.1f dB, the targets 5 dB under it */\n", ref);
     for (k = 0; k < DX_NKIT; k++) {
         if (table)
             printf("    {");

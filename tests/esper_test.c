@@ -876,11 +876,14 @@ int main(int argc, char **argv)
         ui.page = (uint8_t)i;
         page_entered();
         run_ms(60);
-        web_smk_knob(0, -20);                      /* K1: KICK toward A */
-        run_ms(40);
-        web_smk_knob(7, 20);                       /* K8: BELL toward B */
-        run_ms(40);
-        ok = dk_bal[DV_KICK] < 64u && dk_bal[DV_BELL] > 64u && dk_bal[DV_SNARE] == 64u;
+        {
+            uint8_t bk = dk_bal[DV_KICK], bs = dk_bal[DV_SNARE], bb = dk_bal[DV_BELL];   /* (the kit's own) */
+            web_smk_knob(0, -20);                  /* K1: KICK toward A */
+            run_ms(40);
+            web_smk_knob(7, 20);                   /* K8: BELL toward B */
+            run_ms(40);
+            ok = dk_bal[DV_KICK] < bk && dk_bal[DV_BELL] > bb && dk_bal[DV_SNARE] == bs;
+        }
         ui.force = 1;
         shot("13_drum_mix");
         result("DRUM MIX: the 8 drums' A/B on the 8 knobs", ok, 0);
@@ -895,8 +898,11 @@ int main(int argc, char **argv)
         result("drum editor: the kit packed 7-bit into the patch slot and back the same", ok, 0);
         apply_preset_to(&trk[3], 0);               /* a preset: the factory kit again */
         run_ms(60);
-        result("drum editor: loading a drum preset takes the factory kit again",
-               !memcmp(dk_lane, DX_KITS[0].lane, sizeof dk_lane) && dk_bal[DV_KICK] == 64u, 0);
+        for (i = 0, ok = 1; i < DV_NLANE; i++)      /* (the mode's DRIVE bit follows the kit's drv column) */
+            ok = ok && (dk_lane[i].mode & 0x7Fu) == (DX_KITS[0].lane[i].mode & 0x7Fu) &&
+                 !memcmp(dk_lane[i].a, DX_KITS[0].lane[i].a, DXP_N) && !memcmp(dk_lane[i].b, DX_KITS[0].lane[i].b, DXP_N) &&
+                 dk_drv[i] == DX_KITS[0].drv[i] && !(dk_lane[i].mode & DX_DRIVE) == !dk_drv[i];
+        result("drum editor: loading a drum preset takes the factory kit again", ok && dk_bal[DV_KICK] == DX_KITS[0].bal[DV_KICK], 0);
         dk_layer = 0;
         go_home();
     }
@@ -1378,9 +1384,20 @@ int main(int argc, char **argv)
         uint32_t i;
         clock_t t0;
         double c1, c2;
+        int16_t rl0 = song.g[G_RLVL], dm0 = song.g[G_DMIX];
         if (song.playing)
             tap(16);
         trk[3].p[P_REV] = trk[3].p[P_DLY] = 0;
+        song.g[G_RLVL] = song.g[G_DMIX] = 0;       /* (2026-11-21: the kits' parts send on their own: the returns off,
+                                                    * so no tail of a hit before is in a take) */
+        if (dk_src < 0)
+            dk_take(drum_kit_ix(trk[3].p));
+        /* (the kick made one whose B is A's tone a few steps up, B's sources A's, both full: a hit the same each time,
+         * so the takes compare sample by sample; the kits' own kicks have a noise click on B, new every hit) */
+        memcpy(dk_lane[DV_KICK].b, dk_lane[DV_KICK].a, sizeof dk_lane[DV_KICK].b);
+        dk_lane[DV_KICK].b[DXP_PITCH] = (uint8_t)(dk_lane[DV_KICK].a[DXP_PITCH] + 5u);
+        dk_modeb[DV_KICK] = (uint8_t)(dk_lane[DV_KICK].mode & DK_SRC_BITS);
+        dk_saw[DV_KICK] = 0, dk_bal[DV_KICK] = 64;
         param_format(param_desc_of(ENGI_DRUM, P_E5), 127, v, &u);
         result("STACK: the knob is A/B, 0..127", str_eq(param_desc_of(ENGI_DRUM, P_E5)->label, "A/B") &&
                param_desc_of(ENGI_DRUM, P_E5)->min == 0 && str_eq(v, "100"), 0);
@@ -1470,6 +1487,8 @@ int main(int argc, char **argv)
         trk[3].p[P_E5] = ab0;
         trk[3].p[P_REV] = rv0;
         trk[3].p[P_DLY] = dl0;
+        song.g[G_RLVL] = rl0, song.g[G_DMIX] = dm0;
+        dk_take((uint32_t)dk_src);                 /* (the kick the kit's again) */
     }
     {   /* kit v2: B's own sources, SAW, a lane's A/B and BIT; packed and back; a kit v1 still reads */
         static float y0[4410], y1[4410];
@@ -1477,12 +1496,14 @@ int main(int argc, char **argv)
         dx_lane_t was[DV_NLANE];
         uint8_t wmb[DV_NLANE], wsw[DV_NLANE], wbal[DV_NLANE], wbit[DV_NLANE];
         int16_t ab0 = trk[3].p[P_E5], rv0 = trk[3].p[P_REV], dl0 = trk[3].p[P_DLY];
+        int16_t rl0 = song.g[G_RLVL], dm0 = song.g[G_DMIX];
         uint32_t i, l, o, ok = 1, kit;
         float d, e;
         char why[112];
         if (song.playing)
             tap(16);
         trk[3].p[P_REV] = trk[3].p[P_DLY] = 0;
+        song.g[G_RLVL] = song.g[G_DMIX] = 0;       /* (the parts' own sends: the returns off, no tail in a take) */
         trk[3].p[P_E5] = 64;
         apply_preset_to(&trk[3], 0);
         run_ms(100);
@@ -1541,9 +1562,20 @@ int main(int argc, char **argv)
         dk_saw[DV_KICK] = 2;
         dk_modeb[DV_KICK] = DXW_BELL;
         ot_take(0, y1, 4410);
-        for (i = 0, d = e = 0; i < 4410u; i++)
-            d += (y1[i] - y0[i]) * (y1[i] - y0[i]), e += y0[i] * y0[i];
-        snprintf(why, sizeof why, "A alone, B's sources changed: apart %.3f", sqrtf(d / (e + 1e-12f)));
+        {   /* (2026-11-21: at the best of a few samples' shift: a hit lands a few samples sooner or later in a take, and
+             * two takes of the very same hit compared sample by sample were 0.2 apart) */
+            int32_t lag;
+            float best = 1e30f;
+            for (i = 64u, e = 0; i < 4346u; i++)
+                e += y0[i] * y0[i];
+            for (lag = -48; lag <= 48; lag++) {
+                for (i = 64u, d = 0; i < 4346u; i++)
+                    d += (y1[(int32_t)i + lag] - y0[i]) * (y1[(int32_t)i + lag] - y0[i]);
+                best = d < best ? d : best;
+            }
+            d = best;
+        }
+        snprintf(why, sizeof why, "A alone, B's sources changed: apart %.3f (aligned)", sqrtf(d / (e + 1e-12f)));
         result("kit v2: A alone is untouched by B's sources", d < e * 0.05f, why);
         /* BIT 7: fewer levels */
         dk_take(kit);
@@ -1576,6 +1608,7 @@ int main(int argc, char **argv)
         trk[3].p[P_E5] = ab0;
         trk[3].p[P_REV] = rv0;
         trk[3].p[P_DLY] = dl0;
+        song.g[G_RLVL] = rl0, song.g[G_DMIX] = dm0;
     }
     {   /* the lanes' PAN, REV, DLY (kept in T4's FM4 parameters) */
         track_t *t = &trk[3];
@@ -1589,13 +1622,14 @@ int main(int argc, char **argv)
         for (k = 0; k < DK_MIX_NP; k++)
             ok = ok && TP[DK_MIX_P0 + k].def == (int16_t)DK_MIX_DEF(k) && TP[DK_MIX_P0 + k].max == 127;
         result("lane mix: the FM4 parameters' defaults and ranges as eng_drumx.c takes them", ok, 0);
-        apply_preset_to(t, 1);                     /* 909 CLUB: the snare's own send, REVERB 18 */
+        apply_preset_to(t, 1);                     /* FURNACE: the parts' own pans and sends (its snare REVERB 20) */
         run_ms(100);
         dk_mix_seen[0] = -1;
         dk_mix_sync(t, drum_kit_ix(t->p));
         for (l = 0, ok = 1; l < DV_NLANE; l++)
-            ok = ok && dk_pan[l] == 0 && dk_rev[l] == dk_snd_of(1, l, 3) && dk_dly[l] == dk_snd_of(1, l, 2);
-        result("lane mix: a preset's track is the kit's own image (centre, the kit's sends)", ok && dk_rev[DV_SNARE] == 18u, 0);
+            ok = ok && dk_pan[l] == DX_KITS[1].pan[l] && dk_rev[l] == dk_snd_of(1, l, 3) && dk_dly[l] == dk_snd_of(1, l, 2);
+        result("lane mix: a preset's track is the kit's own image (its pans, its sends)",
+               ok && dk_rev[DV_SNARE] == DX_KITS[1].rev[DV_SNARE] && dk_rev[DV_SNARE] != 0u, 0);
         for (l = 0; l < DV_NLANE; l++) {
             dk_mix_put(t, 1, l, 0, (int32_t)l * 4 - 16);
             dk_mix_put(t, 1, l, 1, (int32_t)l * 9);

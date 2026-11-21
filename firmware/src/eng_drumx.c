@@ -7,10 +7,11 @@
  * build keeps Felucca's DRUM (eng_drum.c, drum_voice.c): engines.c picks this file for BOARD_SMK37 only.
  *
  * DRUM-X (drumx_voice.c, after Sonic Charge's Microtonic): 8 lanes, KICK SNARE CLAP HAT CL HAT OP TOM RIM BELL, each a
- * synthesized sound with two patches A and B and a MORPH between them. A track's KIT (P_E0) picks one of JIANT's
- * factory kits (DX_KITS: DRUM-X, 909 CLUB, 808 BOOM, LOFI DUST, INDUSTRIAL, ACOUSTIC, DUB ROOTS, TECHNO RAW, BREAKS),
- * stored as any parameter: projects and user presets keep it with no new format. Felucca's KIT values 0..9 land on
- * these kits (an older drum sound plays DRUM-X: close, not the same sound).
+ * synthesized sound with two patches A and B and a MORPH between them. A track's KIT (P_E0) picks one of the factory
+ * kits (DX_KITS; ESPER, 2026-11-21, written anew after the volca drum, every part an A body and a B character with its
+ * own sources, A/B, DRIVE, BIT, PAN and sends: CRYPT, FURNACE, SEANCE, BONEYARD, RESONANT, BOOM ROOM, GLITCH, MARCH,
+ * LOCUST, DUST), stored as any parameter: projects and user presets keep it with no new format (a project keeps its
+ * own copy of the kit as well: dk_pack).
  *
  * Parameters (P_E0..P_E7), in the order that lets an older DRUM sound's knobs land where they meant the same:
  *   KIT   the factory kit                         (was KIT)
@@ -40,8 +41,10 @@ _Static_assert(sizeof DX_TRIM / sizeof DX_TRIM[0] == DX_NKIT, "a trim row per ki
 
 /* the kits a track's KIT plays (P_E0): JIANT's factory kits, in DX_KITS's order */
 #define DK_COUNT ((int32_t)DX_NKIT)
-static const uint8_t DK_PLAYS[DX_NKIT] = {0, 1, 2, 3, 4, 5, 6, 7, 8};   /* (params.c enum_orig: no aliases here) */
-static const char *const N_DRUM_KIT[] = {"DRUMX", "909", "808", "LOFI", "INDUS", "ACOUS", "DUB", "TECHN", "BREAK"};
+static const uint8_t DK_PLAYS[DX_NKIT] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};   /* (params.c enum_orig: no aliases here) */
+/* (ESPER, 2026-11-21: the kits written anew, drumx_voice.c DX_KITS) */
+static const char *const N_DRUM_KIT[] = {"CRYPT", "FURNC", "SEANC", "BONES", "RESON", "BOOM", "GLTCH", "MARCH", "LOCST",
+                                         "DUST"};
 _Static_assert(sizeof N_DRUM_KIT / sizeof N_DRUM_KIT[0] == DX_NKIT && sizeof DK_PLAYS == DX_NKIT, "a name per kit");
 static uint32_t drum_kit_ix(const int16_t *p) { return (uint32_t)clamp(p[P_E0], 0, DK_COUNT - 1); }
 
@@ -228,11 +231,12 @@ static uint8_t dk_rev[DV_NLANE], dk_dly[DV_NLANE];
 static int16_t dk_mix_seen[DK_MIX_NP] = {-1};
 #define DK_MIX_DEF(k) ((k) % 5u == 2u || (k) % 5u == 4u ? 127u : 0u)   /* (params.c FMOP: SUS, LVL 127; the bench checks) */
 static uint8_t dk_mix_kit = 0xFF;
-static uint32_t dk_snd_of(uint32_t kit, uint32_t l, uint32_t bus)   /* the kit's own send to a bus (0..63) */
+static uint32_t dk_snd_of(uint32_t kit, uint32_t l, uint32_t bus)   /* the kit's own send to a bus (3 REVERB, 2 DELAY) */
 {
-    uint32_t s = DX_KITS[kit % DX_NKIT].snd[l & 7u];
-    return (s >> 6) == bus ? s & 63u : 0u;
+    const dx_kit_t *K = &DX_KITS[kit % DX_NKIT];
+    return (bus == 3u ? K->rev[l & 7u] : bus == 2u ? K->dly[l & 7u] : 0u) & 63u;
 }
+static uint32_t dk_pan_of(uint32_t kit, uint32_t l) { return (uint32_t)DX_KITS[kit % DX_NKIT].pan[l & 7u] & 31u; }   /* (5 bits) */
 static uint32_t dk_mix_bit(const int16_t *p, uint32_t pos)
 {
     uint32_t k = pos / 7u, d = DK_MIX_DEF(k);
@@ -248,6 +252,7 @@ static void dk_mix_sync(const track_t *t, uint32_t kit)
     for (l = 0; l < DV_NLANE; l++) {
         for (i = 0, v = 0; i < 5u; i++)
             v |= dk_mix_bit(t->p, pos++) << i;
+        v = (v + dk_pan_of(kit, l)) & 31u;           /* (from the kit's own pan) */
         dk_pan[l] = (int8_t)(v >= 16u ? (int32_t)v - 32 : (int32_t)v);
         for (i = 0, v = 0; i < 6u; i++)
             v |= dk_mix_bit(t->p, pos++) << i;
@@ -271,7 +276,7 @@ static void dk_mix_put(track_t *t, uint32_t kit, uint32_t lane, uint32_t f, int3
     for (k = 0; k < DK_MIX_NP; k++)
         q[k] = 0;
     for (l = 0; l < DV_NLANE; l++) {
-        uint32_t fl[3] = {(uint32_t)dk_pan[l] & 31u, (dk_rev[l] - dk_snd_of(kit, l, 3)) & 63u,
+        uint32_t fl[3] = {((uint32_t)dk_pan[l] - dk_pan_of(kit, l)) & 31u, (dk_rev[l] - dk_snd_of(kit, l, 3)) & 63u,
                           (dk_dly[l] - dk_snd_of(kit, l, 2)) & 63u}, nb[3] = {5, 6, 6};
         for (k = 0; k < 3u; k++)
             for (i = 0, v = fl[k]; i < nb[k]; i++, pos++)
@@ -285,29 +290,25 @@ static void dk_mix_put(track_t *t, uint32_t kit, uint32_t lane, uint32_t f, int3
  * block (else fx.c mixes the part as before) */
 static int32_t dk_side[CTL], dk_frev[CTL], dk_fdly[CTL];
 static uint8_t dk_img;
-static void dk_v2_defaults(void)                         /* (a factory kit, a kit v1: B as A, both, no BIT) */
-{
-    uint32_t l;
-    for (l = 0; l < DV_NLANE; l++) {
-        dk_modeb[l] = (uint8_t)(dk_lane[l].mode & DK_SRC_BITS);
-        dk_saw[l] = dk_bit[l] = 0;
-        dk_bal[l] = 64;
-    }
-}
 static volatile int16_t dk_src = -1;                     /* the factory kit the copy came from; -1: take KIT's again */
 static uint8_t dk_sel;
 static void dk_reset(void) { dk_src = -1; }
 static void dk_take(uint32_t kit)                        /* (audio ISR, or the main loop with it off) */
 {
+    const dx_kit_t *K;
+    uint32_t l;
     kit %= DX_NKIT;
-    memcpy(dk_lane, DX_KITS[kit].lane, sizeof dk_lane);
-    memcpy(dk_lay, DX_KITS[kit].lay, sizeof dk_lay);
-    {
-        uint32_t l;
-        for (l = 0; l < DV_NLANE; l++)
-            dk_drv[l] = (uint8_t)(dk_lane[l].mode >> 7);
+    K = &DX_KITS[kit];
+    memcpy(dk_lane, K->lane, sizeof dk_lane);
+    memcpy(dk_lay, K->lay, sizeof dk_lay);
+    for (l = 0; l < DV_NLANE; l++) {             /* (ESPER: the kit's every part, B's sources to its pan) */
+        dk_drv[l] = (uint8_t)(K->drv[l] & 7u);
+        dk_lane[l].mode = (uint8_t)((dk_lane[l].mode & 0x7Fu) | (dk_drv[l] ? 0x80u : 0u));
+        dk_modeb[l] = (uint8_t)(K->modeb[l] & DK_SRC_BITS);
+        dk_saw[l] = (uint8_t)(K->saw[l] & 3u);
+        dk_bal[l] = (uint8_t)(K->bal[l] & 127u);
+        dk_bit[l] = (uint8_t)(K->bit[l] & 7u);
     }
-    dk_v2_defaults();
     dk_src = (int16_t)kit;
 }
 /* the copy into a project's 128-byte patch slot, every byte 7-bit (project.c checks): "DX", the version, the kit; then
@@ -615,15 +616,19 @@ static int32_t drum_keys(const track_t *t, uint32_t k)
 
 /* {KIT, TUNE, TONE, DECY, NOIS, MRPH, FOLD, FM}: a preset a kit (the first: core.h DRUM_KIT_E) */
 #define DXP(name, k, rev) {name, {k, 64, 64, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, rev), PAT(12)}
+/* ESPER (2026-11-21): a preset a kit, the kit as written (HOME's knobs at the middle: each part's own A/B, the kit's
+ * own sends; the track's REV a touch, the parts send their own), then a few with HOME's knobs set: FOLD, FM, the
+ * tilt. The first is what INIT and a new project take (its E values: core.h DRUM_KIT_E's KIT 0) */
 static const preset_t DRUM_PRESETS[] = {
-    {"DRUMX", {0, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), PAT(12)},   /* (ESPER: was DRUM
-                                                          * KIT, hidden; DRUM_KIT_E with A/B 64: as mixed) */
-    DXP("909 CLUB", 1, 20), DXP("808 BOOM", 2, 20), DXP("LOFI DUST", 3, 30), DXP("INDUSTRIAL", 4, 40),
-    DXP("ACOUSTIC", 5, 30), DXP("DUB ROOTS", 6, 50), DXP("TECHNO RAW", 7, 20), DXP("BREAKS", 8, 20),
-    /* ESPER: the industrial set, for the waveguides (REVERB TYPE TUBE / STRING) */
-    {"FOUNDRY", {4, 58, 80, 70, 72, 100, 40, 50}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 60), PAT(12)},
-    {"RUST BELT", {7, 52, 90, 60, 80, 80, 70, 30}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 50), PAT(12)},
-    {"PISTON", {2, 60, 70, 56, 50, 30, 20, 90}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 40), PAT(12)},
+    {"CRYPT KIT", {0, 64, 70, 64, 64, 64, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 10), PAT(12)},   /* (A/B 64:
+                                                          * each part as mixed; DRUM_KIT_E's 100 was ACC's) */
+    DXP("FURNACE", 1, 10), DXP("SEANCE", 2, 10), DXP("BONEYARD", 3, 0), DXP("RESONANT", 4, 20),
+    DXP("BOOM ROOM", 5, 10), DXP("GLITCH", 6, 10), DXP("MARCH", 7, 10), DXP("LOCUST", 8, 10), DXP("DUST", 9, 10),
+    /* the kits pushed: HOME's TONE DECY NOIS A/B FOLD FM */
+    {"MOLTEN", {1, 60, 84, 70, 70, 96, 70, 40}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 20), PAT(12)},   /* FURNACE folded */
+    {"WAKE", {2, 56, 54, 90, 56, 40, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 30), PAT(12)},     /* SEANCE, longer, A */
+    {"OSSUARY", {3, 70, 80, 50, 72, 110, 30, 60}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},  /* BONEYARD, B, struck */
+    {"SWARM", {8, 64, 76, 64, 70, 100, 50, 90}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 10), PAT(12)},   /* LOCUST, folded, FM */
 };
 
 static const engine_t ENG_DRUM = {

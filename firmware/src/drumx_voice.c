@@ -419,129 +419,241 @@ static const dx_lane_t DX_KIT_DEF[8] = DX_KIT_INIT;
 /* (0.6.49) the factory kit's LAYERs (FEEDBK 0): the snare, the hats and the bell (no note to them); the rest clean (CPU) */
 static const uint8_t DX_LAY_DEF[8] = DX_LAY_INIT;
 static dx_lane_t dx_kit[8] = DX_KIT_INIT;
-/* (0.7.2) the factory kits: DRUM's presets (eng_drum.c DRUM_PRESETS, one a kit, in this order), each the eight sounds,
- * their LAYERs and their SENDs (bus << 6 | amount). The first is the kit above. Loaded whole by a preset (ui.c
- * apply_preset_to: dx_kit_load) into the section's kit; INIT SOUND and a new project take the first */
-typedef struct { dx_lane_t lane[8]; uint8_t lay[8]; uint8_t snd[8]; } dx_kit_t;
+/* ESPER (2026-11-21): the factory kits, written anew for the drum as ESPER plays it, after the volca drum: every hit
+ * strikes a part's two layers together (eng_drumx.c STACK), so each drum here is an A that is its body and a B that
+ * is its character (a noise click, a metal edge, a saw, a laser), each with its own source (B: modeb, SAW), balanced
+ * part by part (bal: 0 A .. 64 both .. 127 B; the pads' bottom row leans further to B, so B is the drum's other
+ * hit), and the part's own DRIVE (0 off, 1 x3 .. 7 x40), BIT (0 off, 1..7), LAYER | FEEDBK << 4, PAN (-16..15) and
+ * REVERB and DELAY sends (0..63). dx_lane_t's mode is A's sources (and the part's SNAP; DRIVE follows drv).
+ * Loaded whole by KIT (eng_drumx.c dk_take); a project keeps its own copy (dk_pack), so these are where it starts */
+typedef struct {
+    dx_lane_t lane[8];
+    uint8_t modeb[8], saw[8], bal[8], drv[8], bit[8], lay[8];
+    int8_t pan[8];
+    uint8_t rev[8], dly[8];
+} dx_kit_t;
+#define KM(w, f, s, pm) ((uint8_t)(DX_MODE(w, f, s) | (pm) << 5))   /* A's sources, SNAP */
+#define KB(w, f, pm) ((uint8_t)((w) | (f) << 2 | (pm) << 5))         /* B's sources */
+enum { KX_S = DXW_SINE, KX_F = DXW_FM, KX_M = DXW_METAL, KX_B = DXW_BELL };
+enum { KX_LP = DXF_LP, KX_BP = DXF_BP, KX_HP = DXF_HP };
+enum { KX_DE = DXM_DECAY, KX_LO = DXM_LONG, KX_NZ = DXM_NOISE, KX_SN = DXM_SINE };
+/* A {PITCH PMOD DECAY NOISE COLOR}, B the same. PITCH: MIDI 24 + 3/4 a step (9 ~47 Hz, 30 ~117 Hz, 60 440 Hz, 80
+ * ~1 kHz); PMOD up to +4 octaves; DECAY's tau 3 ms x 2^(9 d / 127) (40 ~21 ms, 70 ~90 ms, 100 ~410 ms); NOISE 0 the
+ * oscillator .. 127 the noise; COLOR the FM index / the sine's drive and the noise filter (64 ~0.7 kHz, 110 ~7 kHz) */
 static const dx_kit_t DX_KITS[] = {
-    {   /* DRUM-X */
+    {   /* CRYPT: the first, a dark all-rounder: sine bodies, bright noise and metal on top */
         {
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {9, 70, 72, 4, 20}, {14, 100, 88, 10, 60}},   /* KICK */
-            {DX_MODE(DXW_FM, DXF_BP, 0), {40, 30, 52, 80, 90}, {46, 18, 64, 104, 70}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {60, 0, 46, 127, 84}, {54, 0, 58, 127, 76}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {100, 0, 22, 96, 116}, {108, 0, 14, 112, 122}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {100, 0, 62, 96, 112}, {108, 0, 74, 112, 118}},   /* HAT OP */
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {30, 40, 66, 10, 30}, {36, 60, 76, 20, 50}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1), {63, 10, 14, 16, 46}, {70, 24, 20, 30, 60}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1), {64, 0, 44, 34, 50}, {68, 0, 54, 46, 62}},   /* BELL */
+            {KM(KX_S, KX_HP, 1, KX_DE), {9, 72, 78, 0, 24}, {44, 100, 26, 110, 96}},     /* KICK: a sine falling, a click */
+            {KM(KX_S, KX_HP, 0, KX_DE), {44, 30, 52, 8, 30}, {50, 0, 62, 122, 100}},     /* SNARE: a body, the wires */
+            {KM(KX_S, KX_BP, 0, KX_DE), {60, 0, 48, 127, 80}, {60, 0, 64, 127, 98}},     /* CLAP: two bands of hands */
+            {KM(KX_M, KX_HP, 0, KX_DE), {100, 0, 18, 92, 116}, {108, 0, 12, 118, 124}},  /* HAT CL */
+            {KM(KX_M, KX_HP, 0, KX_DE), {100, 0, 64, 92, 112}, {108, 0, 76, 118, 120}},  /* HAT OP */
+            {KM(KX_S, KX_LP, 1, KX_DE), {30, 44, 70, 6, 26}, {36, 60, 40, 30, 50}},      /* TOM: a sine, an FM stick */
+            {KM(KX_B, KX_HP, 1, KX_DE), {66, 12, 14, 16, 46}, {80, 20, 8, 0, 90}},       /* RIM: a bell's knock, a saw's tick */
+            {KM(KX_M, KX_BP, 1, KX_DE), {64, 0, 52, 20, 50}, {72, 0, 70, 8, 40}},        /* BELL: metal, a bell under it */
         },
-        {0, 6, 0, 9, 9, 0, 0, 11}, {0, 0, 0, 0, 0, 0, 0, 0},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_S, KX_HP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_F, KX_LP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_B, KX_BP, KX_DE)},
+        {0, 0, 0, 0, 0, 0, 2, 0},            /* saw (bit 0 A, 1 B) */
+        {44, 72, 56, 44, 44, 40, 56, 64},    /* bal */
+        {1, 0, 0, 0, 0, 0, 0, 0},            /* drv */
+        {0, 0, 0, 0, 0, 0, 0, 0},            /* bit */
+        {0, 0, 0, 9, 9, 0, 0, 11},           /* lay */
+        {0, -2, 3, 5, 5, -6, -4, 6},         /* pan */
+        {3, 14, 22, 2, 10, 16, 18, 26},      /* rev */
+        {0, 0, 0, 0, 6, 0, 0, 12},           /* dly */
     },
-    {   /* 909 CLUB */
+    {   /* FURNACE: industrial, every part driven, noise in the pitch */
         {
-            {DX_MODE(DXW_SINE, DXF_LP, 1) | DX_DRIVE, {7, 90, 68, 4, 50}, {12, 120, 84, 10, 90}},   /* KICK */
-            {DX_MODE(DXW_FM, DXF_BP, 0), {40, 34, 60, 92, 104}, {46, 22, 72, 116, 84}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {60, 0, 52, 127, 88}, {54, 0, 64, 127, 80}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {106, 0, 16, 96, 126}, {114, 0, 8, 112, 127}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {106, 0, 66, 96, 122}, {114, 0, 78, 112, 127}},   /* HAT OP */
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {32, 54, 66, 10, 44}, {38, 74, 76, 20, 64}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1), {65, 10, 12, 16, 50}, {72, 24, 18, 30, 64}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1), {64, 0, 44, 34, 50}, {68, 0, 54, 46, 62}},   /* BELL */
+            {KM(KX_F, KX_LP, 1, KX_DE), {7, 100, 80, 10, 64}, {20, 127, 40, 60, 110}},
+            {KM(KX_M, KX_HP, 0, KX_DE), {42, 54, 60, 96, 120}, {30, 80, 50, 40, 90}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {58, 0, 56, 127, 104}, {40, 0, 40, 110, 70}},
+            {KM(KX_M, KX_HP, 0, KX_DE), {100, 0, 30, 104, 127}, {116, 0, 20, 80, 127}},
+            {KM(KX_M, KX_HP, 0, KX_DE), {100, 0, 74, 104, 127}, {116, 0, 86, 80, 127}},
+            {KM(KX_S, KX_LP, 1, KX_DE), {28, 64, 76, 20, 64}, {34, 84, 60, 40, 90}},
+            {KM(KX_B, KX_HP, 1, KX_NZ), {62, 22, 20, 28, 70}, {88, 40, 12, 10, 100}},
+            {KM(KX_M, KX_BP, 1, KX_NZ), {60, 10, 54, 46, 74}, {48, 30, 80, 20, 60}},
         },
-        {0, 6, 0, 9, 9, 0, 0, 11}, {0, 210, 214, 0, 0, 0, 0, 0},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_S, KX_LP, KX_NZ), KB(KX_F, KX_BP, KX_NZ), KB(KX_M, KX_LP, KX_DE), KB(KX_F, KX_HP, KX_NZ), KB(KX_F, KX_HP, KX_NZ), KB(KX_F, KX_LP, KX_DE), KB(KX_M, KX_HP, KX_NZ), KB(KX_B, KX_LP, KX_SN)},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {50, 64, 54, 40, 40, 46, 60, 60},
+        {4, 3, 2, 2, 2, 5, 3, 2},
+        {0, 0, 0, 0, 0, 0, 3, 0},
+        {0, 0x20, 0, 12, 12, 0x10, 0, 13},
+        {0, -3, 2, 6, 6, -6, -5, 7},
+        {6, 20, 28, 4, 14, 18, 22, 30},
+        {0, 4, 0, 0, 8, 0, 10, 14},
     },
-    {   /* 808 BOOM */
+    {   /* SEANCE: sparse and ritual: soft hits, long tails, a singing tom, tuned bells */
         {
-            {DX_MODE(DXW_SINE, DXF_LP, 1) | DXM_LONG << 5, {3, 40, 102, 0, 6}, {8, 70, 118, 6, 46}},   /* KICK */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {36, 18, 46, 90, 66}, {42, 6, 58, 114, 46}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {56, 0, 50, 127, 70}, {50, 0, 62, 127, 62}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {92, 0, 14, 96, 92}, {100, 0, 6, 112, 98}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {92, 0, 60, 96, 88}, {100, 0, 72, 112, 94}},   /* HAT OP */
-            {DX_MODE(DXW_SINE, DXF_LP, 1) | DXM_LONG << 5, {24, 26, 82, 10, 18}, {30, 46, 92, 20, 38}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1), {65, 10, 14, 16, 38}, {72, 24, 20, 30, 52}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1), {62, 0, 56, 34, 44}, {66, 0, 66, 46, 56}},   /* BELL */
+            {KM(KX_S, KX_LP, 1, KX_LO), {4, 50, 96, 0, 6}, {16, 30, 50, 40, 30}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {40, 20, 60, 40, 20}, {48, 0, 80, 120, 70}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {56, 0, 58, 127, 64}, {56, 0, 76, 127, 50}},
+            {KM(KX_M, KX_BP, 0, KX_DE), {96, 0, 16, 80, 96}, {104, 0, 10, 110, 100}},
+            {KM(KX_M, KX_BP, 0, KX_DE), {96, 0, 70, 80, 92}, {104, 0, 90, 110, 96}},
+            {KM(KX_S, KX_LP, 1, KX_LO), {34, 20, 84, 4, 10}, {46, 10, 90, 0, 30}},
+            {KM(KX_B, KX_HP, 0, KX_DE), {72, 0, 40, 0, 30}, {79, 0, 60, 0, 24}},
+            {KM(KX_B, KX_LP, 0, KX_SN), {68, 8, 96, 0, 34}, {75, 6, 104, 0, 20}},
         },
-        {0, 4, 0, 6, 6, 0, 0, 8}, {0, 204, 208, 0, 0, 0, 0, 0},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_S, KX_LP, KX_DE), KB(KX_S, KX_BP, KX_DE), KB(KX_S, KX_LP, KX_DE), KB(KX_B, KX_HP, KX_DE), KB(KX_B, KX_HP, KX_DE), KB(KX_B, KX_LP, KX_DE), KB(KX_B, KX_LP, KX_DE), KB(KX_B, KX_LP, KX_SN)},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {40, 64, 64, 40, 44, 50, 64, 64},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 6, 6, 0, 0, 0},
+        {0, -3, 4, 6, 6, -6, -8, 8},
+        {12, 34, 40, 10, 24, 30, 36, 44},
+        {0, 8, 10, 0, 10, 6, 16, 20},
     },
-    {   /* LOFI DUST */
+    {   /* BONEYARD: dry and skeletal: clicks, rattles, wood, a few bits gone */
         {
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {11, 78, 58, 14, 0}, {16, 108, 74, 20, 40}},   /* KICK */
-            {DX_MODE(DXW_FM, DXF_BP, 1), {44, 30, 36, 104, 68}, {50, 18, 48, 127, 48}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {62, 0, 36, 127, 60}, {56, 0, 48, 127, 52}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_BP, 0), {104, 0, 12, 96, 88}, {112, 0, 4, 112, 94}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_BP, 0), {104, 0, 48, 96, 84}, {112, 0, 60, 112, 90}},   /* HAT OP */
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {32, 40, 52, 20, 10}, {38, 60, 62, 30, 30}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1), {69, 10, 8, 16, 30}, {76, 24, 14, 30, 44}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1), {66, 0, 32, 34, 30}, {70, 0, 42, 46, 42}},   /* BELL */
+            {KM(KX_S, KX_HP, 1, KX_DE), {14, 80, 50, 0, 40}, {60, 100, 10, 80, 110}},
+            {KM(KX_F, KX_HP, 1, KX_DE), {52, 40, 34, 60, 90}, {70, 30, 20, 110, 120}},
+            {KM(KX_S, KX_BP, 1, KX_DE), {62, 0, 30, 127, 90}, {62, 0, 24, 127, 110}},
+            {KM(KX_M, KX_HP, 1, KX_DE), {110, 0, 8, 60, 120}, {118, 0, 6, 100, 127}},
+            {KM(KX_M, KX_HP, 1, KX_DE), {110, 0, 40, 60, 116}, {118, 0, 48, 100, 124}},
+            {KM(KX_B, KX_LP, 1, KX_DE), {40, 30, 36, 10, 20}, {52, 20, 24, 0, 40}},
+            {KM(KX_B, KX_HP, 1, KX_DE), {74, 10, 10, 0, 60}, {88, 0, 6, 0, 80}},
+            {KM(KX_M, KX_BP, 1, KX_NZ), {70, 20, 30, 30, 70}, {84, 30, 20, 50, 90}},
         },
-        {0, 9, 0, 9, 9, 0, 5, 11}, {0, 202, 202, 0, 0, 0, 0, 0},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_S, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_B, KX_HP, KX_DE), KB(KX_B, KX_HP, KX_DE), KB(KX_S, KX_LP, KX_DE), KB(KX_B, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_NZ)},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {50, 64, 64, 40, 40, 56, 64, 64},
+        {1, 0, 0, 0, 0, 0, 0, 0},
+        {2, 3, 2, 4, 4, 0, 1, 3},
+        {0, 0, 0, 10, 10, 0, 0, 8},
+        {0, -2, 3, 7, 7, -6, -7, 6},
+        {2, 6, 8, 0, 4, 4, 6, 8},
+        {0, 0, 0, 0, 0, 0, 0, 0},
     },
-    {   /* INDUSTRIAL */
+    {   /* RESONANT: short strikes and bursts made to excite the waveguides (REVERB TUBE / STRING), sent deep */
         {
-            {DX_MODE(DXW_FM, DXF_LP, 1) | DX_DRIVE, {7, 104, 80, 18, 64}, {12, 127, 96, 24, 104}},   /* KICK */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {42, 54, 64, 102, 124}, {48, 42, 76, 126, 104}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {60, 0, 54, 127, 108}, {54, 0, 66, 127, 100}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {100, 0, 32, 106, 127}, {108, 0, 24, 122, 127}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {100, 0, 76, 106, 127}, {108, 0, 88, 122, 127}},   /* HAT OP */
-            {DX_MODE(DXW_SINE, DXF_LP, 1) | DX_DRIVE, {30, 64, 76, 20, 64}, {36, 84, 86, 30, 84}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1) | DXM_NOISE << 5, {63, 22, 20, 28, 70}, {70, 36, 26, 42, 84}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1) | DXM_NOISE << 5, {64, 0, 48, 46, 74}, {68, 0, 58, 58, 86}},   /* BELL */
+            {KM(KX_S, KX_LP, 1, KX_DE), {10, 60, 60, 0, 14}, {30, 0, 8, 127, 40}},
+            {KM(KX_S, KX_HP, 1, KX_DE), {46, 20, 20, 30, 40}, {50, 0, 14, 127, 90}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {60, 0, 22, 127, 70}, {60, 0, 16, 127, 100}},
+            {KM(KX_M, KX_HP, 1, KX_DE), {104, 0, 6, 100, 120}, {112, 0, 4, 127, 127}},
+            {KM(KX_M, KX_HP, 1, KX_DE), {104, 0, 30, 100, 116}, {112, 0, 36, 127, 124}},
+            {KM(KX_S, KX_LP, 1, KX_DE), {38, 40, 30, 20, 20}, {38, 0, 10, 127, 50}},
+            {KM(KX_S, KX_HP, 1, KX_DE), {70, 40, 6, 0, 30}, {90, 0, 4, 127, 100}},
+            {KM(KX_B, KX_BP, 1, KX_DE), {64, 0, 10, 40, 60}, {76, 0, 8, 127, 80}},
         },
-        {0, 12, 0, 9, 9, 0, 6, 13}, {0, 218, 212, 0, 0, 144, 152, 0},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_S, KX_LP, KX_DE), KB(KX_S, KX_BP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_S, KX_LP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_M, KX_BP, KX_DE)},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {50, 64, 64, 50, 50, 56, 64, 64},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, -3, 3, 6, 6, -6, -8, 8},
+        {24, 44, 50, 30, 40, 54, 60, 63},
+        {0, 0, 0, 0, 0, 0, 0, 0},
     },
-    {   /* ACOUSTIC */
+    {   /* BOOM ROOM: the 808 way: long subby kicks and toms, soft tops, the cowbell */
         {
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {9, 60, 64, 12, 0}, {14, 90, 80, 18, 34}},   /* KICK */
-            {DX_MODE(DXW_BELL, DXF_BP, 0), {38, 30, 56, 98, 74}, {44, 18, 68, 122, 54}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {58, 0, 48, 127, 66}, {52, 0, 60, 127, 58}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {96, 0, 18, 96, 86}, {104, 0, 10, 112, 92}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {96, 0, 66, 96, 82}, {104, 0, 78, 112, 88}},   /* HAT OP */
-            {DX_MODE(DXW_BELL, DXF_LP, 1), {28, 28, 70, 20, 8}, {34, 48, 80, 30, 28}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1), {61, 10, 16, 16, 26}, {68, 24, 22, 30, 40}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1), {62, 0, 46, 34, 30}, {66, 0, 56, 46, 42}},   /* BELL */
+            {KM(KX_S, KX_LP, 1, KX_LO), {3, 44, 104, 0, 8}, {6, 70, 112, 4, 60}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {36, 18, 48, 80, 60}, {44, 8, 60, 114, 50}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {56, 0, 52, 127, 70}, {50, 0, 64, 127, 60}},
+            {KM(KX_M, KX_HP, 0, KX_DE), {92, 0, 14, 96, 92}, {100, 0, 8, 112, 100}},
+            {KM(KX_M, KX_HP, 0, KX_DE), {92, 0, 62, 96, 88}, {100, 0, 74, 112, 96}},
+            {KM(KX_S, KX_LP, 1, KX_LO), {22, 30, 86, 4, 14}, {30, 46, 94, 10, 40}},
+            {KM(KX_B, KX_HP, 1, KX_DE), {65, 10, 14, 16, 38}, {72, 24, 20, 30, 52}},
+            {KM(KX_M, KX_BP, 1, KX_DE), {62, 0, 58, 34, 44}, {58, 0, 66, 10, 36}},
         },
-        {0, 5, 0, 7, 7, 0, 0, 9}, {0, 214, 210, 198, 200, 206, 202, 200},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_S, KX_LP, KX_LO), KB(KX_S, KX_HP, KX_DE), KB(KX_S, KX_BP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_S, KX_LP, KX_LO), KB(KX_B, KX_HP, KX_DE), KB(KX_F, KX_BP, KX_DE)},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {40, 64, 64, 44, 44, 48, 64, 64},
+        {1, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 6, 6, 0, 0, 8},
+        {0, -2, 3, 5, 5, -6, -4, 7},
+        {2, 14, 22, 2, 8, 12, 14, 18},
+        {0, 0, 6, 0, 0, 0, 0, 10},
     },
-    {   /* DUB ROOTS */
+    {   /* GLITCH: broken machines: random pitch, saws, bits, echoes */
         {
-            {DX_MODE(DXW_SINE, DXF_LP, 1) | DXM_LONG << 5, {3, 58, 92, 4, 0}, {8, 88, 108, 10, 38}},   /* KICK */
-            {DX_MODE(DXW_FM, DXF_BP, 0), {34, 30, 64, 88, 80}, {40, 18, 76, 112, 60}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {58, 0, 52, 127, 72}, {52, 0, 64, 127, 64}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {98, 0, 20, 96, 94}, {106, 0, 12, 112, 100}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {98, 0, 68, 96, 90}, {106, 0, 80, 112, 96}},   /* HAT OP */
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {26, 40, 76, 10, 20}, {32, 60, 86, 20, 40}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1), {59, 10, 24, 16, 46}, {66, 24, 30, 30, 60}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1), {64, 0, 52, 34, 40}, {68, 0, 62, 46, 52}},   /* BELL */
+            {KM(KX_S, KX_LP, 1, KX_NZ), {10, 60, 60, 0, 30}, {24, 90, 30, 20, 70}},
+            {KM(KX_F, KX_HP, 0, KX_NZ), {48, 60, 40, 80, 100}, {60, 40, 30, 0, 100}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {60, 0, 40, 127, 90}, {70, 80, 30, 60, 110}},
+            {KM(KX_M, KX_HP, 0, KX_NZ), {104, 30, 10, 80, 124}, {100, 0, 8, 0, 110}},
+            {KM(KX_M, KX_HP, 0, KX_NZ), {104, 30, 50, 80, 120}, {100, 40, 60, 0, 100}},
+            {KM(KX_S, KX_LP, 1, KX_SN), {34, 70, 56, 0, 40}, {40, 100, 40, 0, 90}},
+            {KM(KX_F, KX_HP, 1, KX_NZ), {80, 50, 8, 20, 100}, {96, 80, 6, 0, 90}},
+            {KM(KX_B, KX_BP, 1, KX_NZ), {66, 40, 40, 10, 60}, {72, 60, 30, 0, 70}},
         },
-        {0, 6, 0, 9, 9, 0, 0, 11}, {0, 226, 222, 0, 138, 148, 168, 146},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_F, KX_LP, KX_NZ), KB(KX_S, KX_HP, KX_SN), KB(KX_F, KX_HP, KX_NZ), KB(KX_S, KX_HP, KX_DE), KB(KX_S, KX_HP, KX_SN), KB(KX_F, KX_LP, KX_SN), KB(KX_S, KX_HP, KX_NZ), KB(KX_B, KX_BP, KX_SN)},
+        {0, 2, 0, 2, 2, 0, 2, 2},
+        {50, 64, 60, 50, 50, 56, 60, 64},
+        {2, 0, 0, 0, 0, 2, 0, 0},
+        {2, 4, 3, 5, 5, 2, 6, 4},
+        {0, 0, 0, 12, 12, 0, 0, 10},
+        {0, -4, 4, 8, 8, -7, -8, 8},
+        {4, 10, 12, 2, 6, 8, 4, 14},
+        {0, 16, 12, 0, 14, 20, 10, 22},
     },
-    {   /* TECHNO RAW */
+    {   /* MARCH: martial: a felt bass drum, tight snare wires, a floor tom, rimshots, a crash */
         {
-            {DX_MODE(DXW_FM, DXF_LP, 1) | DX_DRIVE, {7, 96, 74, 10, 56}, {12, 126, 90, 16, 96}},   /* KICK */
-            {DX_MODE(DXW_FM, DXF_HP, 0), {40, 40, 46, 102, 110}, {46, 28, 58, 126, 90}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {60, 0, 48, 127, 94}, {54, 0, 60, 127, 86}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {104, 0, 14, 100, 127}, {112, 0, 6, 116, 127}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_HP, 0), {104, 0, 62, 100, 127}, {112, 0, 74, 116, 127}},   /* HAT OP */
-            {DX_MODE(DXW_METAL, DXF_LP, 1), {30, 52, 68, 16, 46}, {36, 72, 78, 26, 66}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1), {65, 10, 10, 22, 58}, {72, 24, 16, 36, 72}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1), {64, 0, 44, 40, 60}, {68, 0, 54, 52, 72}},   /* BELL */
+            {KM(KX_S, KX_LP, 1, KX_DE), {8, 60, 82, 10, 10}, {10, 40, 96, 60, 30}},
+            {KM(KX_F, KX_HP, 1, KX_DE), {46, 24, 44, 70, 80}, {48, 10, 58, 124, 112}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {58, 0, 40, 127, 96}, {58, 0, 30, 127, 110}},
+            {KM(KX_M, KX_HP, 0, KX_DE), {98, 0, 20, 96, 110}, {106, 0, 14, 112, 118}},
+            {KM(KX_M, KX_HP, 0, KX_DE), {96, 0, 96, 110, 104}, {104, 0, 104, 120, 112}},
+            {KM(KX_S, KX_LP, 1, KX_DE), {20, 30, 88, 10, 20}, {26, 20, 96, 50, 40}},
+            {KM(KX_B, KX_HP, 1, KX_DE), {64, 20, 10, 30, 70}, {70, 30, 6, 60, 90}},
+            {KM(KX_M, KX_BP, 0, KX_DE), {70, 0, 84, 40, 60}, {60, 0, 92, 20, 40}},
         },
-        {0, 7, 0, 9, 9, 0, 0, 11}, {0, 204, 202, 0, 0, 140, 146, 0},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_S, KX_LP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_M, KX_HP, KX_DE), KB(KX_F, KX_LP, KX_DE), KB(KX_S, KX_HP, KX_DE), KB(KX_B, KX_BP, KX_DE)},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {46, 72, 64, 44, 44, 48, 60, 64},
+        {0, 1, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 9, 11, 0, 0, 11},
+        {0, -2, 2, 5, 6, -6, -4, 7},
+        {14, 18, 20, 4, 20, 22, 14, 26},
+        {0, 0, 0, 0, 0, 0, 0, 0},
     },
-    {   /* BREAKS */
+    {   /* LOCUST: electro insects: chirps, lasers, buzzing hats, everything echoing */
         {
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {11, 78, 68, 12, 32}, {16, 108, 84, 18, 72}},   /* KICK */
-            {DX_MODE(DXW_FM, DXF_BP, 1), {42, 38, 54, 96, 112}, {48, 26, 66, 120, 92}},   /* SNARE */
-            {DX_MODE(DXW_SINE, DXF_BP, 0), {60, 0, 48, 127, 94}, {54, 0, 60, 127, 86}},   /* CLAP */
-            {DX_MODE(DXW_METAL, DXF_BP, 0), {100, 0, 26, 102, 116}, {108, 0, 18, 118, 122}},   /* HAT CL */
-            {DX_MODE(DXW_METAL, DXF_BP, 0), {100, 0, 70, 102, 112}, {108, 0, 82, 118, 118}},   /* HAT OP */
-            {DX_MODE(DXW_SINE, DXF_LP, 1), {32, 48, 66, 18, 42}, {38, 68, 76, 28, 62}},   /* TOM */
-            {DX_MODE(DXW_BELL, DXF_HP, 1), {63, 10, 14, 20, 56}, {70, 24, 20, 34, 70}},   /* RIM */
-            {DX_MODE(DXW_METAL, DXF_BP, 1), {64, 0, 44, 34, 50}, {68, 0, 54, 46, 62}},   /* BELL */
+            {KM(KX_F, KX_LP, 1, KX_DE), {12, 100, 56, 0, 50}, {40, 127, 20, 0, 80}},
+            {KM(KX_S, KX_HP, 0, KX_SN), {56, 70, 40, 60, 60}, {80, 100, 24, 30, 90}},
+            {KM(KX_F, KX_BP, 0, KX_DE), {70, 50, 30, 100, 100}, {86, 90, 20, 60, 110}},
+            {KM(KX_M, KX_HP, 0, KX_DE), {110, 0, 10, 60, 124}, {116, 0, 6, 0, 127}},
+            {KM(KX_M, KX_HP, 0, KX_SN), {110, 20, 56, 60, 120}, {116, 30, 70, 0, 120}},
+            {KM(KX_S, KX_LP, 1, KX_SN), {40, 110, 50, 0, 30}, {56, 127, 36, 0, 60}},
+            {KM(KX_F, KX_HP, 1, KX_DE), {90, 90, 8, 0, 100}, {100, 120, 6, 0, 120}},
+            {KM(KX_B, KX_BP, 0, KX_SN), {80, 30, 60, 0, 80}, {90, 40, 50, 0, 100}},
         },
-        {0, 6, 0, 9, 9, 0, 0, 11}, {0, 206, 204, 0, 0, 0, 0, 0},   /* the layers; the sends (bus << 6 | amount) */
+        {KB(KX_S, KX_LP, KX_SN), KB(KX_F, KX_HP, KX_SN), KB(KX_M, KX_HP, KX_NZ), KB(KX_S, KX_HP, KX_DE), KB(KX_S, KX_HP, KX_SN), KB(KX_F, KX_LP, KX_SN), KB(KX_M, KX_HP, KX_DE), KB(KX_M, KX_BP, KX_SN)},
+        {0, 0, 0, 2, 2, 0, 0, 0},
+        {50, 64, 60, 50, 50, 56, 60, 64},
+        {2, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 14, 14, 0, 0, 12},
+        {0, -4, 5, 9, 9, -8, -9, 9},
+        {4, 12, 10, 2, 6, 8, 4, 18},
+        {4, 18, 20, 0, 16, 24, 12, 26},
+    },
+    {   /* DUST: lo-fi: soft, dull, a few bits gone everywhere */
+        {
+            {KM(KX_S, KX_LP, 1, KX_DE), {11, 70, 60, 10, 0}, {14, 60, 50, 40, 20}},
+            {KM(KX_F, KX_BP, 1, KX_DE), {44, 30, 36, 90, 60}, {48, 20, 44, 120, 44}},
+            {KM(KX_S, KX_BP, 0, KX_DE), {60, 0, 36, 127, 56}, {56, 0, 46, 127, 48}},
+            {KM(KX_M, KX_BP, 0, KX_DE), {100, 0, 12, 96, 84}, {108, 0, 6, 112, 90}},
+            {KM(KX_M, KX_BP, 0, KX_DE), {100, 0, 48, 96, 80}, {108, 0, 60, 112, 86}},
+            {KM(KX_S, KX_LP, 1, KX_DE), {32, 40, 52, 20, 10}, {38, 30, 60, 40, 20}},
+            {KM(KX_B, KX_HP, 1, KX_DE), {69, 10, 8, 16, 30}, {76, 24, 14, 30, 44}},
+            {KM(KX_M, KX_BP, 1, KX_DE), {66, 0, 32, 34, 30}, {70, 0, 42, 46, 42}},
+        },
+        {KB(KX_S, KX_LP, KX_DE), KB(KX_S, KX_LP, KX_DE), KB(KX_S, KX_LP, KX_DE), KB(KX_M, KX_BP, KX_DE), KB(KX_M, KX_BP, KX_DE), KB(KX_B, KX_LP, KX_DE), KB(KX_B, KX_HP, KX_DE), KB(KX_M, KX_BP, KX_DE)},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {48, 64, 64, 44, 44, 50, 64, 64},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {2, 3, 3, 4, 4, 2, 4, 3},
+        {0, 0, 0, 9, 9, 0, 0, 9},
+        {0, -2, 3, 5, 5, -6, -4, 7},
+        {6, 14, 18, 4, 10, 12, 10, 16},
+        {0, 0, 0, 0, 0, 0, 0, 8},
     },
 };
+#undef KM
+#undef KB
 #define DX_NKIT ((uint32_t)(sizeof DX_KITS / sizeof DX_KITS[0]))
 /* a stored kit as the voice takes it: values 0..127, the mode's fields in range (wave 0..3, filter 0..2, snap) */
 static int dx_kit_ok(const dx_lane_t *k)
