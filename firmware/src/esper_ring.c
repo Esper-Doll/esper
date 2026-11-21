@@ -502,8 +502,13 @@ static void esper_window(uint16_t tc, uint32_t hot)
         if (dxp_page(cur_page()->graph)) {           /* the drum editor: the struck drum ("Snare B") */
             dxp_title(b, cur_page()->graph);
             esper_name_fit(W_RX, W_RY - 20, b, 2 * E_CR - 4, tc);
-        } else if (cur_page()->graph == GR_EUC) {    /* EUCLID: the lane it writes */
-            esper_name_fit(W_RX, W_RY - 20, DXP_LANE[dk_sel % NLANE], 2 * E_CR - 4, tc);
+        } else if (eu_page()) {                      /* EUCLID: the lane it writes, or the key; under it where the
+                                                      * notes come from (esper_gen.c) */
+            eu_title(b);
+            esper_name_fit(W_RX, W_RY - 20, b, 2 * E_CR - 4, tc);
+            eu_sub(b);
+            esper_text_c(W_RX, W_RY + 1, &AF_S, b, 10, E_MID);
+            return;
         } else
             esper_name_fit(W_RX, W_RY - 20, cur_page()->title, 2 * E_CR - 4, E_RED);
         fmt_int(b, (int32_t)n);

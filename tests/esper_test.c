@@ -909,32 +909,152 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         dk_layer = 0;
         go_home();
     }
-    {   /* phase 3: EUCLID writes the struck lane's rhythm into the grid */
-        uint32_t i, n, cnt = 0, acc = 0, kick0 = 0, kick1 = 0;
+    {   /* EUCLID (2026-11-21, JIANT's EUCLID and MODES): on the drum track, LANE ALL: DENSITY writes a kit; a lane its own
+         * HITS; MODES; VARY's four turns, HITS exact in each; OCT+ a variation, OCT- back to the same; DENSITY 0 the
+         * sequence back as it was. On a melodic track: HITS exactly the notes, in the key; MOTION 0 a pedal note;
+         * HARMONY chords on the strong beats; a sequence of yours: its own notes */
+        static step_t before[NSTEP], var1[NSTEP];
+        uint32_t i, ok = 1, lenb, c[NLANE] = {0}, sd4 = 0, n, l, ghost = 0, rat = 0, accs = 0, turn[4] = {0}, same;
         track_t *t = &trk[3];
+        eu_t *e;
+        char why[200] = "";
+        if (song.playing)
+            tap(16);
         song.sel = 3;
         for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "EUCLID"); i++)
             ;
         ui.home = 0;
         ui.page = (uint8_t)i;
         page_entered();
-        t->p[P_SLEN] = 16;
+        run_ms(60);
+        memcpy(before, t->step, sizeof before), lenb = (uint32_t)t->p[P_SLEN];
+        e = eu_of(t);
+        web_smk_knob(0, 1), run_ms(30), web_smk_knob(0, 1), run_ms(30), web_smk_knob(0, 1), run_ms(30), web_smk_knob(0, 1);
+        run_ms(60);                                     /* K1: DENSITY 4 */
         for (i = 0; i < 16u; i++)
-            kick0 += (t->step[i].hit & 1u) != 0u;
-        dk_sel = DV_SNARE;
-        web_smk_knob(0, 5);                        /* K1: 5 HITS */
-        run_ms(40);
-        web_smk_knob(2, 2);                        /* K3: 2 accented */
-        run_ms(40);
-        n = 16;
-        for (i = 0; i < n; i++) {
-            cnt += (t->step[i].hit >> DV_SNARE) & 1u;
-            acc += (t->step[i].acc >> DV_SNARE) & 1u;
-            kick1 += (t->step[i].hit & 1u) != 0u;
-        }
+            for (l = 0; l < NLANE; l++)
+                c[l] += (t->step[i].hit >> l) & 1u;
+        sd4 = ((t->step[4].hit >> 1) & 1u) && ((t->step[12].hit >> 1) & 1u);
+        if (!(e->on && e->dens == 4u && t->p[P_SLEN] == 16 && c[0] == 4u && c[1] == 2u && sd4 && c[3] >= 6u && c[2] == 0u))
+            ok = 0, snprintf(why, sizeof why, "DENSITY 4: on %u dens %u len %d BD %u SD %u (backbeat %u) CP %u CH %u",
+                             e->on, e->dens, t->p[P_SLEN], c[0], c[1], sd4, c[2], c[3]);
         shot("17_euclid");
-        result("EUCLID: 5 hits of 16 on the struck lane, 2 accented, the kick untouched",
-               cnt == 5u && acc == 2u && kick0 == kick1 && eu[DV_SNARE].hits == 5u, 0);
+        web_smk_knob(3, 1), run_ms(30), web_smk_knob(3, 1), run_ms(30);   /* K4: LANE SNARE */
+        web_smk_knob(0, 3), run_ms(60);                 /* K1: its HITS 2 -> 5 */
+        for (i = 0, n = 0, l = 0; i < 16u; i++)
+            n += (t->step[i].hit >> 1) & 1u, l += t->step[i].hit & 1u;
+        if (ok && !(e->lane == 2u && e->hits[1] == 5u && n == 5u && l == 4u))
+            ok = 0, snprintf(why, sizeof why, "SNARE HITS 5: lane %u hits %u, snare %u, kick %u", e->lane, e->hits[1], n, l);
+        e->mode[EU_ACC] = 100, e->mode[EU_GHOST] = 100, e->mode[EU_RATCH] = 100;
+        web_smk_knob(4, 1), run_ms(60);                 /* K5 (MODES): ACCENT, written */
+        for (i = 0; i < 16u; i++) {
+            ghost += t->step[i].hit == 2u && t->step[i].vel < 64u;
+            rat += step_ratchet(&t->step[i]) > 1u;
+            accs += (t->step[i].acc >> 1) & 1u && t->step[i].vel >= 64u;
+        }
+        if (ok && !(ghost && rat && accs == 5u))
+            ok = 0, snprintf(why, sizeof why, "MODES: ghosts %u ratchets %u snare accents %u", ghost, rat, accs);
+        e->mode[EU_GHOST] = e->mode[EU_RATCH] = 0, e->mode[EU_ACC] = 0;
+        e->vary = 80;
+        web_smk_knob(7, 1), run_ms(60);                 /* K8: VARY 81: four turns */
+        for (i = 0; i < 64u; i++)
+            turn[i / 16u] += t->step[i].hit & 1u;
+        if (ok && !(t->p[P_SLEN] == 64 && turn[0] == 4u && turn[1] == 4u && turn[2] == 4u && turn[3] == 4u))
+            ok = 0, snprintf(why, sizeof why, "VARY 81: len %d, kicks a turn %u %u %u %u", t->p[P_SLEN], turn[0], turn[1],
+                             turn[2], turn[3]);
+        memcpy(var1, t->step, sizeof var1);
+        tap(FM1_BTN_OCT_UP);                            /* OCT+: a new variation */
+        same = !memcmp(var1, t->step, sizeof var1);
+        tap(FM1_BTN_OCT_DOWN);                          /* OCT-: the one before, as it was */
+        if (ok && !(!same && !memcmp(var1, t->step, sizeof var1) && song.octave == 0))
+            ok = 0, snprintf(why, sizeof why, "OCT+ new %u, OCT- back %u, octave %d", !same,
+                             !memcmp(var1, t->step, sizeof var1), song.octave);
+        web_smk_knob(3, -1), run_ms(30), web_smk_knob(3, -1), run_ms(40);   /* LANE ALL, DENSITY to 0: the sequence back */
+        web_smk_knob(0, -1), run_ms(30), web_smk_knob(0, -1), run_ms(30), web_smk_knob(0, -1), run_ms(30);
+        web_smk_knob(0, -1), run_ms(60);
+        if (ok && !(e->lane == 0u && !e->on && !memcmp(before, t->step, sizeof before) && (uint32_t)t->p[P_SLEN] == lenb))
+            ok = 0, snprintf(why, sizeof why, "DENSITY 0: lane %u on %u same %u len %d/%u", e->lane, e->on,
+                             !memcmp(before, t->step, sizeof before), t->p[P_SLEN], lenb);
+        e->vary = 0;
+        result("EUCLID on DRUM-X: DENSITY a kit (backbeat), a lane's HITS, MODES, VARY's turns exact, OCT+/- variations, "
+               "DENSITY 0 the sequence back", ok, why);
+        go_home();
+    }
+    {   /* EUCLID on a melodic track */
+        static step_t mine[NSTEP];
+        track_t *t = &trk[0];
+        eu_t *e;
+        uint32_t i, j, ok = 1, n = 0, inkey = 1, pitches = 0, chords = 0, strong = 0, ownok = 1;
+        uint32_t seen[128] = {0};
+        char why[200] = "", ttl[16], sub[16];
+        song.sel = 0;
+        for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "EUCLID"); i++)
+            ;
+        ui.home = 0;
+        ui.page = (uint8_t)i;
+        page_entered();
+        run_ms(60);
+        ok = page_visible(ui.page);
+        e = eu_of(t);
+        eu_reset(e);
+        for (i = 0; i < NSTEP; i++)                     /* (an empty track: EUCLID's own notes) */
+            memset(&t->step[i], 0, sizeof t->step[i]), t->step[i].time = ST_REST;
+        t->p[P_SLEN] = 16, t->p[P_SCALE] = 0;
+        for (i = 0; i < 5u; i++)
+            web_smk_knob(0, 1), run_ms(30);             /* K1: HITS 5 */
+        run_ms(30);
+        for (i = 0; i < 16u; i++)
+            if (t->step[i].time == ST_NOTE && t->step[i].n) {
+                n++;
+                for (j = 0; j < t->step[i].n; j++)
+                    inkey &= (SCALE_MASK[e->scale] >> ((t->step[i].note[j] + 120u - e->root) % 12u)) & 1u;
+                if (!seen[t->step[i].note[0]]++)
+                    pitches++;
+            }
+        eu_title(ttl), eu_sub(sub);
+        if (!(ok && e->on && n == 5u && inkey && pitches == 1u && t->p[P_SLEN] == 16))
+            ok = 0, snprintf(why, sizeof why, "HITS 5: notes %u, in key %u, pitches %u (MOTION 0: one), len %d; on %u hits %u "
+                             "steps %u own %u key %u vis %d page %s sel %u playing %u", n, inkey, pitches, t->p[P_SLEN], e->on,
+                             e->hits[0], e->steps[0], e->own, e->key, page_visible(ui.page), cur_page()->title, song.sel,
+                             song.playing);
+        shot("17_euclid_melodic");
+        e->mode[EU_MOTION] = 70, e->mode[EU_HARM] = 100, e->vary = 30;
+        web_smk_knob(5, 1), run_ms(60);                 /* K6: HARMONY (written) */
+        memset(seen, 0, sizeof seen), n = 0, pitches = 0;
+        for (i = 0; i < 16u; i++)
+            if (t->step[i].time == ST_NOTE && t->step[i].n) {
+                n++;
+                if (!seen[t->step[i].note[0]]++)
+                    pitches++;
+                if (!(i % 4u))
+                    strong++, chords += t->step[i].n == 3u;
+            }
+        if (ok && !(n == 5u && pitches > 1u && (!strong || chords == strong)))
+            ok = 0, snprintf(why, sizeof why, "MOTION 70 HARMONY 100 VARY 30: notes %u pitches %u chords %u of %u strong",
+                             n, pitches, chords, strong);
+        for (i = 0; i < 8u; i++) web_smk_knob(0, -1), run_ms(30);   /* HITS 0: the sequence back */
+        e->mode[EU_MOTION] = e->mode[EU_HARM] = 0, e->vary = 0;
+        memset(mine, 0, sizeof mine);                   /* a sequence of yours: G A# on 1 and 9 */
+        for (i = 0; i < NSTEP; i++)
+            mine[i].time = ST_REST;
+        mine[0].time = mine[8].time = ST_NOTE, mine[0].n = mine[8].n = 1, mine[0].note[0] = 55, mine[8].note[0] = 58;
+        mine[0].vel = mine[8].vel = 100;
+        memcpy(t->step, mine, sizeof mine);
+        t->p[P_SLEN] = 16;
+        for (i = 0; i < 6u; i++) web_smk_knob(0, 1), run_ms(30);    /* HITS 6: YOUR NOTES */
+        for (i = 0, n = 0; i < 16u; i++)
+            if (t->step[i].time == ST_NOTE && t->step[i].n)
+                n++, ownok &= t->step[i].note[0] == 55u || t->step[i].note[0] == 58u;
+        eu_sub(sub);
+        if (ok && !(n == 6u && ownok && e->key == EU_YOURS && str_eq(sub, "YOUR NOTES")))
+            ok = 0, snprintf(why, sizeof why, "YOUR NOTES: notes %u, only yours %u, key %u '%s'", n, ownok, e->key, sub);
+        for (i = 0; i < 8u; i++) web_smk_knob(0, -1), run_ms(30);
+        if (ok && memcmp(mine, t->step, sizeof mine))
+            ok = 0, snprintf(why, sizeof why, "HITS 0: your sequence not back");
+        if (ok)
+            snprintf(why, sizeof why, "the key %s (%s)", ttl, sub);
+        result("EUCLID on a melodic track: HITS exactly the notes, in the key; MOTION 0 one pitch; HARMONY chords on the "
+               "strong beats; your notes kept; HITS 0 the sequence back", ok, why);
         go_home();
     }
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */

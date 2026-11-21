@@ -1103,7 +1103,7 @@ static void draw_columns(void)
             const char *lb;
             int32_t r;
             uint32_t f = c + (g == GR_EUC2 ? 4u : 0u);
-            if (g != GR_MUT && (!drum_track(TSEL) || !eu_used(f))) {
+            if (g != GR_MUT && !eu_used(f)) {
                 draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
                 continue;
             }

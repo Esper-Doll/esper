@@ -136,6 +136,10 @@ static uint32_t oct_leds(void)
                (menu_step(ui.menu_sel, 1) != menu_get(ui.menu_sel) ? OCT_BREATH : 0u);         /* way it can go */
     if (ui.confirm || act_cols())
         return 1u | (ui.confirm || act_ready() ? OCT_BREATH : 0u);
+#if BOARD_SMK37
+    if (eu_page())                                      /* ESPER: EUCLID: OCT- the variation before, OCT+ a new one */
+        return 1u | OCT_BREATH;
+#endif
     if (mom.n && mom_down())                            /* MOMENTARY: OCT+ keeps the changes */
         return (song.octave < 0 ? 1u : 0u) | OCT_BREATH;
     return (song.octave < 0 ? 1u : 0u) | (song.octave > 0 ? 2u : 0u);
@@ -1836,7 +1840,11 @@ static void ui_input(void)
     if (((pressed >> panel.btn[B_REC]) & 1u) && ui.ly == LAYER_REC)
         ui.rec_t0 |= 2u;                                /* (REC is its layer's button now: its tap is layer_tap's) */
     layer_oct_open(pressed);                            /* (OCT± with a SET layer's button down: it opens now) */
+#if BOARD_SMK37
+    oct = oct_taps(pressed, ui.menu || ui.confirm || act_cols() || name_on() || layer_set_open() || eu_page());
+#else
     oct = oct_taps(pressed, ui.menu || ui.confirm || act_cols() || name_on() || layer_set_open());
+#endif
     oct = layer_oct(pressed, oct);                      /* (a SET layer's OCT-: put back) */
     layer_masks();                                      /* seq.c: keys pressed with a layer's button are its own */
     lay = layer_held();
@@ -2037,6 +2045,10 @@ static void ui_input(void)
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if (act_cols() || layer_set_open())         /* action pages: enter / back (below); SET layers: OCT- */
                 break;
+#if BOARD_SMK37
+            if (eu_page())                              /* ESPER: EUCLID's variations (below) */
+                break;
+#endif
             if ((fm1_in.buttons & both) == both)
                 song.octave = 0;
             else
@@ -2062,6 +2074,10 @@ static void ui_input(void)
         else
             go_home();
     }
+#if BOARD_SMK37
+    else if (eu_page() && oct)                          /* ESPER: EUCLID: OCT+ a new variation, OCT- the one before */
+        eu_variation(oct & 2u ? 1 : -1);
+#endif
     song.grid = (uint8_t)keys_mode();                 /* (seq.c: the keys are the grid's) */
 #if FELUCCA_SLICE
     if (notes && slice_page_on())                       /* SLICES: a key picks the slice it plays */

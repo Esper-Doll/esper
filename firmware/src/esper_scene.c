@@ -1414,6 +1414,58 @@ static uint32_t sc_bus_non(uint32_t send)
     }
     return n;
 }
+/* EUCLID (SEQ > EUCLID, EUCLID 2: esper_gen.c), its picture as JIANT's: DRUM-X each lane a ring (the kick outside), its
+ * hits lit (the lane picked bright, the others dim; ALL: all of them), accents a dot more, ghosts dim, ratchets a dot
+ * outward; melodic one ring of the steps, each note a dot set in by its pitch (higher further in). The playhead goes
+ * round while it plays, the step it is on white */
+static void sc_euclid(uint32_t now)
+{
+    const track_t *t = TSEL;
+    const eu_t *e = &eu[song.sel % NTRK];
+    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), i, l, ph = t->seq_idx % len, drum = (uint32_t)drum_track(t);
+    int32_t cx = 28, cy = 24, lo = 127, hi = 0;
+    (void)now;
+    for (l = 0; l < (drum ? (uint32_t)NLANE : 1u); l++)
+        sc_ring(cx, cy, drum ? 22 - (int32_t)l * 5 / 2 : 21, SC_R1);
+    if (song.playing) {                                  /* the playhead */
+        int32_t a = ((int32_t)(ph * 360u / len) + 270) % 360;
+        sc_line(cx, cy, cx + 23 * esper_sin((a + 90) % 360) / 256, cy + 23 * esper_sin(a) / 256, SC_R2);
+    }
+    for (i = 0; i < len; i++)
+        if (!drum && t->step[i].time == ST_NOTE && t->step[i].n) {
+            lo = t->step[i].note[0] < lo ? t->step[i].note[0] : lo;
+            hi = t->step[i].note[0] > hi ? t->step[i].note[0] : hi;
+        }
+    for (i = 0; i < len; i++) {
+        const step_t *s = &t->step[i];
+        int32_t a = ((int32_t)(i * 360u / len) + 270) % 360, ca = esper_sin((a + 90) % 360), sa = esper_sin(a);
+        int cur = song.playing && i == ph;
+        if (drum) {
+            for (l = 0; l < NLANE; l++) {
+                int32_t r = 22 - (int32_t)l * 5 / 2;
+                uint32_t c, lit = !e->lane || e->lane == l + 1u;
+                if (s->time != ST_NOTE || !((s->hit >> l) & 1u))
+                    continue;
+                c = cur ? SC_WH : s->vel < 64u ? SC_R2 : !lit ? SC_R3 : (s->acc >> l) & 1u ? SC_HOT : SC_TC;
+                sc_px(cx + r * ca / 256, cy + r * sa / 256, c);
+                if ((s->acc >> l) & 1u && lit)
+                    sc_px(cx + (r - 1) * ca / 256, cy + (r - 1) * sa / 256, c);
+                if (step_ratchet(s) > 1u && lit)
+                    sc_px(cx + (r + 1) * ca / 256, cy + (r + 1) * sa / 256, SC_R4);
+            }
+        } else {
+            sc_px(cx + 21 * ca / 256, cy + 21 * sa / 256, s->time == ST_NOTE && s->n ? SC_R4 : s->time == ST_TIE ? SC_R3 : SC_R1);
+            if (s->time == ST_NOTE && s->n) {
+                int32_t r = 17 - (hi > lo ? (s->note[0] - lo) * 12 / (hi - lo) : 6);
+                uint32_t c = cur ? SC_WH : s->flags & SF_SLIDE ? SC_HOT : SC_TC;
+                sc_px(cx + r * ca / 256, cy + r * sa / 256, c);
+                if (s->n > 1u)                           /* (a chord: a dot more) */
+                    sc_px(cx + (r - 2) * ca / 256, cy + (r - 2) * sa / 256, c);
+            }
+        }
+    }
+    sc_disc(cx, cy, 2, e->on ? SC_TC : SC_R2);
+}
 static uint32_t sc_fx_page(void)                 /* the FX ring on screen: 0 FOLD, 1 DELAY, 2 REVERB, 3 CHORUS; 4 none */
 {
     uint32_t g;
@@ -1428,6 +1480,8 @@ static void esper_scene_frame(uint32_t now)
     bn = sc_bus_non(fxp == 2u ? P_REV : fxp == 3u ? P_CHOR : P_DLY);   /* (every frame: the counts kept up) */
     if (fxp < 4u)
         eng = SC_FX0 + fxp;
+    if (eu_page())                                       /* (EUCLID's ring) */
+        eng = SC_FX0 + 5u;
     if (eng != sc.eng || tr != sc.tr) {          /* another scene: from rest */
         for (i = 0; i < 64u; i++)                /* (CHORUS: her pose, at rest) */
             sc_pose[i][0] = 40, sc_pose[i][1] = 50, sc_pose[i][2] = 2;
@@ -1638,6 +1692,7 @@ static void esper_scene_frame(uint32_t now)
     case SC_FX0 + 1u: sc_fx_delay(now); break;
     case SC_FX0 + 2u: sc_fx_reverb(now); break;
     case SC_FX0 + 3u: sc_fx_chorus(now); break;
+    case SC_FX0 + 5u: sc_euclid(now); break;
     default: sc_altar(now); break;
     }
     sc_drops_draw();
