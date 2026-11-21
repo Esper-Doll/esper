@@ -411,7 +411,9 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
 #if BOARD_SMK37
     case F_DTIME: {                                 /* ESPER: a note value's name, or its length at the tempo */
         int32_t i = dtime_named(v);
-        uint32_t ms = (uint32_t)(((uint64_t)60000u * dtime_r14(v) / (uint32_t)(song.g[G_BPM] > 0 ? song.g[G_BPM] : 120)) >> 14);
+        uint32_t q10 = 600000u / (uint32_t)(song.g[G_BPM] > 0 ? song.g[G_BPM] : 120);   /* (a quarter, 0.1 ms: 32 bits,
+                                                  * no 64-bit division on the target) */
+        uint32_t ms = ((q10 * dtime_r14(v)) >> 14) / 10u;
         if (i >= 0) {
             str_cpy(val, DT_NAME[i], 6);
             fmt_named = 1;
