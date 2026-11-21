@@ -1561,8 +1561,8 @@ static int crank_select(void)
  * page of eight, < / > step over the partner. HOME's KNOB 5..8 are MIXER's (LEVEL PAN REV MUTE of the track); with a
  * cranked GURDY, K8 on HOME is the crank (SELECT) */
 static const char *const ESPER_PAIRS[][2] = {
-    {"ENV", "ENV DEST"}, {"LFO", "LFO 2"}, {"FX", "SLICER"}, {"FOLD", "FOLD 2"}, {"DELAY", "DELAY 2"},
-    {"REVERB", "REVERB 2"}, {"CHORUS", "TAPE"}, {"SCL", "CHORD"},
+    {"ENV", "ENV DEST"}, {"LFO", "LFO 2"}, {"FOLD", "FOLD 2"}, {"DELAY", "DELAY 2"},
+    {"REVERB", "REVERB 2"}, {"CHORUS", "CHORUS 2"}, {"SCL", "CHORD"},
     {"EDIT 1", "EDIT 2"}, {"LANES", "LANES 2"}, {"OP1 ENV", "OP2 ENV"}, {"OP3 ENV", "OP4 ENV"}, {"VOICE", "VOICE 2"},
     {"ARP", "ARP 2"}, {"CLOCK", "KEYS"}, {"DRUM LAYER", "DRUM LAYER 2"}, {"DRUM PART", "DRUM PART 2"}, {"DRUM MIX", "DRUM MIX 2"}, {"EUCLID", "EUCLID 2"},
 };

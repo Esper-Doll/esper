@@ -124,8 +124,11 @@ enum {                          /* global parameters */
 #if BOARD_SMK37
     G_RTUNE,                    /* ESPER: the reverb's TUNE, for its waveguides TUBE and STRING (fx.c rev_wave). Appended */
     G_DWOW, G_DTHIN, G_DGRIT, G_DDUCK,   /* ESPER: DELAY 2 (fx.c fx_buses): the echoes' wow, low cut, grit, ducking */
-    G_RPRE, G_RTHIN, G_RGATE, G_RLVL,    /* ESPER: REVERB 2 (fx.c rev_bus): pre-delay, low cut, gate, return level.
-                                          * These eight: a byte each in the header's dead globals (project.c
+    G_RPRE, G_RTHIN, G_RGATE, G_RLVL,    /* ESPER: REVERB 2 (fx.c rev_bus): pre-delay, low cut, gate, return level */
+    G_CFDBK, G_CTYPE, G_CENV,            /* ESPER: CHORUS's own ring (fx.c fx_buses): feedback, CHORUS / FLANGE /
+                                          * ENSEMBLE, depth following the sends' level; */
+    G_CTHIN, G_CTONE, G_CLVL,            /* .. a low cut into it, a high cut out of it, its return level.
+                                          * These fourteen: a byte each in the header's dead globals (project.c
                                           * proj_fx_put) */
 #endif
     G_COUNT

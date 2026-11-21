@@ -40,6 +40,9 @@ static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL", "TUBE", "STRING"
 static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL"};   /* G_RTYPE: the reverb bus's model (fx.c) */
 #endif   /* G_RTYPE: the reverb bus's model (fx.c) */
 static const char *const N_GO[] = {"--", "GO"};
+#if BOARD_SMK37
+static const char *const N_CTYPE[] = {"CHOR", "FLANG", "ENSEM"};   /* ESPER: G_CTYPE (fx.c fx_buses; a value's 5 letters) */
+#endif
 static const char *const N_SLCR[] = {"OFF", "GATE", "STUT"};             /* SL_OFF .. SL_STUT (slicer.c) */
 static const char *const N_SLDIV[] = {"1/8", "1/16", "1/32", "8T", "16T", "32T"};   /* SL_DEN */
 /* GHOULBOX 2.1: HOME > KEYS (seq.c keyboard_block) */
@@ -200,8 +203,13 @@ static const param_desc_t GP[G_COUNT] = {
     [G_RSIZE] = PD("SIZE", F_PCT, 0, 127, 90),
 #endif
     [G_RDAMP] = PD("DAMP", F_PCT, 0, 127, 60),
+#if BOARD_SMK37
+    [G_CRATE] = PD("RATE", F_LFOHZ, 0, 127, 40),   /* ESPER: CHORUS's own ring: the names in full */
+    [G_CDEPTH] = PD("DEPTH", F_PCT, 0, 127, 60),
+#else
     [G_CRATE] = PD("CRT", F_LFOHZ, 0, 127, 40),
     [G_CDEPTH] = PD("CDP", F_PCT, 0, 127, 60),
+#endif
     /* G_MIDI, G_SYNC, G_INFO: the old SYSTEM page's (gone in 1.2), on no page: MIDI's value was never read (its card
      * showed the USB state), SYNC was a placeholder, CPU a reading; the USB state and the CPU load are MENU > SYSTEM >
      * INFO's now (ui_menu.c). Kept: the ids and G_COUNT are fixed by the formats and the protocol */
@@ -250,6 +258,12 @@ static const param_desc_t GP[G_COUNT] = {
     [G_RTHIN] = PD("THIN", F_PCT, 0, 127, 0),      /* .. a low cut into it */
     [G_RGATE] = PD("GATE", F_PCT, 0, 127, 0),      /* .. the tail cut when the sends stop (0: off; more: sooner) */
     [G_RLVL] = PD("LEVEL", F_PCT, 0, 127, 127),    /* .. its return (127: as before) */
+    [G_CFDBK] = PD("FDBK", F_PCT, 0, 127, 0),      /* ESPER: CHORUS: its tap fed back (a flanger's ring) */
+    [G_CTYPE] = PE("TYPE", N_CTYPE, 0),            /* .. CHORUS (as before), FLANGE (0.3..4 ms), ENSEMBLE (three taps) */
+    [G_CENV] = PD("ENV", F_PCT, 0, 127, 0),        /* .. the sends' level deepening it (play harder: more swirl) */
+    [G_CTHIN] = PD("THIN", F_PCT, 0, 127, 0),      /* .. a low cut into it */
+    [G_CTONE] = PD("TONE", F_PCT, 0, 127, 127),    /* .. a high cut out of it (127: none) */
+    [G_CLVL] = PD("LEVEL", F_PCT, 0, 127, 127),    /* .. its return (127: as before) */
 #endif
 };
 
@@ -474,7 +488,8 @@ enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_
        GR_FMOP, GR_FMOP2, GR_FMENV,     /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
        GR_DXA, GR_DXA2, GR_DXB, GR_DXB2, GR_DXM, GR_DXM2,   /* ESPER: DRUM LAYER, DRUM PART, DRUM MIX (ui_drumx.c) */
        GR_MUT, GR_EUC, GR_EUC2,              /* ESPER: MUTATE, EUCLID (esper_gen.c) */
-       GR_EFOLD, GR_EDLY, GR_EREV };         /* ESPER: the FOLD, DELAY and REVERB rings (their scenes: esper_scene.c) */
+       GR_EFOLD, GR_EDLY, GR_EREV, GR_ECHO };   /* ESPER: the FOLD, DELAY, REVERB, CHORUS rings (their scenes:
+                                                 * esper_scene.c) */
 
 typedef struct {
     const char *title;
@@ -495,23 +510,25 @@ static const page_t PAGES[] = {
     /* ESPER: the effects a ring each (8 knobs: a page and its partner, ui_input.c ESPER_PAIRS), with their scene in the
      * window (esper_scene.c): FOLD (fx.c track_fold), DELAY and REVERB (fx.c fx_buses, rev_bus). One layout for all
      * (2026-11-21), the top row the effect itself, the bottom row how it moves and sounds, the last knob what is heard:
-     *   K1 its main knob   FOLD   TIME   SIZE      K5 motion             RATE   WOW    TUNE
-     *   K2 its partner     BIAS   FDBK   PRE       K6 depth / low cut    DEPTH  THIN   THIN
-     *   K3 character       SHAPE  GRIT   TYPE      K7 tone (high cut)    TONE   COLOR  DAMP
-     *   K4 dynamics, sym   SYM    DUCK   GATE      K8 output             MIX    LEVEL  LEVEL
+     *   K1 its main knob   FOLD   TIME   SIZE   DEPTH    K5 motion             RATE   WOW    TUNE   RATE
+     *   K2 its partner     BIAS   FDBK   PRE    FDBK     K6 depth / low cut    DEPTH  THIN   THIN   THIN
+     *   K3 character       SHAPE  GRIT   TYPE   TYPE     K7 tone (high cut)    TONE   COLOR  DAMP   TONE
+     *   K4 dynamics, sym   SYM    DUCK   GATE   ENV      K8 output             MIX    LEVEL  LEVEL  LEVEL
      * K8: MIX on an insert (the track's own sound, dry .. wet), LEVEL on a send bus (its return: the dry sound never
-     * goes through it) */
+     * goes through it). The SLICER is hidden (ui.c page_visible), the FX page (the sends) and TAPE pages of four */
     {"FOLD", FAM_FX, SC_TRACK, GR_EFOLD, {P_ITYPE, P_ED_FX, P_IC, P_IA}},
     {"FOLD 2", FAM_FX, SC_TRACK, GR_NONE, {P_FRATE, P_FDEPTH, P_IB, P_IMIX}},
     {"DELAY", FAM_FX, SC_GLOBAL, GR_EDLY, {G_DTIME, G_DFDBK, G_DGRIT, G_DDUCK}},
     {"DELAY 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_DWOW, G_DTHIN, G_DCOLOR, G_DMIX}},
     {"REVERB", FAM_FX, SC_GLOBAL, GR_EREV, {G_RSIZE, G_RPRE, G_RTYPE, G_RGATE}},   /* TYPE: ROOM / SPRING / HALL / TUBE / STRING */
     {"REVERB 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTUNE, G_RTHIN, G_RDAMP, G_RLVL}},
+    {"CHORUS", FAM_FX, SC_GLOBAL, GR_ECHO, {G_CDEPTH, G_CFDBK, G_CTYPE, G_CENV}},
+    {"CHORUS 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_CRATE, G_CTHIN, G_CTONE, G_CLVL}},
 #else
     {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
     {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, 0xFF}},   /* TYPE: ROOM / SPRING / HALL */
-#endif
     {"CHORUS", FAM_FX, SC_GLOBAL, GR_NONE, {G_CRATE, G_CDEPTH, 0xFF, 0xFF}},
+#endif
     {"TAPE", FAM_FX, SC_GLOBAL, GR_NONE, {G_TAPE, G_CRSH, G_AMB, G_CRKL}},          /* GHOULBOX (tape.c, ambience.c) */
     {"SCL", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_QUANT, P_TRANS}},
     {"CHORD", FAM_SCL, SC_TRACK, GR_CHORD, {P_CHRD, P_VOIC, P_TEMP, 0xFF}},   /* SCL again: the chord keys (chord.c);

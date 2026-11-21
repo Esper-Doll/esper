@@ -602,6 +602,73 @@ static int32_t part_buf[CTL];                            /* a part's block (mix_
 #if BOARD_SMK37
 static int32_t dly_thp, dly_env, dly_off;               /* ESPER, DELAY 2 (fx_buses): THIN's state, DUCK's envelope, */
 static uint32_t dly_wph, dly_fph;                       /* WOW's offset (Q8) and its two sines */
+
+/* ESPER, CHORUS's ring (2026-11-21): TYPE CHORUS (as before: one tap, 9..26 ms), FLANGE (one tap, 0.3..4.6 ms: combs
+ * that sweep), ENSEMBLE (three taps a third of a cycle apart, a faster shimmer on them: a string machine's); FDBK the
+ * first tap fed back into the line (up to x0.89: a flanger's ring); ENV the sends' level deepening the sweep; THIN a
+ * one-pole low cut into it; TONE a one-pole high cut out of it; LEVEL its return. All at their defaults: the chorus as
+ * it was, bit for bit (fx_buses' own code runs). cho_tap0 etc: the scene's too (esper_scene.c) */
+static struct { int32_t type, fb, env, tc, lc, lvl; } cs;
+static int32_t cho_env, cho_thp, cho_lp, cho_last, cho_tap[3];   /* (cho_tap: each tap's delay now, samples; the scene) */
+static uint32_t cho_ph2;
+static int cho_setup(void)                      /* this block's: 1 when the ring is past its defaults */
+{
+    int32_t thin = song.g[G_CTHIN], tone = song.g[G_CTONE];
+    cs.type = clamp(song.g[G_CTYPE], 0, 2);
+    cs.fb = song.g[G_CFDBK] * 230;
+    cs.env = song.g[G_CENV];
+    cs.tc = thin ? 60 + thin * thin / 6 : 0;
+    cs.lc = tone >= 127 ? 0 : 900 + tone * tone * 2;
+    cs.lvl = song.g[G_CLVL] * 258;
+    cho_ph2 += LFO_INC[90];
+    return cs.type || cs.fb || cs.env || cs.tc || cs.lc || song.g[G_CLVL] < 127;
+}
+static inline int32_t cho_read(uint32_t r)      /* the line r (Q8) samples back */
+{
+    uint32_t ri = r >> 8;
+    int32_t f = (int32_t)(r & 255u), c0 = cho_buf[(fx.cho_w - ri) & (CHO_LEN - 1u)];
+    int32_t c1 = cho_buf[(fx.cho_w - ri - 1u) & (CHO_LEN - 1u)];
+    return c0 + (((c1 - c0) * f) >> 8);
+}
+static int32_t cho_ring(int32_t in, int32_t cdepth, uint32_t cinc)   /* a sample: the chorus's wet (as fx_buses adds it) */
+{
+    int32_t a = in < 0 ? -in : in, d = cdepth, y, k;
+    uint32_t r;
+    cho_env += (a - cho_env) >> (a > cho_env ? 5 : 12);
+    if (cs.env)                                  /* ENV */
+        d += clamp((cho_env >> 6) * cs.env >> 6, 0, 762);
+    if (cs.tc) {                                 /* THIN */
+        cho_thp += mulq15(in - cho_thp, cs.tc);
+        in -= cho_thp;
+    }
+    cho_buf[fx.cho_w & (CHO_LEN - 1u)] = (int16_t)clamp((in >> 1) + mulq15(cho_last, cs.fb), -32768, 32767);
+    fx.cho_ph += cinc;
+    if (cs.type == 1) {                          /* FLANGE */
+        r = (12u << 8) + (uint32_t)((osc_sine(fx.cho_ph) + 32768) * (d >> 2) >> 8);
+        y = cho_last = cho_read(r);
+        cho_tap[0] = (int32_t)(r >> 8), cho_tap[1] = cho_tap[2] = 0;
+    } else if (cs.type == 2) {                   /* ENSEMBLE */
+        int32_t sh = (osc_sine(cho_ph2) * (d >> 3)) >> 15, s = 0;
+        for (k = 0; k < 3; k++) {
+            r = (400u << 8) + (uint32_t)clamp((((osc_sine(fx.cho_ph + (uint32_t)k * 0x55555555u) + 32768) * (d * 2 / 3)) >> 8) + sh * 256, 0, 1500 << 8);
+            cho_tap[k] = (int32_t)(r >> 8);
+            y = cho_read(r);
+            if (!k)
+                cho_last = y;
+            s += y;
+        }
+        y = (s * 21845) >> 15;
+    } else {                                     /* CHORUS */
+        r = (400u << 8) + (uint32_t)((osc_sine(fx.cho_ph) + 32768) * d >> 8);
+        y = cho_last = cho_read(r);
+        cho_tap[0] = (int32_t)(r >> 8), cho_tap[1] = cho_tap[2] = 0;
+    }
+    fx.cho_w++;
+    y <<= 1;
+    if (cs.lc)                                   /* TONE */
+        y = cho_lp += mulq15(y - cho_lp, cs.lc);
+    return song.g[G_CLVL] >= 127 ? y : mulq15(y, cs.lvl);
+}
 /* ESPER, REVERB 2 (2026-11-21), round whichever model runs: into it a low cut (THIN, one pole, up to ~600 Hz) and a
  * pre-delay (PRE, 0..92 ms, a line of its own in the pool); out of it a gate (GATE: once the sends fall quiet the tail
  * is held a while, ~0.6 s at 1 .. ~20 ms at 127, then shut in ~5 ms) and its return level (LEVEL, 127 as before).
@@ -672,6 +739,7 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
      * echoes' pitch bends), THIN a one-pole low cut in the loop (each echo thinner, up to ~450 Hz), GRIT the loop
      * driven into the soft clip and its low bits dropped (each echo dirtier), DUCK the echoes pushed down while the
      * sends play (an envelope of them, fast up, ~0.3 s down) */
+    int cx = cho_setup();                               /* (CHORUS's ring: any knob off its default) */
     int32_t wow = song.g[G_DWOW], thin = song.g[G_DTHIN], grit = song.g[G_DGRIT], duck = song.g[G_DDUCK];
     int32_t tc = thin ? 40 + thin * thin / 8 : 0, gg = 256 + grit * 12, gsh = grit >> 4, off0 = dly_off, off1, dg;
     if (fv > 127 && col > 3700)                         /* past 100 %: the loop darkens to ~800 Hz at 160 whatever */
@@ -691,6 +759,12 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
     for (i = 0; i < n; i++) {
         int32_t y = 0, x, r;
         /* chorus: modulated short delay, 5..15 ms */
+#if BOARD_SMK37
+        if (cx) {                                       /* ESPER: CHORUS's ring past its defaults (cho_ring) */
+            y += cho_ring(cho_in[i], cdepth, cinc);
+            goto delay;
+        }
+#endif
         cho_buf[fx.cho_w & (CHO_LEN - 1u)] = (int16_t)clamp(cho_in[i] >> 1, -32768, 32767);
         fx.cho_ph += cinc;
         r = (400 << 8) + ((osc_sine(fx.cho_ph) + 32768) * cdepth >> 8);   /* Q8 delay: read between samples */
@@ -701,6 +775,9 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
             y += (c0 + (((c1 - c0) * f) >> 8)) << 1;
         }
         fx.cho_w++;
+#if BOARD_SMK37
+    delay:
+#endif
         /* delay with a low-passed feedback */
 #if BOARD_SMK37
         if (wow) {                                      /* (WOW: read between samples, the point moving) */

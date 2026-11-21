@@ -182,32 +182,35 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #endif
 typedef union { uint32_t align; uint8_t raw[PROJ_STORE_SIZE]; } project_store_t;
 #if BOARD_SMK37
-_Static_assert(PROJ_NG == 27u && G_COUNT == PROJ_NG + 15u, "FUN7 globals retain original IDs; GHOULBOX's six, ESPER's RTUNE and DELAY 2 / REVERB 2 in the tail");
+_Static_assert(PROJ_NG == 27u && G_COUNT == PROJ_NG + 21u, "FUN7 globals retain original IDs; GHOULBOX's six, ESPER's RTUNE and FX rings in the tail");
 _Static_assert(P_FDEPTH + 1u == P_E0 && P_FRATE + 1u == P_FDEPTH, "ESPER: FOLD's motion just before P_E0 (P_NSTORE)");
 /* ESPER (2026-11-21): the project is full to its last byte, so the effects' new settings live where nothing was:
- *   - DELAY 2 and REVERB 2 (G_DWOW .. G_RLVL), a byte each (value + 1; 0: none stored, the default) in the header's
- *     words of four globals that are only ever 0 (G_INFO, the CPU reading; G_ENGGO, G_CLRSEQ, G_INITSND, buttons:
- *     their ranges are 0..0, loading clamps them back to 0);
+ *   - DELAY 2, REVERB 2 and CHORUS's ring (G_DWOW .. G_CLVL, fourteen), a byte each (value + 128; under 128: none
+ *     stored, the default) in the header's words of seven globals nothing keeps (G_INFO, the old CPU reading; G_NAME;
+ *     G_LOAD, G_SAVE, G_ENGGO, G_CLRSEQ, G_INITSND, buttons: 0 or 1 at most, never 128 or more; loading puts them back
+ *     to 0);
  *   - FOLD's RATE and DEPTH (P_FRATE, P_FDEPTH), not among the parameter bytes (a project stores P_NSTORE), in bit 7
  *     of a track's FM6 patch bytes 1..14 (patch bytes are 0..127: every load masks bit 7 off), byte 0's bit 7 the mark
  *     that they and FOLD 2's SYM TONE SHAPE (P_IA P_IB P_IC, Felucca 1.5's reserved ids) are stored: a project without
  *     it gets their defaults (its P_IA..P_IC hold the old reserved defaults, not settings) */
-static const uint8_t PROJ_FX_G[4] = {G_INFO, G_ENGGO, G_CLRSEQ, G_INITSND};
+#define PROJ_NFX 14u                             /* G_DWOW .. G_CLVL */
+static const uint8_t PROJ_FX_G[7] = {G_INFO, G_ENGGO, G_CLRSEQ, G_INITSND, G_NAME, G_LOAD, G_SAVE};
+_Static_assert(G_CLVL + 1u - G_DWOW == PROJ_NFX && PROJ_NFX <= 2u * sizeof PROJ_FX_G, "ESPER: the FX bytes");
 static void proj_fx_put(uint8_t *b, const int16_t *g)
 {
     uint32_t k;
-    for (k = 0; k < 8u; k++)
-        b[8u + 2u * PROJ_FX_G[k / 2u] + (k & 1u)] = (uint8_t)(clamp(g[G_DWOW + k], 0, 127) + 1);
+    for (k = 0; k < PROJ_NFX; k++)
+        b[8u + 2u * PROJ_FX_G[k / 2u] + (k & 1u)] = (uint8_t)(clamp(g[G_DWOW + k], 0, 127) + 128);
 }
 static void proj_fx_get(int16_t *g, const uint8_t *b)
 {
     uint32_t k;
-    for (k = 0; k < 8u; k++) {
+    for (k = 0; k < PROJ_NFX; k++) {
         uint8_t v = b[8u + 2u * PROJ_FX_G[k / 2u] + (k & 1u)];
-        if (v)
-            g[G_DWOW + k] = (int16_t)(v > 128u ? 127u : v - 1u);
+        if (v >= 128u)
+            g[G_DWOW + k] = (int16_t)(v - 128u);
     }
-    for (k = 0; k < 4u; k++)
+    for (k = 0; k < sizeof PROJ_FX_G; k++)
         g[PROJ_FX_G[k]] = 0;
 }
 static void proj_fold_put(uint8_t *pt, const int16_t *p)   /* pt: a track's patch, written */

@@ -342,7 +342,7 @@ static int esper_ring_page(void)                 /* the pages the ring draws (th
     case GR_TRK:
     case GR_DXA: case GR_DXA2: case GR_DXB: case GR_DXB2: case GR_DXM: case GR_DXM2:   /* (the drum editor: 8 each) */
     case GR_MUT: case GR_EUC: case GR_EUC2:                 /* (MUTATE, EUCLID) */
-    case GR_EFOLD: case GR_EDLY: case GR_EREV:             /* (the effects' rings) */
+    case GR_EFOLD: case GR_EDLY: case GR_EREV: case GR_ECHO:   /* (the effects' rings) */
         return 1;
     default:
         return 0;

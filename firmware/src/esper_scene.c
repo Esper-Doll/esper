@@ -70,10 +70,12 @@ static int32_t sc_sinr(int32_t ms, int32_t div)  /* round(sin(ms / div)) of the 
 }
 
 /* ------------------------------------------------------------- drawing --- */
+static int8_t sc_clip[4] = {0, 0, SC_W - 1, SC_H - 1};   /* (x0 y0 x1 y1: CHORUS's ghosts, inside their mirrors) */
+static uint8_t sc_sparse;                        /* (1: every other pixel: a ghost THIN made thin) */
 static void sc_px(int32_t x, int32_t y, uint32_t c)
 {
     uint8_t *b;
-    if ((uint32_t)x >= SC_W || (uint32_t)y >= SC_H)
+    if (x < sc_clip[0] || y < sc_clip[1] || x > sc_clip[2] || y > sc_clip[3] || (sc_sparse && ((x + y) & 1)))
         return;
     b = &sc_buf[y][x >> 1];
     *b = (uint8_t)(x & 1 ? (*b & 0x0Fu) | c << 4 : (*b & 0xF0u) | c);
@@ -171,36 +173,37 @@ typedef struct { sc_pt h, n, hip, kl, kr, fl, fr, el, hl, er, hr; uint8_t eye; }
 static sc_pt P(int32_t x, int32_t y) { sc_pt p = {x * 256, y * 256}; return p; }
 static void sc_lineq(sc_pt a, sc_pt b, uint32_t c) { sc_line(sc_rd(a.x), sc_rd(a.y), sc_rd(b.x), sc_rd(b.y), c); }
 /* white, the silhouette reads: skirt, boots, a head block with side bangs, one black eye (two shut when she winces),
- * an iron collar; d her facing (1 right, -1 left). Returns her head (pixels) */
+ * an iron collar; d her facing (1 right, -1 left). Returns her head (pixels). (sc_wh: her colour; a ghost's not white) */
+static uint32_t sc_wh = SC_WH;
 static sc_pt sc_girl(const sc_fig_t *f, int32_t d)
 {
     int32_t j, i, x, y, hx = sc_rd(f->hip.x), hy = sc_rd(f->hip.y), nx = sc_rd(f->n.x), ny = sc_rd(f->n.y);
     static const char *const H[5] = {" xxx ", "xxxxx", "xxxxx", "xxxxx", " xxx "};
     sc_pt r;
-    sc_lineq(f->n, f->hip, SC_WH);
+    sc_lineq(f->n, f->hip, sc_wh);
     for (j = 0; j < 3; j++)
-        sc_line(hx - j - 1, hy + j, hx + j + 1, hy + j, SC_WH);
+        sc_line(hx - j - 1, hy + j, hx + j + 1, hy + j, sc_wh);
     {
         sc_pt hl = {f->hip.x, f->hip.y + 512};
         const sc_pt *ft[2] = {&f->fl, &f->fr};
-        sc_lineq(hl, f->kl, SC_WH), sc_lineq(f->kl, f->fl, SC_WH);
-        sc_lineq(hl, f->kr, SC_WH), sc_lineq(f->kr, f->fr, SC_WH);
+        sc_lineq(hl, f->kl, sc_wh), sc_lineq(f->kl, f->fl, sc_wh);
+        sc_lineq(hl, f->kr, sc_wh), sc_lineq(f->kr, f->fr, sc_wh);
         for (j = 0; j < 2; j++) {
             x = sc_rd(ft[j]->x), y = sc_rd(ft[j]->y);
-            sc_px(x, y, SC_WH), sc_px(x + 1, y, SC_WH), sc_px(x, y - 1, SC_WH), sc_px(x + 1, y - 1, SC_WH);
+            sc_px(x, y, sc_wh), sc_px(x + 1, y, sc_wh), sc_px(x, y - 1, sc_wh), sc_px(x + 1, y - 1, sc_wh);
         }
     }
-    sc_lineq(f->n, f->el, SC_WH), sc_lineq(f->el, f->hl, SC_WH);
+    sc_lineq(f->n, f->el, sc_wh), sc_lineq(f->el, f->hl, sc_wh);
     {
         sc_pt n1 = {f->n.x, f->n.y + 256};
-        sc_lineq(n1, f->er, SC_WH), sc_lineq(f->er, f->hr, SC_WH);
+        sc_lineq(n1, f->er, sc_wh), sc_lineq(f->er, f->hr, sc_wh);
     }
     x = sc_rd(f->h.x), y = sc_rd(f->h.y);
     for (j = 0; j < 5; j++)
         for (i = 0; i < 5; i++)
             if (H[j][i] == 'x')
-                sc_px(x - 2 + i, y - 2 + j, SC_WH);
-    sc_px(x - 3 * d, y - 1, SC_WH), sc_px(x - 3 * d, y, SC_WH), sc_px(x - 4 * d, y + 1, SC_WH), sc_px(x - 4 * d, y + 2, SC_WH);
+                sc_px(x - 2 + i, y - 2 + j, sc_wh);
+    sc_px(x - 3 * d, y - 1, sc_wh), sc_px(x - 3 * d, y, sc_wh), sc_px(x - 4 * d, y + 1, sc_wh), sc_px(x - 4 * d, y + 2, sc_wh);
     if (f->eye)
         sc_px(x + d, y, SC_BK);
     else
@@ -1278,6 +1281,77 @@ static void sc_fx_reverb(uint32_t now)
     sc_head_out(hd);
 }
 
+/* CHORUS: the mirrors. She dances before gothic mirrors; in them her ghosts dance what she danced a moment ago, each
+ * as late as its tap of the chorus is (fx.c: the tap's delay, its sweep the chorus's own LFO, fx.cho_ph, deepened by
+ * ENV as fx.c deepens it), drifting with the sweep: the copies sliding out of step is what a chorus is. CHORUS one
+ * mirror, one ghost; FLANGE one mirror, the ghost close on her heels and the glass striped by the comb the flanger
+ * makes (the stripes' spacing its delay, sweeping); ENSEMBLE three mirrors, three ghosts a third of a cycle apart.
+ * FDBK trails fainter ghosts behind (twice, three times as late), THIN makes them thin, TONE dims them, LEVEL is how
+ * bright they are (0: empty glass). Her pose is kept a step at a time (sc_pose: 64 steps, ~1 s) for the ghosts */
+static int8_t sc_pose[64][3];                    /* each step's left arm, right arm (degrees / 2), lean */
+static uint8_t sc_pi;
+static void sc_dancer(int32_t hx, int32_t d, int32_t A, int32_t B, int32_t lean, sc_pt *hd)
+{
+    sc_pt s = sc_shoulder(hx, d, lean), h1, h2;
+    h1.x = s.x + d * 9 * esper_cos(A), h1.y = s.y + 9 * esper_sin(A);
+    h2.x = s.x + d * 9 * esper_cos(B), h2.y = s.y + 256 + 9 * esper_sin(B);
+    *hd = sc_stand(hx, d, h1, h2, lean, 0);
+}
+static void sc_fx_chorus(uint32_t now)
+{
+    static const int8_t MX[3][3] = {{24, 50, 0}, {24, 50, 0}, {19, 29, 0}};   /* (a mirror's x0, x1) */
+    int32_t type = clamp(song.g[G_CTYPE], 0, 2), fb = song.g[G_CFDBK], thin = song.g[G_CTHIN], tone = song.g[G_CTONE];
+    int32_t lvl = song.g[G_CLVL], d = song.g[G_CDEPTH] * 6, nm = type == 2 ? 3 : 1, m, g, k;
+    uint32_t on = sc.held != 0, ph = fx.cho_ph;
+    sc_pt hd;
+    if (song.g[G_CENV])
+        d += clamp((cho_env >> 6) * song.g[G_CENV] >> 6, 0, 762);
+    sc_floor();
+    for (m = 0; m < nm; m++) {                   /* the mirrors */
+        int32_t x0 = type == 2 ? 19 + m * 12 : MX[type][0], x1 = type == 2 ? 29 + m * 12 : MX[type][1], cx = (x0 + x1) / 2;
+        int32_t top = type == 2 ? 12 : 10, lag, tap, sway;
+        sc_rect(x0, top, x1 - x0 + 1, 43 - top, SC_R1);   /* the glass */
+        sc_line(x0, top, cx, top - (x1 - x0) / 2, SC_R3), sc_line(x1, top, cx, top - (x1 - x0) / 2, SC_R3);
+        sc_line(x0 - 1, top, x0 - 1, 43, SC_R3), sc_line(x1 + 1, top, x1 + 1, 43, SC_R2), sc_line(x0 - 1, 43, x1 + 1, 43, SC_R4);
+        if (type == 2)                           /* the tap's delay, as fx.c sweeps it (samples) */
+            tap = 400 + (int32_t)((((int64_t)osc_sine(ph + (uint32_t)m * 0x55555555u) + 32768) * (d * 2 / 3)) >> 16);
+        else if (type == 1)
+            tap = 12 + (int32_t)((((int64_t)osc_sine(ph) + 32768) * (d >> 2)) >> 16);
+        else
+            tap = 400 + (int32_t)((((int64_t)osc_sine(ph) + 32768) * d) >> 16);
+        if (type == 1) {                         /* FLANGE: the comb on the glass, its teeth the delay apart */
+            int32_t sp = 2 + tap / 24, x;
+            for (x = x0 + (int32_t)(now / 40u) % sp; x <= x1; x += sp)
+                sc_line(x, top + 1, x, 42, SC_R2);
+        }
+        lag = type == 1 ? 1 + tap / 60 : tap / 50;   /* (steps of 17 ms: the ghost as late as the tap, slowed to be seen) */
+        sway = esper_sin((int32_t)(((uint64_t)(ph + (uint32_t)m * 0x55555555u) * 360u) >> 32)) * (d / 64 + 1) / 256;
+        if (!lvl)
+            continue;
+        sc_clip[0] = (int8_t)x0, sc_clip[1] = (int8_t)(top - (x1 - x0) / 2 + 1), sc_clip[2] = (int8_t)x1, sc_clip[3] = 42;
+        sc_sparse = thin > 64;
+        for (g = (fb + 42) / 43; g >= 0; g--) {  /* the trail first (FDBK: up to three), the ghost on top */
+            const int8_t *P0 = sc_pose[(sc_pi - (uint32_t)(lag * (g + 1)) - 1u) & 63u];
+            uint32_t c = g ? SC_R2 : on ? SC_TC : SC_R4;
+            if (!g && (tone < 64 || lvl < 64))
+                c = c == SC_TC ? SC_R4 : SC_R3;
+            if (!g && tone < 24)
+                c = SC_R2;
+            sc_wh = c;
+            sc_dancer(cx + sway - g * 2, -1, P0[0] * 2, P0[1] * 2, P0[2], &hd);
+            sc_wh = SC_WH;
+        }
+        sc_sparse = 0;
+        sc_clip[0] = 0, sc_clip[1] = 0, sc_clip[2] = SC_W - 1, sc_clip[3] = SC_H - 1;
+    }
+    if (type != 2)
+        sc_skull(35, 0, on ? SC_R5 : SC_R3, 1);
+    k = (int32_t)((sc_pi - 1u) & 63u);
+    sc_dancer(10, 1, sc_pose[k][0] * 2, sc_pose[k][1] * 2, sc_pose[k][2], &hd);   /* she, now */
+    sc_candle(3, 44, now), sc_candle(53, 44, now);
+    sc_head_out(hd);
+}
+
 static void sc_altar(uint32_t now)               /* any other engine: an empty altar, candles burning */
 {
     sc_floor();
@@ -1320,21 +1394,23 @@ static uint32_t sc_bus_non(uint32_t send)
     }
     return n;
 }
-static uint32_t sc_fx_page(void)                 /* the FX ring on screen: 0 FOLD, 1 DELAY, 2 REVERB; 3 none */
+static uint32_t sc_fx_page(void)                 /* the FX ring on screen: 0 FOLD, 1 DELAY, 2 REVERB, 3 CHORUS; 4 none */
 {
     uint32_t g;
     if (ui.home || ui.menu || page_over)
-        return 3u;
+        return 4u;
     g = cur_page()->graph;
-    return g == GR_EFOLD ? 0u : g == GR_EDLY ? 1u : g == GR_EREV ? 2u : 3u;
+    return g == GR_EFOLD ? 0u : g == GR_EDLY ? 1u : g == GR_EREV ? 2u : g == GR_ECHO ? 3u : 4u;
 }
 static void esper_scene_frame(uint32_t now)
 {
     uint32_t tr = song.sel % NTRK, eng = TSEL->eng_req % NENGINES, n, i, pc = 0, held, non, fxp = sc_fx_page(), bn;
-    bn = sc_bus_non(fxp == 2u ? P_REV : P_DLY);  /* (every frame: the counts kept up) */
-    if (fxp < 3u)
+    bn = sc_bus_non(fxp == 2u ? P_REV : fxp == 3u ? P_CHOR : P_DLY);   /* (every frame: the counts kept up) */
+    if (fxp < 4u)
         eng = SC_FX0 + fxp;
     if (eng != sc.eng || tr != sc.tr) {          /* another scene: from rest */
+        for (i = 0; i < 64u; i++)                /* (CHORUS: her pose, at rest) */
+            sc_pose[i][0] = 40, sc_pose[i][1] = 50, sc_pose[i][2] = 2;
         memset(&sc, 0, sizeof sc);
         memset(sc_drops, 0, sizeof sc_drops), memset(sc_puffs, 0, sizeof sc_puffs);
         sc.eng = (uint8_t)eng, sc.tr = (uint8_t)tr, sc.last = now, sc.t = now - 10000u;
@@ -1357,6 +1433,9 @@ static void esper_scene_frame(uint32_t now)
         }
     } else if (eng == SC_FX0) {                  /* FOLD: the selected track's notes */
         if (non)
+            sc.t = now, sc_pulse = 1;
+    } else if (eng == SC_FX0 + 3u) {             /* CHORUS: a note sent, her arms flung up */
+        if (bn)
             sc.t = now, sc_pulse = 1;
     } else if (eng == ENGI_DRUM) {
         for (i = 0; i < NLANE; i++)
@@ -1492,6 +1571,22 @@ static void esper_scene_frame(uint32_t now)
             if (sc_chance(1311))
                 sc_add(sc_drops, Q(26), Q(13), sc_r(103) - 51, -77, 30, 0);
             break;
+        case SC_FX0 + 3u: {                      /* CHORUS: she dances; each step's pose kept for the ghosts */
+            int32_t A, B, L;
+            if (held)
+                sc.s = (sc.s + 9) % 360;
+            if (since < 150u)
+                A = -70, B = -110, L = 0;
+            else if (held)
+                A = -40 + 60 * esper_sin(sc.s) / 256, B = -140 - 60 * esper_sin(sc.s + 90) / 256, L = 5 * esper_sin(sc.s / 2) / 256;
+            else
+                A = 80, B = 100, L = 2;
+            sc_pose[sc_pi & 63u][0] = (int8_t)(A / 2), sc_pose[sc_pi & 63u][1] = (int8_t)(B / 2), sc_pose[sc_pi & 63u][2] = (int8_t)L;
+            sc_pi = (uint8_t)((sc_pi + 1u) & 63u);
+            if (sc_chance(held ? 1311 : 300))
+                sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt, sc_r(103) - 51, -77, 30, 0);
+            break;
+        }
         case SC_FX0:                             /* FOLD: the wave runs while a note sounds */
             if (held)
                 sc.a = (sc.a + Q(4)) % Q(360);
@@ -1522,6 +1617,7 @@ static void esper_scene_frame(uint32_t now)
     case SC_FX0: sc_fx_fold(now); break;
     case SC_FX0 + 1u: sc_fx_delay(now); break;
     case SC_FX0 + 2u: sc_fx_reverb(now); break;
+    case SC_FX0 + 3u: sc_fx_chorus(now); break;
     default: sc_altar(now); break;
     }
     sc_drops_draw();

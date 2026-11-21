@@ -1446,8 +1446,23 @@ int main(int argc, char **argv)
                 pt += yt[i] > 0 && yt[i + 1] <= 0;
                 pd += yd[i] > 0 && yd[i + 1] <= 0;
             }
-            ct = sbt / (sqrtf(sbb * stt) + 1e-12f);
-            cd = sbd / (sqrtf(sbb * sdd) + 1e-12f);
+            /* (2026-11-21: the best match over a period of shifts, not sample by sample: the two takes' oscillators start
+             * where the run left them, so a plain correlation measured their phase, and the result moved with any test
+             * before it taking a few ms more or less) */
+            {
+                int32_t lag;
+                (void)sbt, (void)sbd;
+                ct = cd = -1.0f;
+                for (lag = -220; lag <= 220; lag++) {
+                    float at = 0, ad = 0;
+                    for (i = 220u; i < 4190u; i++) {
+                        at += yb[i] * yt[(int32_t)i + lag];
+                        ad += yb[i] * yd[(int32_t)i + lag];
+                    }
+                    at /= sqrtf(sbb * stt) + 1e-12f, ad /= sqrtf(sbb * sdd) + 1e-12f;
+                    ct = at > ct ? at : ct, cd = ad > cd ? ad : cd;
+                }
+            }
             snprintf(why, sizeof why, "like B: top %.3f, bottom %.3f; crossings in 50 ms top %.0f, bottom %.0f", ct, cd, pt, pd);
             result("pads: the bottom row leans to B (at its own pitch, not an octave down)",
                    cd > ct + 0.1f && pd > pt * 0.7f, why);
@@ -1759,10 +1774,11 @@ int main(int argc, char **argv)
         run_ms(200);
     }
     {   /* ESPER, 2026-11-21: the effects a ring each, FOLD 2 / DELAY 2 / REVERB 2 heard, kept by a project */
-        static const char *const R[3][2] = {{"FOLD", "FOLD 2"}, {"DELAY", "DELAY 2"}, {"REVERB", "REVERB 2"}};
+        static const char *const R[4][2] = {{"FOLD", "FOLD 2"}, {"DELAY", "DELAY 2"}, {"REVERB", "REVERB 2"},
+                                            {"CHORUS", "CHORUS 2"}};
         uint32_t r, pg, k, ok = 1;
         char why[160];
-        for (r = 0; r < 3u; r++) {
+        for (r = 0; r < 4u; r++) {
             uint32_t p2;
             for (pg = 0; pg < NPAGES && !str_eq(PAGES[pg].title, R[r][0]); pg++)
                 ;
@@ -1771,11 +1787,15 @@ int main(int argc, char **argv)
             for (k = 0; ok && k < 4u; k++)
                 ok = PAGES[pg].id[k] != 0xFF && PAGES[p2].id[k] != 0xFF;
         }
-        result("FX rings: FOLD, DELAY and REVERB each a ring of 8 (a page and its partner)", ok, 0);
+        for (pg = 0; pg < NPAGES && PAGES[pg].graph != GR_SLCR; pg++)
+            ;
+        ok = ok && pg < NPAGES && !page_visible(pg) && sl_mode(&trk[0]) == SL_OFF;
+        result("FX rings: FOLD, DELAY, REVERB and CHORUS each a ring of 8 (a page and its partner); no SLICER", ok, 0);
         {   /* one layout (params.c): K1 the main knob, K7 the tone, K8 the output (MIX on the insert, LEVEL on a bus) */
-            static const uint8_t K1[3] = {P_ITYPE, G_DTIME, G_RSIZE}, K7[3] = {P_IB, G_DCOLOR, G_RDAMP}, K8[3] = {P_IMIX, G_DMIX, G_RLVL};
+            static const uint8_t K1[4] = {P_ITYPE, G_DTIME, G_RSIZE, G_CDEPTH}, K7[4] = {P_IB, G_DCOLOR, G_RDAMP, G_CTONE};
+            static const uint8_t K8[4] = {P_IMIX, G_DMIX, G_RLVL, G_CLVL};
             ok = 1;
-            for (r = 0; r < 3u; r++) {
+            for (r = 0; r < 4u; r++) {
                 uint32_t p2;
                 for (pg = 0; pg < NPAGES && !str_eq(PAGES[pg].title, R[r][0]); pg++)
                     ;
@@ -1824,22 +1844,27 @@ int main(int argc, char **argv)
         {   /* DELAY 2 and REVERB 2 on the buses: a burst into the delay or the reverb, the wet over 0.6 s, from silence,
              * each knob against its default; the defaults bit for bit as the buses were (no knob: rev_run straight) */
             static int32_t ci[CTL], di[CTL], ri[CTL], w[CTL];
-            static float ref[2][830 * CTL], var[830 * CTL];
-            static const uint8_t G[8] = {G_DWOW, G_DTHIN, G_DGRIT, G_DDUCK, G_RPRE, G_RTHIN, G_RGATE, G_RLVL};
-            static const int16_t V[8] = {127, 127, 127, 127, 100, 127, 127, 0};
-            float d[8], e[2] = {0, 0};
+            static float ref[3][830 * CTL], var[830 * CTL];
+            #define NK 15u                          /* (the knobs tried, each against its bus's defaults) */
+            static const uint8_t G[NK] = {G_DWOW, G_DTHIN, G_DGRIT, G_DDUCK, G_RPRE, G_RTHIN, G_RGATE, G_RLVL,
+                                          G_CFDBK, G_CTYPE, G_CTYPE, G_CENV, G_CTHIN, G_CTONE, G_CLVL};
+            static const int16_t V[NK] = {127, 127, 127, 127, 100, 127, 127, 0, 127, 1, 2, 127, 127, 10, 0};
+            static const uint8_t BUS[NK] = {0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2};
+            float d[NK], e[3] = {0, 0, 0};
             int16_t gk[G_COUNT];
             uint32_t pass, blk, i, nb = 830u, same = 1;
             int32_t ns = 1;
             memcpy(gk, song.g, sizeof gk);
             song.g[G_DTIME] = 2, song.g[G_DFDBK] = 90, song.g[G_RTYPE] = 0, song.g[G_RSIZE] = 100;
-            for (pass = 0; pass < 11u; pass++) {    /* 0, 1: the defaults (delay, reverb); 2..9 a knob each; 10: plain */
-                uint32_t bus = pass < 2u ? pass : pass < 10u ? (pass - 2u) / 4u : 1u;
-                for (k = 0; k < 8u; k++)
+            song.g[G_CDEPTH] = 80, song.g[G_CRATE] = 60;
+            for (pass = 0; pass < NK + 4u; pass++) {   /* 0..2: the defaults (delay, reverb, chorus); a knob each; plain */
+                uint32_t kn = pass - 3u, bus = pass < 3u ? pass : pass < NK + 3u ? BUS[kn] : 1u;
+                for (k = 0; k < NK; k++)
                     song.g[G[k]] = GP[G[k]].def;
-                if (pass >= 2u && pass < 10u)
-                    song.g[G[pass - 2u]] = V[pass - 2u];
+                if (pass >= 3u && pass < NK + 3u)
+                    song.g[G[kn]] = V[kn];
                 memset(dly_buf, 0, sizeof dly_buf), memset(rv_pre, 0, sizeof rv_pre), memset(cho_buf, 0, sizeof cho_buf);
+                cho_env = cho_thp = cho_lp = cho_last = 0, cho_ph2 = 0;
                 rev_clear(), hall_clear();
                 fx.dly_w = fx.cho_w = fx.cho_ph = 0, fx.dly_lp = 0, fx.rtype = 0;
                 for (k = 0; k < 4u; k++) fx.comb_i[k] = 0;
@@ -1850,34 +1875,38 @@ int main(int argc, char **argv)
                 for (blk = 0; blk < nb; blk++) {
                     for (i = 0; i < CTL; i++) {
                         int32_t x = blk < 60u ? (int32_t)((noise32(&ns) >> 20) & 4095u) * 4 - 8192 : 0;
-                        ci[i] = 0, di[i] = bus == 0u ? x * 2 : 0, ri[i] = bus == 1u ? x * 2 : 0, w[i] = 0;
+                        ci[i] = bus == 2u ? x * 2 : 0, di[i] = bus == 0u ? x * 2 : 0, ri[i] = bus == 1u ? x * 2 : 0, w[i] = 0;
                     }
-                    if (pass == 10u) {                  /* plain: the old buses' reverb */
+                    if (pass == NK + 3u) {              /* plain: the old buses' reverb */
                         for (i = 0; i < CTL; i++) w[i] = 0;
                         rev_run(0, ri, w, CTL);
                     } else
                         fx_buses(ci, di, ri, w, CTL);
                     for (i = 0; i < CTL; i++) {
                         float y = (float)w[i];
-                        if (pass < 2u) ref[pass][blk * CTL + i] = y, e[pass] += y * y;
+                        if (pass < 3u) ref[pass][blk * CTL + i] = y, e[pass] += y * y;
                         else var[blk * CTL + i] = y;
-                        if (pass == 10u) same = same && y == ref[1][blk * CTL + i];
+                        if (pass == NK + 3u) same = same && y == ref[1][blk * CTL + i];
                     }
                 }
-                if (pass >= 2u && pass < 10u) {
+                if (pass >= 3u && pass < NK + 3u) {
                     float dd = 0;
                     for (i = 0; i < nb * CTL; i++)
                         dd += (var[i] - ref[bus][i]) * (var[i] - ref[bus][i]);
-                    d[pass - 2u] = sqrtf(dd / (e[bus] + 1e-6f));
+                    d[kn] = sqrtf(dd / (e[bus] + 1e-6f));
                 }
             }
             memcpy(song.g, gk, sizeof gk);
-            ok = same && e[0] > 0 && e[1] > 0;
-            for (k = 0; k < 8u; k++)
+            ok = same && e[0] > 0 && e[1] > 0 && e[2] > 0;
+            for (k = 0; k < NK; k++)
                 ok = ok && d[k] > 0.05f;
             snprintf(why, sizeof why, "apart: WOW %.2f THIN %.2f GRIT %.2f DUCK %.2f | PRE %.2f THIN %.2f GATE %.2f LEVEL0 %.2f%s",
                      d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], same ? "" : "; defaults NOT as before");
             result("DELAY 2 / REVERB 2: every knob heard; at their defaults the reverb as before", ok && d[7] > 0.95f, why);
+            snprintf(why, sizeof why, "apart: FDBK %.2f FLANGE %.2f ENSMBL %.2f ENV %.2f THIN %.2f TONE %.2f LEVEL0 %.2f",
+                     d[8], d[9], d[10], d[11], d[12], d[13], d[14]);
+            result("CHORUS ring: every knob heard (FDBK TYPE ENV THIN TONE LEVEL)", ok && d[14] > 0.95f, why);
+            #undef NK
         }
         {   /* a project keeps them: pack, unpack; and one without the mark gets FOLD 2's defaults */
             static project_t q, q2;
@@ -1886,13 +1915,26 @@ int main(int argc, char **argv)
             memcpy(gk, song.g, sizeof gk), memcpy(pk, trk[1].p, sizeof pk);
             song.g[G_DWOW] = 11, song.g[G_DTHIN] = 22, song.g[G_DGRIT] = 33, song.g[G_DDUCK] = 44;
             song.g[G_RPRE] = 55, song.g[G_RTHIN] = 66, song.g[G_RGATE] = 77, song.g[G_RLVL] = 88;
+            song.g[G_CFDBK] = 9, song.g[G_CTYPE] = 2, song.g[G_CENV] = 0, song.g[G_CTHIN] = 127, song.g[G_CTONE] = 1;
+            song.g[G_CLVL] = 64;
             trk[1].p[P_FRATE] = 99, trk[1].p[P_FDEPTH] = 101, trk[1].p[P_IA] = -20, trk[1].p[P_IB] = 50, trk[1].p[P_IC] = 70;
             trk[1].p[P_E7] = 13;
             project_capture(&q);
             ok = proj_pack(&st, &q) && proj_unpack(&q2, st.raw, PROJ_STORE_SIZE);
-            for (k = 0; ok && k < 8u; k++)
-                ok = q2.g[G_DWOW + k] == q.g[G_DWOW + k];
-            ok = ok && !memcmp(q2.t[1].p, q.t[1].p, sizeof q.t[1].p) && q2.g[G_INFO] == 0 && q2.g[G_CLRSEQ] == 0;
+            for (k = 0; ok && k < 14u; k++)
+                ok = q2.g[G_DWOW + k] == q.g[G_DWOW + k] && q2.g[G_DWOW + k] == song.g[G_DWOW + k];
+            ok = ok && !memcmp(q2.t[1].p, q.t[1].p, sizeof q.t[1].p) && q2.g[G_INFO] == 0 && q2.g[G_CLRSEQ] == 0 &&
+                 q2.g[G_SAVE] == 0 && q2.g[G_NAME] == 0;
+            {   /* a save from before with a button's 1 left in those words: read as nothing stored */
+                static project_store_t s2;
+                project_t q3;
+                uint32_t sum;
+                s2 = st;
+                memset(s2.raw + 8u + 2u * G_LOAD, 0, 4), s2.raw[8u + 2u * G_SAVE] = 1;   /* (G_LOAD, G_SAVE: CHORUS's last four) */
+                sum = proj_hash(s2.raw, PROJ_STORE_SIZE - 4u), memcpy(s2.raw + PROJ_STORE_SIZE - 4u, &sum, 4);
+                ok = ok && proj_unpack(&q3, s2.raw, PROJ_STORE_SIZE) && q3.g[G_CLVL] == GP[G_CLVL].def &&
+                     q3.g[G_CTONE] == GP[G_CTONE].def && q3.g[G_CFDBK] == 9;
+            }
             ok = ok && !memcmp(q2.fm6, q.fm6, sizeof q.fm6);
             st.raw[PROJ_FM6_OFF + FM6_PACKED] &= 0x7Fu;   /* track 2's mark gone (a save from before) */
             {
@@ -1903,7 +1945,7 @@ int main(int argc, char **argv)
                  q2.t[1].p[P_IB] == TP[P_IB].def && q2.t[1].p[P_IC] == TP[P_IC].def && q2.t[1].p[P_FDEPTH] == 0 &&
                  q2.t[1].p[P_E7] == 13 && q2.t[0].p[P_IA] == q.t[0].p[P_IA];
             memcpy(song.g, gk, sizeof gk), memcpy(trk[1].p, pk, sizeof pk);
-            result("FX rings in a project: DELAY 2, REVERB 2 and FOLD 2 saved and loaded; a save from before: FOLD 2's defaults", ok, 0);
+            result("FX rings in a project: DELAY 2, REVERB 2, CHORUS and FOLD 2 saved and loaded; a save from before: the defaults", ok, 0);
         }
     }
     {   /* the scenes: each engine's, on HOME, a note held (shots 30_scene_*); DRUM-X on T4 with the pads */
