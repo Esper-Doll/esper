@@ -85,7 +85,9 @@ static double loud(uint32_t k, uint32_t l, int32_t m, int32_t tr)
     la.mode = (uint8_t)((la.mode & 0x7Fu) | (K->drv[l] ? 0x80u : 0u));
     lb = la;
     lb.mode = (uint8_t)((lb.mode & ~DK_SRC_BITS) | (K->modeb[l] & DK_SRC_BITS));
-    mr = m < 0 ? K->bal[l] : K->bal[l] + (128 - K->bal[l]) / 2;   /* (m < 0: a top pad; else a bottom one, leaning to B) */
+    /* (m < 0: a top pad; else a bottom one, its alt stroke: eng_drumx.c DK_LEAN 112, DK_LEAN_TUNE 3, DK_LEAN_DECAY -10) */
+    int32_t tu = m < 0 ? 0 : 3 * 16, dof = m < 0 ? 0 : -10;
+    mr = m < 0 ? K->bal[l] : K->bal[l] + (128 - K->bal[l]) * 112 / 128;
     ga = mr <= 64 ? 4096 : (127 - mr) * 4096 / 63;      /* (eng_drumx.c drum_render's gains) */
     gb = mr >= 64 ? 4096 : mr * 4096 / 64;
     nm = (4096 << 12) / (4096 + (ga < gb ? ga : gb) / 2);
@@ -94,9 +96,9 @@ static double loud(uint32_t k, uint32_t l, int32_t m, int32_t tr)
     dx_trigger(&vb);
     for (i = 0; i < N; i += CTL) {
         dx_saw_cur = (uint8_t)(K->saw[l] & 1u);
-        if (ga) dx_run(&la, &v, 0, 0, 0, 0, 0, 0, 0, y, CTL); else memset(y, 0, sizeof y);
+        if (ga) dx_run(&la, &v, 0, tu, dof, 0, 0, 0, 0, y, CTL); else memset(y, 0, sizeof y);
         dx_saw_cur = (uint8_t)((K->saw[l] >> 1) & 1u);
-        if (gb) dx_run(&lb, &vb, 127, 0, 0, 0, 0, 0, 0, yb, CTL); else memset(yb, 0, sizeof yb);
+        if (gb) dx_run(&lb, &vb, 127, tu, dof, 0, 0, 0, 0, yb, CTL); else memset(yb, 0, sizeof yb);
         for (j = 0; j < CTL; j++) {
             y[j] = ((y[j] >> 2) * ga + (yb[j] >> 2) * gb) >> 10;
             if (K->bit[l]) {

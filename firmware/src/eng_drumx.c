@@ -520,6 +520,15 @@ static void dk_fset(uint32_t k, uint32_t f, int32_t v)
     }
 }
 
+/* the pads' bottom row (a note below 35): how far its hit goes on from the part's A/B toward B (/128), and its
+ * stroke's own pitch (semitones) and decay (DECAY's offset); dk_lean_top the top row's toward A (/128).
+ * ESPER, 2026-11-21: "alt stroke", chosen by ear over halfway (as before: hardly told apart from the top pad), B
+ * alone, and the rows split: 7/8 of the way to B, 3 semitones up, a little tighter: the drum's other stroke */
+#define DK_LEAN 112
+#define DK_LEAN_TUNE 3
+#define DK_LEAN_DECAY (-10)
+static uint8_t dk_lean = DK_LEAN, dk_lean_top;
+static int8_t dk_lean_tune = DK_LEAN_TUNE, dk_lean_decay = DK_LEAN_DECAY;
 static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
@@ -548,8 +557,10 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
                                                           * read every block: a ringing hit moves too */
     if (t->mw)
         mr += ((mr < 64 ? 127 - mr : -mr) * (int32_t)t->mw) / 127;
-    if (L->lean)                                         /* a B-leaning hit (the pads' bottom row): halfway on to B */
-        mr += (128 - mr) / 2;
+    if (L->lean)                                         /* a B-leaning hit (the pads' bottom row): on toward B */
+        mr += (128 - mr) * dk_lean / 128;
+    else                                                 /* .. the top row: toward A, as far as dk_lean_top says */
+        mr -= mr * dk_lean_top / 128;
     /* STACK: A and B, each a voice of its own (A at morph 0, B at 127), summed. Their gains (Q12): both full from the
      * middle out to the far side's quarter, then the far one down to 0 at its end; the sum x1 at either end, x2/3 with
      * both full (two layers of one drum add up close to in phase). A side at 0 is not run, and its hit ends there (a
@@ -560,21 +571,26 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     ga = (ga * nm) >> 12;
     gb = (gb * nm) >> 12;
     tr = L->st * 16 + (p[P_E1] - 64) * 3;
-    dx_saw_cur = (uint8_t)(dk_saw[lane] & 1u);
-    if (ga)
-        dx_run(&dk_lane[lane], &L->x, 0, tr, p[P_E3] - 64, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], y, n);
-    else {
-        L->x.live = L->x.trig = 0;
-        for (i = 0; i < n; i++)
-            y[i] = 0;
+    {
+        int32_t dof = p[P_E3] - 64;
+        if (L->lean)                                     /* (the bottom row's stroke: its pitch, its decay) */
+            tr += dk_lean_tune * 16, dof += dk_lean_decay;
+        dx_saw_cur = (uint8_t)(dk_saw[lane] & 1u);
+        if (ga)
+            dx_run(&dk_lane[lane], &L->x, 0, tr, dof, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], y, n);
+        else {
+            L->x.live = L->x.trig = 0;
+            for (i = 0; i < n; i++)
+                y[i] = 0;
+        }
+        if (gb) {                                        /* B with its own sources (kit v2: dk_modeb, SAW) */
+            dx_lane_t lb = dk_lane[lane];
+            lb.mode = (uint8_t)((lb.mode & ~DK_SRC_BITS) | (dk_modeb[lane] & DK_SRC_BITS));
+            dx_saw_cur = (uint8_t)((dk_saw[lane] >> 1) & 1u);
+            dx_run(&lb, &L->xb, 127, tr, dof, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], yb, n);
+        } else
+            L->xb.live = L->xb.trig = 0;
     }
-    if (gb) {                                            /* B with its own sources (kit v2: dk_modeb, SAW) */
-        dx_lane_t lb = dk_lane[lane];
-        lb.mode = (uint8_t)((lb.mode & ~DK_SRC_BITS) | (dk_modeb[lane] & DK_SRC_BITS));
-        dx_saw_cur = (uint8_t)((dk_saw[lane] >> 1) & 1u);
-        dx_run(&lb, &L->xb, 127, tr, p[P_E3] - 64, p[P_E2] - 64, p[P_E4] - 64, p[P_E6], p[P_E7], yb, n);
-    } else
-        L->xb.live = L->xb.trig = 0;
     for (i = 0; i < n; i++)
         y[i] = ((y[i] >> 2) * ga + (gb ? (yb[i] >> 2) * gb : 0)) >> 10;
     if (dk_bit[lane]) {                                  /* (ESPER) BIT: the lane's bits, 12 .. 4 kept (towards 0) */
