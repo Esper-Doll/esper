@@ -1802,6 +1802,36 @@ int main(int argc, char **argv)
             tap(SMK_BTN_KNOB_BANK);
         result("scenes: each engine's scene on HOME (FM6 GURDY WHEEL VOICE NOISE, the altar, DRUM-X)", ok, 0);
     }
+    {   /* FLUTE and SAX retired (gen_samples.py --esper): their SET values play RECORDER, no data of their own */
+        uint32_t i, ok = SMP_SET_ORIG[2] == 7u && SMP_SET_ORIG[3] == 7u && SMP_SETS[2].z0 == SMP_SETS[7].z0 &&
+                             SMP_SETS[3].z0 == SMP_SETS[7].z0;
+        int32_t pk[2] = {0, 0};
+        uint32_t e0 = trk[0].eng_req;
+        int16_t keep[P_COUNT];
+        memcpy(keep, trk[0].p, sizeof keep);
+        if (song.playing)
+            tap(16);
+        go_home();
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+        select_engine(ENGI_SAMPLE);
+        for (i = 0; i < 2u; i++) {                 /* an old sound on FLUTE (2), one on SAX (3) */
+            trk[0].p[P_E0] = (int16_t)(2u + i);
+            run_ms(300);
+            web_smk_key(SMK_KEY_F3 + 7u, 110);
+            pk[i] = peak_after(0, 200);
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(300);
+        }
+        select_engine(e0);
+        memcpy(trk[0].p, keep, sizeof keep);
+        run_ms(100);
+        {
+            char why[64];
+            snprintf(why, sizeof why, "peaks: FLUTE %d, SAX %d", (int)pk[0], (int)pk[1]);
+            result("samples: FLUTE and SAX retired, an old sound on them plays RECORDER", ok && pk[0] > 64 && pk[1] > 64, why);
+        }
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

@@ -73,6 +73,12 @@ TR = 22050                                   # stored sample rate
 CC0_SETS = [("PIANO", "oneshot"), ("PIANO", "alias"), ("FLUTE", "sus"), ("SAX", "sus"), ("PIANO", "alias"),
             # GHOULBOX 1.1: appended (data sets 5..8); their SET values follow USR1..3 (8..11: eng_sample.c smp_set_at)
             ("PSALTERY", "sus"), ("RENORGAN", "sus"), ("RECORDER", "sus"), ("FOLKHARP", "oneshot")]
+# ESPER (the SMK-37 build: --esper): FLUTE and SAX, hidden by GHOULBOX (engines.c GB_HIDDEN), retired too: their
+# indices stay, aliases of RECORDER (a later set: resolved once every set is built), ~63 KB of flash freed. An old
+# project, user preset or GRAIN SRC that picked them plays RECORDER. The FM-1 build keeps them
+ESPER = "--esper" in sys.argv[2:]
+if ESPER:
+    CC0_SETS = [s if s[0] not in ("FLUTE", "SAX") else ("RECORDER", "alias") for s in CC0_SETS]
 USR_V0 = 5                                   # eng_sample.c SMP_USR_V0: the SET value of USR1 (1.0's, fixed)
 NUSR = 3                                     # the user slots USR1..3
 PRESET_NAME = {"PSALTERY": "BOWED PSALT", "RENORGAN": "REN ORGAN", "RECORDER": "TENOR RECORD", "FOLKHARP": "FOLK HARP"}
@@ -298,6 +304,7 @@ class Builder:
     def __init__(self):
         self.zones, self.sets, self.blob, self.kinds = [], [], bytearray(), {}
         self.alias = {}                         # set index -> the set index it aliases
+        self.pending = []                       # (index, name): an alias of a set not built yet
         self.brk = None
         self.pno = None
 
@@ -353,10 +360,24 @@ class Builder:
         self.kinds[name] = kind
 
     def alias_set(self, name):
-        """a retired set's index: the zones of the earlier set `name` (no data of its own)"""
-        orig = next(i for i, (n, _, _) in enumerate(self.sets) if n == name)
+        """a retired set's index: the zones of the set `name` (no data of its own); a later one's once it is built
+        (resolve_aliases)"""
+        orig = next((i for i, (n, _, _) in enumerate(self.sets)
+                     if n == name and i not in self.alias and all(i != k for k, _ in self.pending)), None)
+        if orig is None:
+            self.pending.append((len(self.sets), name))
+            self.sets.append((name, 0, 0))
+            return
         self.alias[len(self.sets)] = orig
         self.sets.append(self.sets[orig])
+
+    def resolve_aliases(self):
+        for i, name in self.pending:
+            orig = next(k for k, (n, _, _) in enumerate(self.sets) if n == name and k != i and k not in self.alias
+                        and (k, name) not in self.pending)
+            self.alias[i] = orig
+            self.sets[i] = self.sets[orig]
+        self.pending = []
 
     def cc0_set(self, name, kind):
         entries = []
@@ -494,7 +515,7 @@ def input_key(have_cc0):
     here = Path(__file__).resolve().parent
     for p in (here / "gen_samples.py", here / "sampleio.py"):
         h.update(p.read_bytes())
-    h.update(repr((sys.version_info[:2], have_cc0, slice_on())).encode())   # sum() differs across versions
+    h.update(repr((sys.version_info[:2], have_cc0, slice_on(), ESPER)).encode())   # sum() differs across versions
     files = sorted(GENDIR.glob("*.wav"))
     if have_cc0:
         files += sorted(CC0.glob("*/*.wav"))
@@ -527,6 +548,7 @@ def main(out):
                 b.lo_set(name, kind, CC0_LO[name])
             else:
                 b.cc0_set(name, kind)
+        b.resolve_aliases()
     if slice_on():                                  # SLICE's BREAK: only when that engine is built
         b.slice_break()                             # last: the sets' offsets stay as they were
         b.slice_piano()                             # (the PIANO set's zone, or with PIANO_LO a copy after BREAK)
