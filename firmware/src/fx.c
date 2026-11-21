@@ -138,59 +138,100 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
 }
 
 #if BOARD_SMK37
-/* ESPER: FOLD, a track's insert after DIST (P_ITYPE FOLD, P_ED_FX BIAS, P_IMIX MIX; Felucca 1.5's reserved INSERT ids,
- * whose stored defaults are FOLD 0: off, every project before plays as it did). DRUM-X's wavefolder for any sound: the
- * input x1 .. x9.9 (FOLD 0..127) .. x32 (190), BIAS added, into a triangle of period 4 x 16384 (as many folds as it
- * takes): at x1 a track's usual level (well under 16384 here, before its LEVEL) passes as it was. A one-pole DC block after it (BIAS's
- * offset), then MIX between the dry and the folded. Its state a track's */
-/* ESPER, FOLD 2 (2026-11-21): SHAPE rounds the fold's corners (the triangle .. a sine of it: a sine folder's), SYM
- * folds the two halves apart (the input's top x(1 + s), its bottom x(1 - s), s up to 3/4), TONE a one-pole low-pass
- * after it (127: none), and its own motion: a sine at RATE sweeping FOLD by up to +-64 (DEPTH; FOLD 0 stays off).
- * fold_gain / fold_map are the scene's too (esper_scene.c: the fold drawn as it is heard) */
-static int32_t fold_dc[NPART], fold_lp[NPART];
-static uint32_t fold_ph[NPART];
+/* ESPER: FOLD, a track's insert after DIST (Felucca 1.5's reserved INSERT ids, whose stored defaults are FOLD 0: off,
+ * every project before plays as it did). Rebuilt 2026-11-21 for the first few folds, heard in space, as the volca's:
+ *   FOLD  (P_ITYPE)  a sine folder's drive: 1 a soft round saturation, ~50 % the first fold over, 100 % three, 150 %
+ *                    five. Its input is the sound at its own level (an envelope follower's: fast up, ~190 ms down), so
+ *                    the knob folds a quiet note as a loud one; and as a note dies away under a held envelope it
+ *                    unfolds, as a struck drum does. Out at the sound's level: FOLD does not make it louder
+ *   BIAS  (P_ED_FX)  the input pushed off centre: one side folds first (the even harmonics, a hollow, reedy fold)
+ *   SPACE (P_IC)     the fold in stereo: the left folded with the bias and the drive one way, the right the other, so
+ *                    each ear hears its own harmonics (L - R the side, around the track's pan); with the motion, the
+ *                    two swing apart: the folds circle the head. 0: mono, as the track
+ *   BODY  (P_IA)     a waveguide after the fold (the volca's resonator): -, a TUBE (inverted at its end: hollow, an
+ *                    octave down, the odd partials); +, a STRING (bright, ringing); how far, how long it rings
+ *   RATE, DEPTH      FOLD's own motion: a sine sweeping the drive (P_FRATE, P_FDEPTH; with SPACE, apart in each ear)
+ *   TUNE  (P_IB)     the waveguide's pitch, ~55 Hz .. ~1.8 kHz (5 octaves; 64 ~ 310 Hz)
+ *   MIX   (P_IMIX)   the dry / the folded
+ * Its state a track's. fold_dph / fold_sine are the scene's too (esper_scene.c: the fold drawn as it is heard) */
+#define FOLD_WG 1024u                            /* the waveguide's line (int16, the sound / 2): ~43 Hz at the longest */
+static int32_t fold_dc[NPART], fold_dcs[NPART], fold_env[NPART], fold_wz[NPART];
+static uint32_t fold_ph[NPART], fold_wp[NPART];
 static int16_t fold_now[NPART];                  /* each track's FOLD this block, the motion in it (for the scene) */
-static int32_t fold_gain(int32_t f)              /* FOLD 0..190 -> the input's gain, Q4 (x1 .. x9.9 .. x32: a track at its
-                                                  * usual level starts to fold about a third of the way) */
+static int16_t fold_wg[NPART][FOLD_WG];
+static int32_t fold_side[CTL];                   /* the block's side (L - R) / 2 when SPACE is up (fold_wide) */
+static uint8_t fold_wide;
+static int32_t fold_dph(int32_t f)               /* FOLD 0..190 -> the drive, Q8 quarter-waves at the input's peak (1 x
+                                                  * 256: just to the top; 3: folded once over; 7 at 100 %, 11.7 at 150 %) */
 {
-    return f <= 127 ? 16 + (f * 9 >> 3) : 158 + ((f - 127) * 45 >> 3);
+    f = clamp(f, 0, 190);
+    return f <= 127 ? 163 + 1637 * f * f / 16129 : 1800 + (f - 127) * 19;
 }
-static inline int32_t fold_map(int32_t x, int32_t g, int32_t bias, int32_t sym, int32_t shape)   /* x -> folded, +-16384 */
+static inline int32_t fold_sine(int32_t xn, int32_t dph, int32_t bias)   /* xn Q14 (+-16384 the peak) -> Q14 */
 {
-    int32_t v;
-    if (sym)                                     /* (sym: Q8, +-192) */
-        x += (int32_t)(((int64_t)x * (x > 0 ? sym : -sym)) >> 8);
-    v = (int32_t)(((uint32_t)(((x * g) >> 4) + bias) + 16384u) & 65535u);
-    v = v < 32768 ? v - 16384 : 49152 - v;       /* the triangle */
-    if (shape)                                   /* .. its sine: a quarter wave over each half */
-        v += (((osc_sine((uint32_t)v << 16) >> 1) - v) * shape) >> 7;
-    return v;
+    return osc_sine((uint32_t)(((xn * dph) >> 8) + bias) << 16) >> 1;   /* (wraps: a sine folds for ever) */
+}
+static int32_t fold_wlen(int32_t tune)           /* TUNE 0..127 -> the waveguide's length, Q8 samples (55 Hz .. 1.76 kHz) */
+{
+    int32_t o = clamp(tune, 0, 127) * 1280 / 127, fr = o & 255, l = (802 << 8) >> (o >> 8);   /* (5 octaves, Q8) */
+    return l - (int32_t)(((int64_t)l * (168 * fr - (40 * fr * fr >> 8))) >> 16);   /* x 2^-frac (to 0.3 %) */
 }
 static void track_fold(track_t *t, int32_t *b, uint32_t n)
 {
     uint32_t k = (uint32_t)(t - trk) % NPART, i;
-    int32_t f = t->p[P_ITYPE], g, bias, mix, *dc = &fold_dc[k], *lp = &fold_lp[k], sym, shape, tone, d = t->p[P_FDEPTH];
+    int32_t f = t->p[P_ITYPE], d = t->p[P_FDEPTH], w = clamp(t->p[P_IC], 0, 127), body = t->p[P_IA];
+    int32_t fl = f, fr, dl, dr, bias = t->p[P_ED_FX] * 128, bl, br, mix = t->p[P_IMIX] * 258, m = 0;
+    int32_t *env = &fold_env[k], fb = body * 497, wl = 0, wi = 0, wf = 0, wdamp = body < 0 ? 15000 : 22000;
+    int16_t *wg = fold_wg[k];
+    fold_wide = 0;
     if (f <= 0) {
         fold_now[k] = 0;
         return;
     }
-    if (d > 0) {                                 /* the motion */
+    if (d > 0) {                                 /* the motion: +-63 at DEPTH 127 */
         fold_ph[k] += LFO_INC[t->p[P_FRATE] & 127];
-        f = clamp(f + ((osc_sine(fold_ph[k]) * d) >> 15) / 2, 1, 190);   /* (+-63 at DEPTH 127) */
+        m = ((osc_sine(fold_ph[k]) * d) >> 15) / 2;
     }
-    fold_now[k] = (int16_t)f;
-    g = fold_gain(f);
-    bias = t->p[P_ED_FX] * 128;
-    mix = t->p[P_IMIX] * 258;
-    sym = t->p[P_IA] * 3;
-    shape = clamp(t->p[P_IC], 0, 127);
-    tone = t->p[P_IB] >= 127 ? 0 : 900 + t->p[P_IB] * t->p[P_IB] * 2;   /* (Q15: ~200 Hz .. ~8 kHz; 0: open) */
+    fl = clamp(f + m, 1, 190);                   /* (SPACE 127: the right swung the other way) */
+    fr = clamp(f + m - 2 * m * w / 127, 1, 190);
+    fold_now[k] = (int16_t)fl;
+    dl = fold_dph(fl) * (512 + w) >> 9;          /* (SPACE: +-25 % drive, +-45 degrees of bias, apart) */
+    dr = fold_dph(fr) * (512 - w) >> 9;
+    bl = bias + w * 64, br = bias - w * 64;
+    if (fb) {
+        wl = fold_wlen(t->p[P_IB]);
+        wi = wl >> 8, wf = wl & 255;
+    }
+    fold_wide = w > 0;
     for (i = 0; i < n; i++) {
-        int32_t x = clamp(b[i], -2000000, 2000000), y = fold_map(x, g, bias, sym, shape);
-        if (tone)
-            y = *lp += mulq15(y - *lp, tone);
-        *dc += (y - *dc) >> 9;
-        y -= *dc;
+        int32_t x = clamp(b[i], -2000000, 2000000), a = x < 0 ? -x : x, den, xn, y, s = 0;
+        if (a > *env)
+            *env += (a - *env) >> 4;
+        else
+            *env -= (*env >> 13) + (*env > 0);
+        den = *env > 600 ? *env : 600;           /* (no lift for the noise of a silence) */
+        xn = clamp((int32_t)(((int64_t)x * (int32_t)((1u << 30) / (uint32_t)den)) >> 16), -24576, 24576);   /* x / den, Q14 */
+        y = fold_sine(xn, dl, bl);
+        if (w) {
+            int32_t yr = fold_sine(xn, dr, br);
+            s = (y - yr) >> 1;
+            y = (y + yr) >> 1;
+        }
+        y = (int32_t)(((int64_t)y * den) >> 14);  /* (back to the sound's level) */
+        s = (int32_t)(((int64_t)s * den) >> 14);
+        if (fb) {                                /* BODY: the waveguide */
+            uint32_t p = (fold_wp[k] - (uint32_t)wi) & (FOLD_WG - 1u), q = (p - 1u) & (FOLD_WG - 1u);
+            int32_t r = (wg[p] * 2 * (256 - wf) + wg[q] * 2 * wf) >> 8, v;
+            fold_wz[k] += mulq15(r - fold_wz[k], wdamp);
+            v = clamp(y + mulq15(fold_wz[k], fb), -65534, 65534);
+            wg[fold_wp[k]] = (int16_t)(v >> 1);
+            fold_wp[k] = (fold_wp[k] + 1u) & (FOLD_WG - 1u);
+            y = v - mulq15(v, (fb < 0 ? -fb : fb) * 3 / 5);   /* (its make-up: as loud, ringing or not) */
+        }
+        fold_dc[k] += (y - fold_dc[k]) >> 9;     /* (BIAS's offset out) */
+        y -= fold_dc[k];
+        fold_dcs[k] += (s - fold_dcs[k]) >> 9;
+        fold_side[i] = mulq15(s - fold_dcs[k], mix);
         b[i] = x + mulq15(y - x, mix);
     }
 }
@@ -867,11 +908,25 @@ static int32_t send_c[CTL], send_d[CTL], send_r[CTL], wet[CTL], mix_l[CTL], mix_
  * perf_mute_sd) and passes DIST by (the spread of a distorted chord is its voices' clean difference). The sends
  * take b, mono, as before. SPRD 0, MONO or LEGATO: mix_part's own loop, bit for bit as before. The cost: a block's
  * clear and sum of spread_buf, the side and a wider mix loop, per part; per voice none (it picks its buffer) */
+#if BOARD_SMK37
+/* ESPER: a track's LEVEL with its sound's trim (esper_trim.h: every factory preset and kit about as loud as the others
+ * of its kind; a user preset's sound its engine's median), to +7.5 dB at most (LEVEL 127's: the mix's headroom) */
+#include "esper_trim.h"
+static int32_t trk_lvl(const track_t *t)
+{
+    uint32_t e = t->eng_req % NENGINES, o = ESPER_PTRIM_OFS[e] + t->preset;
+    int32_t g = t->user || o >= ESPER_PTRIM_OFS[e + 1] ? ESPER_ETRIM[e] : ESPER_PTRIM[o];
+    int32_t l = (LEVEL_Q12[t->p[P_LEVEL] & 127] * g) >> 12;
+    return l > 9713 ? 9713 : l;
+}
+#else
+#define trk_lvl(t) LEVEL_Q12[(t)->p[P_LEVEL] & 127]
+#endif
 static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_t n)
 {
     int32_t *d = spread_buf;
     uint32_t i;
-    int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
+    int32_t lvl = trk_lvl(t), pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
     int32_t pa = clamp(pan - s, -64, 63), pb = clamp(pan + s, -64, 63);
     int32_t gla = 4096 - (pa > 0 ? pa * 64 : 0), gra = 4096 + (pa < 0 ? pa * 64 : 0);
     int32_t glb = 4096 - (pb > 0 ? pb * 64 : 0), grb = 4096 + (pb < 0 ? pb * 64 : 0);
@@ -905,6 +960,12 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
             send_r[i] += mulq15(xs, r);
         mix_l[i] += ((x * glm) >> 12) + ((y * gld) >> 12);
         mix_r[i] += ((x * grm) >> 12) + ((y * grd) >> 12);
+#if BOARD_SMK37
+        if (fold_wide && !((pf.mute >> (t - trk)) & 1u)) {   /* ESPER: FOLD's SPACE, its side (L - R) / 2 */
+            int32_t z = ((fold_side[i] >> 2) * lvl) >> 10;
+            mix_l[i] += z, mix_r[i] -= z;
+        }
+#endif
     }
     t->peak = pk;
 }
@@ -919,7 +980,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
 static __attribute__((noinline)) void mix_drums(track_t *t, int32_t *b, uint32_t n)
 {
     uint32_t i;
-    int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+    int32_t lvl = trk_lvl(t), pan = t->p[P_PAN];
     int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
     int32_t c = t->p[P_CHOR] * 258, dl = t->p[P_DLY] * 258, r = ESPER_REV(t->p[P_REV]) * 258, pk = t->peak;
     int32_t xmax = c > dl ? c : dl;
@@ -946,6 +1007,10 @@ static __attribute__((noinline)) void mix_drums(track_t *t, int32_t *b, uint32_t
         send_r[i] += ESPER_REV(clamp(((dk_frev[i] >> 2) * lvl) >> 10, -1000000, 1000000));
         mix_l[i] += ((x + y) * gl) >> 12;
         mix_r[i] += ((x - y) * gr) >> 12;
+        if (fold_wide && !((pf.mute >> (t - trk)) & 1u)) {   /* ESPER: FOLD's SPACE, its side (L - R) / 2 */
+            int32_t z = ((fold_side[i] >> 2) * lvl) >> 10;
+            mix_l[i] += z, mix_r[i] -= z;
+        }
     }
     t->peak = pk;
 }
@@ -979,7 +1044,7 @@ static void mix_part(track_t *t, uint32_t n)
     if (spread_on)
         mix_spread(t, b, n);
     else {
-        int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+        int32_t lvl = trk_lvl(t), pan = t->p[P_PAN];
         int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
 #if BOARD_SMK37
         int32_t c = t->p[P_CHOR] * 258, d = t->p[P_DLY] * 258, r = ESPER_REV(t->p[P_REV]) * 258, pk = t->peak;
@@ -1008,6 +1073,12 @@ static void mix_part(track_t *t, uint32_t n)
                 send_r[i] += mulq15(xs, r);
             mix_l[i] += (x * gl) >> 12;
             mix_r[i] += (x * gr) >> 12;
+#if BOARD_SMK37
+            if (fold_wide && !((pf.mute >> (t - trk)) & 1u)) {   /* ESPER: FOLD's SPACE, its side (L - R) / 2 */
+                int32_t z = ((fold_side[i] >> 2) * lvl) >> 10;
+                mix_l[i] += z, mix_r[i] -= z;
+            }
+#endif
         }
         t->peak = pk;
     }

@@ -718,7 +718,10 @@ static float ot_levels(uint32_t pad)               /* distinct output values ove
     return (float)ns;
 }
 
-int main(int argc, char **argv)
+#ifndef ESPER_BENCH_MAIN                       /* (tests/esper_loud.c: the bench's helpers, its own main) */
+#define ESPER_BENCH_MAIN main
+#endif
+int ESPER_BENCH_MAIN(int argc, char **argv)
 {
     (void)argc;
     (void)argv;
@@ -1852,41 +1855,74 @@ int main(int argc, char **argv)
             }
             result("FX rings: one layout (K1 the main knob, K7 the tone, K8 MIX on the insert / LEVEL on a bus)", ok, 0);
         }
-        {   /* FOLD 2 on the insert itself: a sine at a track's usual level, FOLD 100 */
+        {   /* the FOLD ring on the insert itself (2026-11-21: SPACE, BODY, TUNE): a sine at a track's usual level,
+             * FOLD 100, on T1 as it is and on T2 with one knob turned, from the same state; and the level it folds at */
             static int32_t s0[CTL], s1[CTL];
-            track_t *t = &trk[0];
-            int16_t keep[P_COUNT];
-            float dv[4] = {0, 0, 0, 0}, ee = 0;
+            int16_t keep[2][P_COUNT];
+            float dv[5] = {0, 0, 0, 0, 0}, side[5] = {0, 0, 0, 0, 0}, ee = 0, lv[2] = {0, 0};
             int32_t lo = 999, hi = -1;
-            uint32_t blk, i, v;
-            static const uint8_t ID[3] = {P_IC, P_IA, P_IB};
-            static const int16_t VAL[3] = {127, 40, 10};
-            memcpy(keep, t->p, sizeof keep);
-            t->p[P_ITYPE] = 100, t->p[P_ED_FX] = 0, t->p[P_IMIX] = 127, t->p[P_IA] = 0, t->p[P_IB] = 127, t->p[P_IC] = 0;
-            t->p[P_FDEPTH] = 0;
-            for (v = 0; v < 3u; v++)
-                for (blk = 0; blk < 40u; blk++) {
+            uint32_t blk, i, v, c[2] = {0, 0};
+            static const uint8_t ID[5] = {P_IC, P_IA, P_IA, P_IB, P_IC};
+            static const int16_t VAL[5] = {100, -40, 40, 20, 0};   /* SPACE, BODY a tube, a string, TUNE (BODY on), mono */
+            memcpy(keep[0], trk[0].p, sizeof keep[0]), memcpy(keep[1], trk[1].p, sizeof keep[1]);
+            for (v = 0; v < 5u; v++) {
+                track_t *t0 = &trk[0], *t1 = &trk[1];
+                t0->p[P_ITYPE] = 100, t0->p[P_ED_FX] = 0, t0->p[P_IMIX] = 127, t0->p[P_IA] = v == 3u ? 40 : 0;
+                t0->p[P_IB] = 64, t0->p[P_IC] = v == 4u ? 48 : 0, t0->p[P_FDEPTH] = 0;
+                memcpy(t1->p, t0->p, sizeof t0->p);
+                t1->p[ID[v]] = VAL[v];
+                memset(fold_wg, 0, sizeof fold_wg), memset(fold_env, 0, sizeof fold_env), memset(fold_dc, 0, sizeof fold_dc);
+                memset(fold_dcs, 0, sizeof fold_dcs), memset(fold_wz, 0, sizeof fold_wz);
+                for (blk = 0; blk < 60u; blk++) {
                     for (i = 0; i < CTL; i++)
                         s0[i] = s1[i] = (int32_t)(5000.0 * sin((double)(blk * CTL + i) * 0.031));
-                    fold_dc[0] = fold_lp[0] = 0;
-                    track_fold(t, s0, CTL);
-                    t->p[ID[v]] = VAL[v];
-                    fold_dc[0] = fold_lp[0] = 0;
-                    track_fold(t, s1, CTL);
-                    t->p[ID[v]] = ID[v] == P_IB ? 127 : 0;   /* (back to FOLD alone) */
-                    for (i = 0; i < CTL; i++)
-                        dv[v] += (float)(s1[i] - s0[i]) * (s1[i] - s0[i]), ee += v ? 0 : (float)s0[i] * s0[i];
+                    track_fold(t0, s0, CTL);
+                    track_fold(t1, s1, CTL);
+                    for (i = 0; blk >= 20u && i < CTL; i++) {
+                        dv[v] += (float)(s1[i] - s0[i]) * (s1[i] - s0[i]);
+                        side[v] += fold_wide ? (float)fold_side[i] * fold_side[i] : 0;
+                        if (!v) {
+                            int32_t q = (int32_t)(5000.0 * sin((double)(blk * CTL + i) * 0.031));
+                            ee += (float)q * q, lv[0] += (float)s0[i] * s0[i];
+                            c[0] += i && (s0[i] < 0) != (s0[i - 1] < 0);
+                        }
+                    }
                 }
-            t->p[P_FDEPTH] = 127, t->p[P_FRATE] = 110;   /* the motion: FOLD swept */
+            }
+            for (v = 0; v < 2u; v++) {                  /* a quiet note folds as a loud one: FOLD 100 on a sine 6 x smaller */
+                track_t *t0 = &trk[0];
+                float l = 0;
+                uint32_t cc = 0;
+                int32_t a = v ? 800 : 5000, last = 0;
+                t0->p[P_IC] = 0, t0->p[P_IA] = 0;
+                memset(fold_env, 0, sizeof fold_env), memset(fold_dc, 0, sizeof fold_dc);
+                for (blk = 0; blk < 60u; blk++) {
+                    for (i = 0; i < CTL; i++)
+                        s0[i] = (int32_t)(a * sin((double)(blk * CTL + i) * 0.031));
+                    track_fold(t0, s0, CTL);
+                    for (i = 0; blk >= 20u && i < CTL; i++) {
+                        l += (float)s0[i] * s0[i];
+                        cc += (s0[i] < 0) != (last < 0) && s0[i] != 0;
+                        last = s0[i] ? s0[i] : last;
+                    }
+                }
+                lv[v] = l / ((float)a * a), c[v] = cc;
+            }
+            trk[0].p[P_FDEPTH] = 127, trk[0].p[P_FRATE] = 110;   /* the motion: FOLD swept */
             for (blk = 0; blk < 2000u; blk++) {
-                track_fold(t, s0, CTL);
+                track_fold(&trk[0], s0, CTL);
                 lo = fold_now[0] < lo ? fold_now[0] : lo, hi = fold_now[0] > hi ? fold_now[0] : hi;
             }
-            memcpy(t->p, keep, sizeof keep);
-            snprintf(why, sizeof why, "apart from FOLD alone: SHAPE %.2f SYM %.2f TONE %.2f; DEPTH 127 sweeps FOLD %d..%d",
-                     sqrtf(dv[0] / ee), sqrtf(dv[1] / ee), sqrtf(dv[2] / ee), (int)lo, (int)hi);
-            result("FOLD 2: SHAPE, SYM and TONE change the fold; DEPTH sweeps it", dv[0] > ee * 0.01f && dv[1] > ee * 0.01f &&
-                   dv[2] > ee * 0.01f && lo <= 45 && hi >= 155, why);
+            memcpy(trk[0].p, keep[0], sizeof keep[0]), memcpy(trk[1].p, keep[1], sizeof keep[1]);
+            snprintf(why, sizeof why, "apart: SPACE %.2f (side %.2f) TUBE %.2f STRING %.2f TUNE %.2f; mono side %.2f; "
+                     "quiet/loud level %.2f folds %u/%u; DEPTH %d..%d",
+                     sqrtf(dv[0] / ee), sqrtf(side[0] / ee), sqrtf(dv[1] / ee), sqrtf(dv[2] / ee), sqrtf(dv[3] / ee),
+                     sqrtf(side[4] / ee), lv[1] / (lv[0] + 1e-9f), c[1], c[0], (int)lo, (int)hi);
+            result("FOLD ring: SPACE folds each ear apart (0: mono), BODY rings a tube or a string, TUNE moves it; "
+                   "a quiet note folds as a loud one; DEPTH sweeps it",
+                   side[0] > ee * 0.01f && side[4] == 0.0f && dv[1] > ee * 0.01f && dv[2] > ee * 0.01f &&
+                   dv[3] > ee * 0.01f && lv[1] > lv[0] * 0.7f && lv[1] < lv[0] * 1.4f && c[1] + 4u >= c[0] &&
+                   c[1] <= c[0] + 4u && lo <= 45 && hi >= 155, why);
         }
         {   /* DELAY 2 and REVERB 2 on the buses: a burst into the delay or the reverb, the wet over 0.6 s, from silence,
              * each knob against its default; the defaults bit for bit as the buses were (no knob: rev_run straight) */

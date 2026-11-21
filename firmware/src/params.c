@@ -156,11 +156,11 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ITYPE] = PD("-", F_INT, 0, 8, 0),          /* GHOULBOX: Felucca 1.5's, reserved: its ranges and defaults */
 #endif
 #if BOARD_SMK37
-    /* ESPER: FOLD 2's (fx.c track_fold); a project stored before them (no mark: project.c proj_fold_get) loads these
-     * three at their defaults, whatever Felucca 1.5's reserved defaults left there */
-    [P_IA] = PD("SYM", F_BIPCT, -64, 63, 0),       /* the halves folded apart: + the top harder, - the bottom */
-    [P_IB] = PD("TONE", F_PCT, 0, 127, 127),       /* a low-pass after the fold (127: none) */
-    [P_IC] = PD("SHAPE", F_PCT, 0, 127, 0),        /* the fold's corners: 0 sharp (a triangle) .. 127 round (a sine) */
+    /* ESPER: the FOLD ring's (fx.c track_fold); a project stored before them (no mark: project.c proj_fold_get) loads
+     * these three at their defaults, whatever Felucca 1.5's reserved defaults left there */
+    [P_IA] = PD("BODY", F_BIPCT, -64, 63, 0),      /* a waveguide after the fold: - a TUBE, + a STRING; how long it rings */
+    [P_IB] = PD("TUNE", F_PCT, 0, 127, 64),        /* the waveguide's pitch: ~55 Hz .. ~1.8 kHz (64 ~ 310 Hz) */
+    [P_IC] = PD("SPACE", F_PCT, 0, 127, 48),       /* the fold apart in each ear (0: mono) */
     [P_FRATE] = PD("RATE", F_LFOHZ, 0, 127, 30),   /* FOLD's own motion: a sine, its rate, */
     [P_FDEPTH] = PD("DEPTH", F_PCT, 0, 127, 0),    /* how far it sweeps FOLD (0: still, as before) */
 #else
@@ -512,8 +512,9 @@ static const page_t PAGES[] = {
      * (2026-11-21), the top row the effect itself, the bottom row how it moves and sounds, the last knob what is heard:
      *   K1 its main knob   FOLD   TIME   SIZE   DEPTH    K5 motion             RATE   WOW    TUNE   RATE
      *   K2 its partner     BIAS   FDBK   PRE    FDBK     K6 depth / low cut    DEPTH  THIN   THIN   THIN
-     *   K3 character       SHAPE  GRIT   TYPE   TYPE     K7 tone (high cut)    TONE   COLOR  DAMP   TONE
-     *   K4 dynamics, sym   SYM    DUCK   GATE   ENV      K8 output             MIX    LEVEL  LEVEL  LEVEL
+     *   K3 character       SPACE  GRIT   TYPE   TYPE     K7 tone (high cut)    TUNE   COLOR  DAMP   TONE
+     *   K4 dynamics, sym   BODY   DUCK   GATE   ENV      K8 output             MIX    LEVEL  LEVEL  LEVEL
+     * (FOLD's K7: its waveguide's pitch, the colour BODY rings at)
      * K8: MIX on an insert (the track's own sound, dry .. wet), LEVEL on a send bus (its return: the dry sound never
      * goes through it). The SLICER is hidden (ui.c page_visible), the FX page (the sends) and TAPE pages of four */
     {"FOLD", FAM_FX, SC_TRACK, GR_EFOLD, {P_ITYPE, P_ED_FX, P_IC, P_IA}},

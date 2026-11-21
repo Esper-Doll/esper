@@ -1095,43 +1095,62 @@ static void sc_phys(uint32_t now)
 /* On the FX rings (FOLD, DELAY, REVERB: params.c GR_EFOLD ..) the window shows the effect, not the engine. */
 #define SC_FX0 100u                              /* (sc.eng for them: SC_FX0 + 0 FOLD, 1 DELAY, 2 REVERB) */
 
-/* FOLD: the press. The selected track's sound as a sine (a track's usual level), through the insert's own fold
- * (fx.c fold_map: FOLD as it is now, its motion in it, BIAS SYM SHAPE; TONE smoothing it, MIX towards the dry): bright,
- * between two iron plates, the fold's walls. Behind it, dim and dotted, the wave the fold is given (gained, biased):
- * how far past the plates it reaches is how many times it folds. She works the press's crank at the left: it turns as
- * FOLD turns (by hand or by its motion); the wave runs while a note sounds */
+/* FOLD: the press. The selected track's sound as a sine, at its own level (as the insert hears it: fx.c track_fold),
+ * through the insert's own fold (fold_sine: FOLD as it is now, its motion in it, BIAS; MIX towards the dry): bright,
+ * between two iron plates, the fold's walls. Behind it, dim and dotted, the wave the fold is given (driven, biased):
+ * how far past the plates it reaches is how many times it folds. SPACE: the right ear's fold beside the left's, dim
+ * (the further apart, the wider it is heard). BODY: under the press, the waveguide: a pipe (a TUBE, -) or a string
+ * (+), as long as TUNE is low, lit as it rings. She works the press's crank at the left: it turns as FOLD turns (by
+ * hand or by its motion); the wave runs while a note sounds */
 static void sc_fx_fold(uint32_t now)
 {
     const track_t *t = TSEL;
     uint32_t k = (uint32_t)(t - trk) % NPART, on = sc.held != 0;
-    int32_t f = t->p[P_ITYPE] > 0 ? (fold_now[k] ? fold_now[k] : t->p[P_ITYPE]) : 0, g = fold_gain(f);
-    int32_t bias = t->p[P_ED_FX] * 128, sym = t->p[P_IA] * 3, shape = clamp(t->p[P_IC], 0, 127), mix = t->p[P_IMIX];
-    int32_t tone = t->p[P_IB] >= 127 ? 256 : 20 + t->p[P_IB] * t->p[P_IB] / 70;   /* (a pixel's smoothing, /256) */
-    int32_t x, py = -1, lp = 0, gy = -1, push;
+    int32_t f = t->p[P_ITYPE] > 0 ? (fold_now[k] ? fold_now[k] : t->p[P_ITYPE]) : 0, dph = fold_dph(f);
+    int32_t w = clamp(t->p[P_IC], 0, 127), bias = t->p[P_ED_FX] * 128, body = t->p[P_IA], mix = t->p[P_IMIX];
+    int32_t dl = dph * (512 + w) >> 9, dr = dph * (512 - w) >> 9, x, py = -1, len, push;
     sc_pt hd, H;
     static const sc_crank_k K = {Q(0.3), Q(0.3), Q(0.4), 2, Q(0.35)};
     sc_floor();
-    sc_rect(19, 7, 36, 2, SC_R2), sc_line(19, 7, 54, 7, SC_R4);   /* the plates (the fold's walls: +-16384) */
+    sc_rect(19, 7, 36, 2, SC_R2), sc_line(19, 7, 54, 7, SC_R4);   /* the plates (the fold's walls: the peak) */
     sc_rect(19, 33, 36, 2, SC_R2), sc_line(19, 34, 54, 34, SC_R4);
     for (x = 21; x < 54; x += 6)
         sc_px(x, 8, SC_R5), sc_px(x, 33, SC_R5);  /* (rivets) */
     sc_line(18, 4, 18, 37, SC_R3), sc_line(55, 4, 55, 37, SC_R3);   /* the press's posts */
     sc_skull(34, 0, f ? SC_R5 : SC_R3, 1);
     for (x = 0; x <= 35; x++) {                  /* 1.5 cycles across, running while a note sounds */
-        int32_t ph = (x * 15 + sc.a / 256) % 360, s = 5000 * esper_sin(ph) / 256, v, y, yi;
+        int32_t ph = (x * 15 + sc.a / 256) % 360, s = 15000 * esper_sin(ph) / 256, v, y, yi;
         if (f) {
-            v = fold_map(s, g, bias, sym, shape);
-            yi = 20 - (int32_t)(((int64_t)(((s * g) >> 4) + bias)) * 13 / 16384);   /* the wave given, unfolded */
+            int32_t u = ((s * dl) >> 8) + bias + w * 64;   /* the wave given, unfolded (16384: the plate) */
+            yi = 20 - (int32_t)((int64_t)u * 13 / 16384);
             if (yi >= 1 && yi <= 42 && !(x & 1))
                 sc_px(19 + x, yi, SC_R2);
-            (void)gy;
+            v = fold_sine(s, dl, bias + w * 64);
+            if (w && x & 1) {                    /* the right ear's, beside it */
+                int32_t vr = fold_sine(s, dr, bias - w * 64);
+                vr = s + (vr - s) * mix / 127;
+                sc_px(19 + x, 20 - vr * 13 / 16384, SC_R4);
+            }
         } else
             v = s;
-        lp = x ? lp + (v - lp) * tone / 256 : v;  /* TONE */
-        v = s + (lp - s) * mix / 127;            /* MIX */
+        v = s + (v - s) * mix / 127;             /* MIX */
         y = 20 - v * 13 / 16384;
         sc_line(19 + x, py < 0 ? y : py, 19 + x, y, on ? (sc_pulse || now - sc.t < 100u ? SC_HOT : SC_TC) : SC_R4);
         py = y;
+    }
+    len = 32 - t->p[P_IB] * 22 / 127;            /* BODY: the waveguide under the press, TUNE its length */
+    if (body < 0) {                              /* a TUBE */
+        uint32_t c = f && on ? (sc_pulse ? SC_HOT : SC_TC) : SC_R3;
+        sc_line(21, 38, 21 + len, 38, c), sc_line(21, 41, 21 + len, 41, c);
+        sc_line(21, 38, 21, 41, SC_R4), sc_line(21 + len, 38, 21 + len, 41, SC_R4);   /* (its closed ends) */
+        for (x = 0; x < -body / 8; x++)          /* (rings: how long it sounds) */
+            sc_px(23 + x * 3, 39 + (x & 1), SC_R5);
+    } else if (body > 0) {                       /* a STRING, its pegs */
+        int32_t j, vib = f && on ? esper_sin((int32_t)(sc.a / 32) % 360) / 128 : 0;
+        sc_px(21, 39, SC_R5), sc_px(21 + len, 39, SC_R5);
+        for (j = 0; j < len - 1; j++)
+            sc_px(22 + j, 39 + (j > 2 && j < len - 3 ? vib * (j & 1 ? 1 : -1) * (body > 32 ? 1 : 0) : 0),
+                  f && on ? SC_TC : SC_R3);
     }
     sc_disc(10, 38, 4, SC_R1), sc_ring(10, 38, 4, SC_R3);   /* the crank: its angle FOLD's */
     sc_line(14, 38, 18, 36, SC_R3), sc_chain(10, 34, 18, 22);

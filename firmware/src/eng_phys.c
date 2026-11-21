@@ -235,7 +235,7 @@ static const preset_t PHYS_PRESETS[] = {
 #if BOARD_SMK37
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
-    {"BONE MARIMBA", {0, 116, 38, 40, 24, 90, 0, 30}, {0, 90, 127, 52}, 0, 0, FX(0, 0, 25, 60), XP(P_ITYPE, 40, P_ED_FX, 12)},
+    {"BONE MARIMBA", {0, 116, 38, 40, 24, 90, 0, 30}, {0, 90, 127, 52}, 0, 0, FX(0, 0, 25, 60), XP(P_ITYPE, 40, P_ED_FX, 12, P_IA, -36, P_IB, 45)},
     {"CHAIN HARP", {3, 8, 90, 60, 80, 127, 0, 48}, {0, 100, 127, 80}, 0, 0, FX(0, 20, 30, 80)},
     {"BELL OF ASH", {0, 70, 100, 106, 12, 100, 0, 6}, {0, 100, 127, 96}, 0, 0, FX(0, 20, 40, 100), XP(P_ITYPE, 30, P_IC, 110)},
     {"BOWED IRON", {0, 98, 70, 112, 10, 80, 90, 0}, {60, 90, 127, 90}, 0, 0, FX(0, 40, 20, 100), XP(P_LRATE, 40, P_LD_AMP, 15)},

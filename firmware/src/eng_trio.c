@@ -360,7 +360,7 @@ static const preset_t TRIO_PRESETS[] = {
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"BAT WINGS", {9, 9, 0, 0, 0, 82, 30, 64}, {2, 70, 100, 40}, 18, 1, FX(10, 10, 40, 40), XP(P_LRATE, 50, P_LD_SHP, 25, P_ITYPE, 30)},
-    {"CATACOMB", {0, 0, -12, 9, 0, 50, 45, 64}, {0, 62, 60, 25}, 40, 1, FX(20, 0, 10, 10), XP(P_ITYPE, 40, P_IB, 70)},
+    {"CATACOMB", {0, 0, -12, 9, 0, 50, 45, 64}, {0, 62, 60, 25}, 40, 1, FX(20, 0, 10, 10), XP(P_ITYPE, 40, P_IC, 0, P_IA, -28, P_IB, 70)},
     {"GHOST CHIME", {13, 0, 18, 6, 0, 92, 34, 64}, {0, 102, 30, 90}, 0, 0, FX(0, 20, 45, 80)},
 #endif
 };

@@ -185,7 +185,7 @@ static const preset_t PHASE_PRESETS[] = {
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"WIDOW", {2, 4, 50, 40, 10, 0, 20, 0}, {60, 90, 110, 95}, 0, 0, FX(0, 60, 20, 100), XP(P_LRATE, 30, P_LD_SHP, 20)},
-    {"RITUAL BELL", {6, 0, 80, 50, 0, 0, 0, 0}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 90), XP(P_ITYPE, 30, P_IC, 127)},
+    {"RITUAL BELL", {6, 0, 80, 50, 0, 0, 0, 0}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 90), XP(P_ITYPE, 35, P_IC, 120, P_IA, -30, P_IB, 50)},
     {"OBSIDIAN", {3, 0, 40, 0, 0, 0, 30, 0}, {0, 127, 127, 40}, 0, 0, FX(0, 40, 10, 70), XP(P_LRATE, 75, P_LD_AMP, 20)},
 #endif
 };

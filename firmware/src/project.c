@@ -191,7 +191,7 @@ _Static_assert(P_FDEPTH + 1u == P_E0 && P_FRATE + 1u == P_FDEPTH, "ESPER: FOLD's
  *     to 0);
  *   - FOLD's RATE and DEPTH (P_FRATE, P_FDEPTH), not among the parameter bytes (a project stores P_NSTORE), in bit 7
  *     of a track's FM6 patch bytes 1..14 (patch bytes are 0..127: every load masks bit 7 off), byte 0's bit 7 the mark
- *     that they and FOLD 2's SYM TONE SHAPE (P_IA P_IB P_IC, Felucca 1.5's reserved ids) are stored: a project without
+ *     that they and the FOLD ring's BODY TUNE SPACE (P_IA P_IB P_IC, Felucca 1.5's reserved ids) are stored: a project without
  *     it gets their defaults (its P_IA..P_IC hold the old reserved defaults, not settings) */
 #define PROJ_NFX 14u                             /* G_DWOW .. G_CLVL */
 static const uint8_t PROJ_FX_G[7] = {G_INFO, G_ENGGO, G_CLRSEQ, G_INITSND, G_NAME, G_LOAD, G_SAVE};
