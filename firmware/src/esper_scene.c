@@ -748,6 +748,166 @@ static void sc_tv(uint32_t now)
     sc.c = hp.x * 256, sc.rt = (uint32_t)(hp.y * 256);
 }
 
+/* ---- the placeholders (2026-11-20): the other engines, the same girl at the same kind of labour ---- */
+/* standing at hip (hx, 34) facing d, leaning lean degrees, both hands to h1 / h2 (IK), feet planted; her head */
+static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, int wince)
+{
+    sc_fig_t f;
+    sc_pt hip = P(hx, 34), hl = P(hx, 36), s1;
+    f.hip = hip;
+    f.n.x = hip.x + d * 9 * esper_sin(lean), f.n.y = hip.y - 9 * esper_cos(lean);
+    f.h.x = f.n.x + d * 7 * esper_sin(lean * 6 / 10) / 2 + d * 128, f.h.y = f.n.y - 7 * esper_cos(lean * 6 / 10) / 2;
+    s1.x = f.n.x, s1.y = f.n.y + 256;
+    f.fl = P(hx - 3, 44), f.fr = P(hx + 4, 44);
+    f.kl = sc_ik(hl, f.fl, Q(6), Q(6), 1, d), f.kr = sc_ik(hl, f.fr, Q(6), Q(6), 1, d);
+    f.el = sc_ik(f.n, h1, Q(5.5), Q(5.5), 0, d), f.hl = h1;
+    f.er = sc_ik(s1, h2, Q(5), Q(5.5), 0, d), f.hr = h2;
+    f.eye = !wince;
+    return sc_girl(&f, d);
+}
+static void sc_head_out(sc_pt h) { sc.c = h.x * 256, sc.rt = (uint32_t)(h.y * 256); }   /* (her sweat) */
+
+/* ANALOG: the valve wheel; she wrenches it a quarter on each note, the gauge's needle jumps, the vent spits */
+static void sc_analog(uint32_t now)
+{
+    int32_t w = sc.a / 256, k, since = (int32_t)(now - sc.t), g = 200 - (since < 600 ? 120 - since / 5 : 0);
+    sc_pt hd;
+    int32_t push;
+    static const sc_crank_k K = {Q(0.2), Q(0.3), Q(0.4), 2, Q(0.3)};
+    sc_floor();
+    sc_line(34, 22, 34, 44, SC_R2), sc_line(34, 30, 55, 30, SC_R3), sc_line(34, 33, 55, 33, SC_R2);
+    sc_disc(34, 22, 9, SC_R1), sc_ring(34, 22, 9, SC_R4);
+    for (k = 0; k < 4; k++)
+        sc_line(34, 22, 34 + sc_rd(9 * esper_cos(w + k * 90)), 22 + sc_rd(9 * esper_sin(w + k * 90)), SC_R3);
+    sc_px(34, 22, SC_R5);
+    sc_ring(47, 10, 5, SC_R4), sc_disc(47, 10, 4, SC_R1);
+    sc_line(47, 10, 47 + sc_rd(4 * esper_cos(g)), 10 + sc_rd(4 * esper_sin(g)), since < 300 ? SC_HOT : SC_R5);
+    if (since < 300)
+        for (k = 0; k < 5; k++)
+            sc_px(52 + sc_r(3), 26 - k * 2 + sc_r(2), SC_HOT);
+    sc_skull(44, 36, SC_R4, 1);
+    sc_crank_girl(P(34, 22), 9, w + 180, P(17, 34), P(14, 44), P(21, 44), 1, &K, &hd, &push);
+    sc_chain(13, 43, 33, 44), sc_candle(4, 44, now), sc_candle(52, 44, now);
+    sc_head_out(P(hd.x / 256, hd.y / 256));
+}
+
+/* PHASE: a bent scythe-pendulum she shoves on each note; it swings out and slowly settles */
+static void sc_phase(uint32_t now)
+{
+    int32_t ang = sc.amp * esper_sin((int32_t)(now * 360u / 1100u % 360u)) / 256 * 40 / 256, since = (int32_t)(now - sc.t);
+    int32_t bx = 34 + sc_rd(30 * esper_sin(ang)), by = 3 + sc_rd(30 * esper_cos(ang));
+    sc_pt hd;
+    sc_floor();
+    sc_line(20, 2, 50, 2, SC_R2), sc_line(46, 2, 46, 44, SC_R2), sc_px(34, 3, SC_R5);
+    sc_line(34, 3, bx, by, SC_R3);
+    sc_line(bx - 6, by + 1, bx + 5, by - 2, SC_R5), sc_line(bx - 6, by + 2, bx - 3, by + 3, SC_R4);   /* the blade */
+    if (since < 150)
+        sc_px(bx, by - 1, SC_HOT);
+    sc_skull(48, 39, SC_R3, 1);
+    hd = since < 180 ? sc_stand(16, 1, P(25, 22), P(25, 24), 30, 1) : sc_stand(14, 1, P(18, 27), P(19, 28), 8, 0);
+    sc_chain(13, 43, 45, 44), sc_candle(5, 44, now), sc_candle(40, 44, now);
+    sc_head_out(hd);
+}
+
+/* SAMPLE: the hamster wheel belted to two tape reels; she runs while a note sounds, slumps when it stops */
+static void sc_sample(uint32_t now)
+{
+    int32_t w = sc.a / 256, k, run = sc.held != 0, leg = (now / 90u) & 1u;
+    sc_pt hd;
+    sc_fig_t f;
+    sc_floor();
+    sc_ring(20, 30, 13, SC_R3), sc_ring(20, 30, 12, SC_R2);
+    for (k = 0; k < 8; k++)
+        sc_px(20 + sc_rd(12 * esper_cos(w + k * 45)), 30 + sc_rd(12 * esper_sin(w + k * 45)), SC_R4);
+    sc_line(20, 30, 20, 44, SC_R2), sc_line(14, 44, 26, 44, SC_R2);
+    for (k = 0; k < 2; k++) {
+        int32_t x = 38 + k * 12;
+        sc_ring(x, 12, 5, SC_R4), sc_px(x, 12, SC_R5);
+        sc_line(x, 12, x + sc_rd(4 * esper_cos(w * 2 + k * 60)), 12 + sc_rd(4 * esper_sin(w * 2 + k * 60)), SC_R3);
+    }
+    sc_line(38, 17, 50, 17, run ? SC_HOT : SC_R3), sc_line(20, 17, 38, 7, SC_R2);
+    sc_line(44, 18, 44, 44, SC_R2);
+    if (run) {                                    /* running: a two-frame stride inside the wheel */
+        f.h = P(21, 23), f.n = P(20, 26), f.hip = P(19, 33), f.eye = 1;
+        f.fl = P(leg ? 14 : 22, 41), f.fr = P(leg ? 23 : 15, 41), f.kl = P(leg ? 16 : 22, 37), f.kr = P(leg ? 22 : 17, 37);
+        f.el = P(23, 29), f.hl = P(25, 27), f.er = P(17, 29), f.hr = P(15, 31);
+    } else {                                      /* slumped in it */
+        f.h = P(17, 36), f.n = P(18, 38), f.hip = P(22, 41), f.eye = 0;
+        f.fl = P(27, 41), f.fr = P(28, 42), f.kl = P(25, 38), f.kr = P(26, 39);
+        f.el = P(19, 41), f.hl = P(21, 42), f.er = P(20, 41), f.hr = P(22, 42);
+    }
+    hd = sc_girl(&f, 1);
+    sc_candle(31, 44, now), sc_candle(53, 44, now);
+    sc_head_out(hd);
+}
+
+/* TRIO (and LOFI): three skull posts, an oscillator each; she stamps on one a note, it flares */
+static void sc_trio(uint32_t now)
+{
+    int32_t k, since = (int32_t)(now - sc.t), at = sc.lp % 3u, x = 13 + at * 15, hop = since < 140 ? 3 : 0;
+    sc_pt hd;
+    sc_floor();
+    sc_line(4, 6, 52, 6, SC_R2);
+    for (k = 0; k < 3; k++) {
+        int lit = k == at && since < 220;
+        sc_line(13 + k * 15, 30, 13 + k * 15, 44, SC_R2);
+        sc_rect(10 + k * 15, 28, 7, 2, lit ? SC_HOT : SC_R3);
+        sc_skull(11 + k * 15, 38, lit ? SC_HOT : SC_R3, 1);
+        sc_line(13 + k * 15, 7, 13 + k * 15, 10 + (lit ? 2 : 0), SC_R3), sc_px(13 + k * 15, 11 + (lit ? 2 : 0), lit ? SC_HOT : SC_R4);
+    }
+    {
+        sc_fig_t f;
+        f.hip = P(x, 18 - hop), f.n = P(x, 10 - hop), f.h = P(x + 1, 7 - hop), f.eye = !hop;
+        f.fl = P(x - 2, 27 - (hop ? 2 : 0)), f.fr = P(x + 3, 27 - hop), f.kl = P(x - 2, 23 - hop), f.kr = P(x + 3, 23 - hop);
+        f.el = P(x - 4, 13 - hop), f.hl = P(x - 5, hop ? 8 : 16), f.er = P(x + 4, 13 - hop), f.hr = P(x + 5, hop ? 8 : 16);
+        hd = sc_girl(&f, 1);
+    }
+    sc_candle(5, 44, now), sc_candle(51, 44, now);
+    sc_head_out(hd);
+}
+
+/* GRAIN: the great hourglass; she flips it on each note, the sand pours grain by grain while the note holds */
+static void sc_grain(uint32_t now)
+{
+    int32_t y, up = sc.b & 1, since = (int32_t)(now - sc.t), i;
+    sc_pt hd;
+    sc_floor();
+    sc_line(26, 6, 46, 6, SC_R4), sc_line(26, 42, 46, 42, SC_R4), sc_line(27, 6, 27, 42, SC_R2), sc_line(45, 6, 45, 42, SC_R2);
+    for (y = 7; y <= 41; y++) {                   /* the glass: two cones meeting at the neck (y 24) */
+        int32_t hw = y < 24 ? (24 - y) * 7 / 17 + 1 : (y - 24) * 7 / 17 + 1, fill = up ? y >= 34 || (y < 24 && y > 18) : y <= 14 || (y > 24 && y < 30);
+        sc_px(36 - hw, y, SC_R3), sc_px(36 + hw, y, SC_R3);
+        if (fill)
+            sc_line(37 - hw, y, 35 + hw, y, SC_R4);
+    }
+    for (i = 0; i < SC_NP; i++)
+        if (sc_puffs[i].l)
+            sc_px(sc_rd(sc_puffs[i].x), sc_rd(sc_puffs[i].y), SC_HOT);
+    sc_skull(34, 1, SC_R5, 1);
+    hd = since < 200 ? sc_stand(16, 1, P(26, 10), P(26, 38), 20, 1) : sc_stand(15, 1, P(25, 20), P(25, 26), 6, 0);
+    sc_chain(14, 43, 26, 44), sc_candle(5, 44, now), sc_candle(51, 44, now);
+    sc_head_out(hd);
+}
+
+/* PHYS: the hanging bell; she swings the mallet into it, it rocks and rings in ripples */
+static void sc_phys(uint32_t now)
+{
+    int32_t since = (int32_t)(now - sc.t), sw = sc.amp * esper_sin((int32_t)(now * 360u / 700u % 360u)) / 256 * 12 / 256, y, r;
+    int32_t cx = 38 + sc_rd(10 * esper_sin(sw)), strike = since < 160;
+    sc_pt hd;
+    sc_floor();
+    sc_line(22, 3, 54, 3, SC_R2), sc_line(52, 3, 52, 44, SC_R2), sc_line(38, 3, cx, 10, SC_R3);
+    for (y = 0; y < 14; y++)                      /* the bell, flaring */
+        sc_line(cx - 3 - y / 3, 11 + y, cx + 3 + y / 3, 11 + y, y == 13 ? SC_R5 : y < 2 ? SC_R4 : SC_R2);
+    sc_px(cx, 26 + (strike ? 1 : 0), SC_R5);
+    if (since < 900)                              /* the ring: ripples out */
+        for (r = since / 60 + 9; r < since / 60 + 13; r += 3)
+            sc_ring(cx, 18, r, since < 300 ? SC_HOT : SC_R3);
+    hd = strike ? sc_stand(16, 1, P(27, 18), P(28, 18), 25, 1) : sc_stand(14, 1, P(9, 16), P(10, 16), 0, 0);
+    sc_line(sc_rd(hd.x * 256) + (strike ? 13 : -5), strike ? 18 : 16, strike ? 31 : 4, strike ? 17 : 9, SC_R4);   /* the mallet */
+    sc_chain(13, 43, 51, 44), sc_candle(5, 44, now), sc_candle(46, 44, now);
+    sc_head_out(hd);
+}
+
 static void sc_altar(uint32_t now)               /* any other engine: an empty altar, candles burning */
 {
     sc_floor();
@@ -810,6 +970,16 @@ static void esper_scene_frame(uint32_t now)
                     sc_add(sc_puffs, Q(SC_PX[i / 2u] + 1), Q(SC_PT[i / 2u] - 2), 0, -115, 16, 0);
         } else if (eng == ENGI_NOISE && sc_chance(19661))
             sc.ghost = now;
+        else if (eng == 0u)
+            sc.b += Q(90);                        /* ANALOG: the wheel a quarter on */
+        else if (eng == 2u || eng == 9u)
+            sc.amp = 256;                         /* PHASE, PHYS: a full swing */
+        else if (eng == 3u || eng == 6u) {        /* TRIO, LOFI: the post of the note */
+            for (i = 0; i < NVOICE; i++)
+                if (TSEL->v[i].active && TSEL->v[i].gate)
+                    sc.lp = (uint8_t)(TSEL->v[i].note % 3u);
+        } else if (eng == 8u)
+            sc.b ^= 1;                            /* GRAIN: the glass flipped */
     }
     sc.held = (uint8_t)(held > 255u ? 255u : held);
     if (eng == ENGI_WHEEL)
@@ -828,7 +998,7 @@ static void esper_scene_frame(uint32_t now)
         for (i = 0; i < SC_NP; i++)
             if (sc_puffs[i].l) {
                 sc_puffs[i].x += sc_puffs[i].vx, sc_puffs[i].y += sc_puffs[i].vy;
-                if (--sc_puffs[i].l == 0 || sc_puffs[i].y < 0)
+                if (--sc_puffs[i].l == 0 || sc_puffs[i].y < 0 || sc_puffs[i].y > Q(40))
                     sc_puffs[i].l = 0;
             }
         switch (eng) {
@@ -878,6 +1048,24 @@ static void esper_scene_frame(uint32_t now)
             if (sc_chance(held ? 1638 : 655))
                 sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt + 256, 0, 0, 24, 0);
             break;
+        case 0u:                                  /* ANALOG */
+            sc.a += (sc.b - sc.a) * 40 / 256;
+            if (sc_chance(1311))
+                sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt, 0, 0, 24, 0);
+            break;
+        case 2u: case 9u:                         /* PHASE, PHYS: the swing settles */
+            sc.amp -= sc.amp / 90 + (sc.amp > 0);
+            break;
+        case 4u:                                  /* SAMPLE: the wheel turns while she runs */
+            if (held)
+                sc.a = (sc.a + Q(9)) % Q(360);
+            if (sc_chance(held ? 1966 : 524))
+                sc_add(sc_drops, sc.c, (int32_t)sc.rt, sc_r(103) - 51, -77, 30, 0);
+            break;
+        case 8u:                                  /* GRAIN: the sand, grain by grain */
+            if (held && sc_chance(19661))
+                sc_add(sc_puffs, Q(36), Q(25), sc_r(64) - 32, 96, 14, 0);
+            break;
         case ENGI_DRUM:
             if (sc_chance(1311))
                 sc_add(sc_drops, Q(26), Q(13), sc_r(103) - 51, -77, 30, 0);
@@ -897,6 +1085,12 @@ static void esper_scene_frame(uint32_t now)
     case ENGI_WHEEL: sc_organ(now); break;
     case ENGI_VOICE: sc_vox(now); break;
     case ENGI_NOISE: sc_tv(now); break;
+    case 0u: sc_analog(now); break;
+    case 2u: sc_phase(now); break;
+    case 4u: sc_sample(now); break;
+    case 3u: case 6u: sc_trio(now); break;
+    case 8u: sc_grain(now); break;
+    case 9u: sc_phys(now); break;
     default: sc_altar(now); break;
     }
     sc_drops_draw();

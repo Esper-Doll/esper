@@ -1759,7 +1759,8 @@ int main(int argc, char **argv)
     }
     {   /* the scenes: each engine's, on HOME, a note held (shots 30_scene_*); DRUM-X on T4 with the pads */
         static const struct { uint8_t e; const char *nm; } SCN[] = {{12, "fm6"}, {14, "gurdy"}, {7, "organ"}, {5, "vox"},
-                                                                   {11, "noise"}, {0, "altar"}};
+                                                                   {11, "noise"}, {0, "analog"}, {2, "phase"}, {4, "sample"},
+                                                                   {6, "trio"}, {8, "grain"}, {9, "phys"}};
         uint32_t i, ok = 1, e0 = trk[0].eng_req;
         int16_t keep[P_COUNT];
         char nm[40];
@@ -1800,7 +1801,7 @@ int main(int argc, char **argv)
         run_ms(200);
         while (song.sel != 0u)
             tap(SMK_BTN_KNOB_BANK);
-        result("scenes: each engine's scene on HOME (FM6 GURDY WHEEL VOICE NOISE, the altar, DRUM-X)", ok, 0);
+        result("scenes: each engine's scene on HOME (all twelve that can be picked, DRUM-X)", ok, 0);
     }
     {   /* FLUTE and SAX retired (gen_samples.py --esper): their SET values play RECORDER, no data of their own */
         uint32_t i, ok = SMP_SET_ORIG[2] == 7u && SMP_SET_ORIG[3] == 7u && SMP_SETS[2].z0 == SMP_SETS[7].z0 &&
