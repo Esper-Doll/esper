@@ -214,6 +214,12 @@ static const preset_t FORMANT_PRESETS[] = {
     {"WRAITH", {127, 64, 110, 0, 20, 100, 40, 30}, {110, 90, 110, 115}, 0, 0, FX(0, 50, 30, 115), PAT(5)},
     {"LOW DRONE", {127, 95, 0, -8, 95, 15, 85, 4}, {90, 90, 127, 110}, 0, 1, FX(0, 40, 0, 115), PAT(17)},
     /* GHOULBOX end */
+#if BOARD_SMK37
+    /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
+     * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
+    {"BANSHEE", {32, 95, 40, 2, 90, 30, 72, 10}, {20, 70, 105, 70}, 0, 1, FX(0, 20, 45, 90), XP(P_LRATE, 72, P_LD_PIT, 4, P_GLIDE, 40)},
+    {"NECROMANCER", {95, 0, 68, 0, 100, 0, 80, 0}, {0, 70, 70, 30}, 0, 1, FX(20, 0, 10, 20), XP(P_ITYPE, 50)},
+#endif
 };
 
 static const engine_t ENG_FORMANT = {

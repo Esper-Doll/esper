@@ -157,6 +157,12 @@ static const struct { uint8_t e; const char *name; } GB_HIDDEN[] = {
     {11, "WIND"}, {11, "RAIN"}, {11, "ARCADE"}, {11, "METAL"},
     {12, "TINE EP"}, {12, "FM BASS"}, {12, "BRASS"}, {12, "MARIMBA"}, {12, "ORGAN"}, {12, "PLUCK"},
     {13, "CHOP"}, {13, "STUTTER"},
+#if BOARD_SMK37
+    /* ESPER (2026-11-21): the stock names left among the goth ones, for the groovebox's own (each engine's last) */
+    {0, "SOFT PAD"}, {0, "PWM STR"}, {0, "STRINGS"}, {0, "WIND"}, {0, "SUB BASS"}, {2, "STRING"},
+    {5, "CHOIR AAH"}, {6, "CHIP CHOIR"}, {7, "FULL ORGAN"}, {7, "SOFT FLUTE"}, {8, "CLOUD PAD"},
+    {12, "BELL"}, {12, "PAD"},
+#endif
 };
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them

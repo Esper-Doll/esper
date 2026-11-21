@@ -184,6 +184,15 @@ static const preset_t ANALOG_PRESETS[] = {
     {"WAR HORN", {0, 6, 64, 0, 30, 18, 12, 64}, {45, 80, 105, 70}, 40, 0, FX(5, 20, 15, 85), PAT(4)},
     {"DIRGE BASS", {1, 0, 0, 0, 34, 10, 20, 32}, {10, 80, 110, 60}, 15, 1, FX(10, 0, 0, 40), PAT(8)},
     /* GHOULBOX end */
+#if BOARD_SMK37
+    /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
+     * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
+    {"COLDWAVE", {1, 0, 0, 0, 40, 60, 50, 64}, {0, 55, 30, 25}, 34, 1, FX(10, 0, 20, 10), PAT(4), XP(P_ITYPE, 50, P_IC, 90, P_IMIX, 100)},
+    {"BLACK SUN", {0, 14, 64, 0, 60, 30, 30, 64}, {10, 80, 100, 60}, 20, 1, FX(20, 20, 45, 50), XP(P_GLIDE, 30, P_LRATE, 70, P_LD_PIT, 3, P_LFADE, 60)},
+    {"SIGIL", {4, 20, 64, 4, 50, 20, 10, 40}, {90, 90, 115, 100}, 6, 0, FX(0, 60, 25, 100), XP(P_ITYPE, 70, P_IC, 100, P_FRATE, 20, P_FDEPTH, 60, P_IMIX, 90)},
+    {"GRAVE BASS", {3, 0, 0, 0, 30, 10, 60, 0}, {0, 70, 90, 30}, 10, 1, FX(30, 0, 0, 10), XP(P_ITYPE, 40, P_ED_FX, 10, P_IC, 60)},
+    {"SERPENT", {0, 0, 0, 0, 40, 95, 40, 64}, {0, 50, 20, 30}, 50, 1, FX(20, 0, 40, 20), PAT(4), XP(P_ITYPE, 60, P_FRATE, 40, P_FDEPTH, 50, P_GLIDE, 20)},
+#endif
 };
 
 static const engine_t ENG_ANALOG = {

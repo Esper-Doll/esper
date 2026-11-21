@@ -425,6 +425,14 @@ static const preset_t FM6_PRESETS[] = {
     {"LOFI FLUTE", {0, 0, 0, 0, 0, 0, 15, 12}, {0, 0, 127, 0}, 0, 1, FX(0, 30, 25, 95), PAT(15)},
     {"PIPE ORGAN", {0, 0, 0, 0, 0, 0, 0, 13}, {0, 0, 127, 0}, 0, 0, FX(0, 10, 0, 110), PAT(14)},
     {"TUBA", {0, 0, 0, 0, 0, 0, 0, 14}, {0, 0, 127, 0}, 0, 1, FX(0, 0, 0, 70), PAT(8)},
+#if BOARD_SMK37
+    /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
+     * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
+    {"DEAD BELL", {0, 3, 10, 0, 0, 0, 0, 1}, {0, 0, 127, 0}, 0, 0, FX(0, 10, 40, 100), XP(P_ITYPE, 20, P_IC, 127)},
+    {"GRAVE EP", {0, 2, 8, 0, 0, 0, 10, 0}, {0, 0, 127, 0}, 0, 0, FX(0, 50, 30, 70), XP(P_LRATE, 70, P_LD_AMP, 15)},
+    {"IRON BASS", {0, 3, 12, 0, 0, 0, 0, 2}, {0, 0, 127, 0}, 0, 1, FX(20, 0, 10, 10), XP(P_ITYPE, 40)},
+    {"HOLLOW CHOIR", {0, 0, -6, 0, 0, 0, 30, 10}, {0, 0, 127, 0}, 0, 0, FX(0, 60, 30, 115), XP(P_LRATE, 30, P_LD_PIT, 2)},
+#endif
 };
 
 static const engine_t ENG_FM6 = {

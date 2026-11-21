@@ -356,6 +356,13 @@ static const preset_t TRIO_PRESETS[] = {
     {"STRING MACH", {0, 12, 0, 18, 0, 70, 5, 64}, {60, 90, 120, 95}, 0, 0, FX(0, 110, 0, 100), PAT(5)},
     {"SHAWM", {1, 12, 19, 4, 1, 85, 70, 25}, {6, 70, 115, 45}, 10, 1, FX(20, 0, 10, 85), PAT(19)},
     /* GHOULBOX end */
+#if BOARD_SMK37
+    /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
+     * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
+    {"BAT WINGS", {9, 9, 0, 0, 0, 82, 30, 64}, {2, 70, 100, 40}, 18, 1, FX(10, 10, 40, 40), XP(P_LRATE, 50, P_LD_SHP, 25, P_ITYPE, 30)},
+    {"CATACOMB", {0, 0, -12, 9, 0, 50, 45, 64}, {0, 62, 60, 25}, 40, 1, FX(20, 0, 10, 10), XP(P_ITYPE, 40, P_IB, 70)},
+    {"GHOST CHIME", {13, 0, 18, 6, 0, 92, 34, 64}, {0, 102, 30, 90}, 0, 0, FX(0, 20, 45, 80)},
+#endif
 };
 
 static const engine_t ENG_TRIO = {

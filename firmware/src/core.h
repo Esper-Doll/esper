@@ -228,9 +228,15 @@ typedef struct {
     uint8_t pat;                 /* suggested pattern (PATTERNS[pat - 1], 0 = none): only a hint. A sound load
                                   * never touches the steps; SEQ > PATTERNS loads a pattern (ui.c pat_load). The
                                   * arp is the track's too: a preset does not set it */
+#if BOARD_SMK37
+    const int16_t *xp;           /* ESPER (2026-11-21): the rest of the sound a preset sets past its defaults, as pairs
+                                  * (P_* id, value), -1 ending them (XP): FOLD and its motion, the LFO, glide .. (ui.c
+                                  * apply_preset_to); 0: none, the defaults */
+#endif
 } preset_t;
 #define FX(d, c, dl, r) .fx = {(d) + 1, (c) + 1, (dl) + 1, (r) + 1}
 #define PAT(n) .pat = (n)
+#define XP(...) .xp = (const int16_t[]){__VA_ARGS__, -1}
 
 struct track;
 typedef struct {                 /* an engine (engines.c ENGINES[]; the eng_*.c files) */

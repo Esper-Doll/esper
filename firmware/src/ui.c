@@ -1249,6 +1249,14 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         const preset_t *pr = &e->presets[pi];
         for (i = 0; i < 4u; i++)
             t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
+#if BOARD_SMK37
+        {   /* ESPER: the preset's own settings past the defaults (core.h XP), each fitted to its range */
+            const int16_t *q;
+            for (q = pr->xp; q && q[0] >= 0 && q[0] < (int16_t)P_E0; q += 2)
+                if (!param_kept((uint32_t)q[0]))
+                    t->p[q[0]] = (int16_t)param_fit(&TP[q[0]], q[1]);
+        }
+#endif
     }
     fm6_track_loaded(t);                              /* FM6: the preset's patch (its SLOT) */
     load_end(t);
