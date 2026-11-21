@@ -131,6 +131,7 @@ typedef struct {
     uint8_t lean;                /* (ESPER) 1: the hit leans to B (a note below 35, the pads' bottom row) */
 } drum_lane_t;
 ENG_MEM_FITS("DRUM-X", sizeof(drum_lane_t) * DV_NLANE);
+static volatile uint8_t esper_lhit[DV_NLANE];            /* (ESPER) each lane's hits, counted (esper_scene.c) */
 
 static drum_lane_t *drum_kit_of(const track_t *t)
 {
@@ -170,6 +171,7 @@ static void drum_note_on(track_t *t, voice_t *v)
     if (L->owner == i + 1u)                              /* this voice played another lane: it stops there */
         L->owner = 0;
     L = &K[lane];
+    esper_lhit[lane]++;
     L->st = (int8_t)clamp(DRUM_GM[ix][1] + down, -48, 24);
     L->lean = (uint8_t)(v->note < 35u);                  /* (ESPER) below 35: B leaning in */
     L->owner = (uint8_t)(i + 1u);                        /* (its last voice, if another, ends: drum_amp) */

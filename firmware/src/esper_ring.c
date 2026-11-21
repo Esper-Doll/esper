@@ -10,10 +10,13 @@
  *     nothing here a dashed circle. The texts are draw_columns' own
  *     (draw_column's capture: esper_k), for the page and for its partner (ui_input.c esper_pair), HOME's partner the
  *     MIXER (and the crank on K8 with a cranked GURDY);
- *   - joined by an eight-pointed star ({8/3}) that pulses, over slowly widening rings;
- *   - behind them every track's own scope (fx.c esper_scope) in its colour, dim, the selected track's brighter and on
- *     top; the selected track's envelope (ATK DEC SUS REL);
- *   - the centre: the knob just turned (label, value large, unit), else the page's title and PAGE n/m;
+ *   - joined by an eight-pointed star ({8/2}: two squares) that flashes with the scene's action, over slowly widening
+ *     dotted rings;
+ *   - behind them every track's own scope (fx.c esper_scope) in its colour, bright, the selected track's on top; the
+ *     envelope (ATK DEC SUS REL) on its own page only;
+ *   - in the star's octagon a gothic window (esper_window): in its rose the knob just turned (its name, its value
+ *     large, lit in the track's colour), else HOME and the track, or the page's title and PAGE n/m; below its transom
+ *     the selected track's engine's scene (esper_scene.c);
  *   - the header: the track and its sound in its colour (a message instead while there is one), the tempo; the
  *     footer: the four tracks as dots (large the selected, lit playing), PAGE n/m.
  * Track colours: a DRUM track the frame colour, the others the theme's three in track order (ESPER: magenta, cyan, army
@@ -33,16 +36,16 @@
 #define ESPER_TC (ec.tc)
 
 #define E_CX 120
-#define E_CY 124
-#define E_R 86                     /* the dotted ring round them all */
-#define E_KR 22                    /* a knob's circle (Jacquard's name at its own 21 px fits) */
-#define E_AR 25                    /* its value arc */
-#define E_CR 36                    /* the centre's */
+#define E_CY 118
+#define E_RO 100                   /* the dotted ring round them all */
+#define E_KR 21                    /* a knob's circle (Jacquard's name at its own 21 px fits) */
+#define E_AR 24                    /* its value arc */
+#define E_CR 21                    /* the rose's (as a knob) */
 #define E_FPS_MS 80u               /* the animation: a frame each 80 ms */
-/* K1..K8 clockwise round the clock face, K1 at 12 o'clock: 45 k degrees from 12, round E_CX, E_CY at 80 px (the top
+/* K1..K8 clockwise round the clock face, K1 at 12 o'clock: 45 k degrees from 12, round E_CX, E_CY at 75 px (the top
  * one clears the header, the bottom one the footer; the track dots sit left of it) */
-static const int16_t ESPER_POS[8][2] = {{120, 44}, {177, 67}, {200, 124}, {177, 181},
-                                        {120, 204}, {63, 181}, {40, 124}, {63, 67}};
+static const int16_t ESPER_POS[8][2] = {{120, 43}, {173, 65}, {195, 118}, {173, 171},
+                                        {120, 193}, {67, 171}, {45, 118}, {67, 65}};
 static const uint8_t ESPER_RING[8] = {0, 1, 2, 3, 4, 5, 6, 7};   /* the knobs round the circle, for the star */
 
 #ifndef ESPER_NONE
@@ -117,6 +120,8 @@ static int32_t esper_sin(int32_t a)
     return s * (S[i] + (i < 15 ? ((int32_t)S[i + 1] - S[i]) * f / 6 : 0));
 }
 static int32_t esper_cos(int32_t a) { return esper_sin(a + 90); }
+
+#include "esper_scene.c"                         /* the engines' scenes in the window (the girl at her labour) */
 
 /* text of at most n characters, centred on cx, its line from y (crisp, so it lands on any colour) */
 static void esper_text_c(int32_t cx, int32_t y, const aafont_t *f, const char *s, uint32_t n, uint16_t c)
@@ -418,6 +423,104 @@ static void esper_knob(uint32_t i, uint16_t tc, int hot)
     esper_text_c(x, y + 1, &AF_S, k->val, 6, hot ? E_BLACK : dim ? E_MID : ec.rose1);
 }
 
+/* ------------------------------------------------------- the gothic window --- */
+/* In the star's octagon: an equilateral pointed arch 64 px wide (x 88..152), its springline y 121, apex ~y 66, sill
+ * y 161; a solid line of the frame colour with a dotted echo 2 px out. The rose in its head: a circle as a knob's
+ * (r 21 at 120,92) with 8 studs, the page's name and the track (Jacquard, Pixelify) or, while a knob turns, lit in the
+ * track's colour with that knob's name and its value large. The transom at y 114; below it the scene's panel
+ * (esper_scene.c, the sprite at 92,114). Studs at the joints, the apex and the transom, flashing with the scene's
+ * action (sc_pulse). A solid panel: the waves never cross the scene */
+#define W_L 88
+#define W_R 152
+#define W_SP 121
+#define W_SILL 161
+#define W_TR 114
+#define W_RX 120
+#define W_RY 92
+static int32_t esper_arch(int32_t y, int32_t e)  /* the window's left edge at y, e px out (999: above it) */
+{
+    int32_t dy = W_SP - y, r = 64 + e;
+    if (dy <= 0)
+        return W_L - e;
+    if (dy >= r)
+        return 999;
+    return W_R - (int32_t)sc_isqrt((uint32_t)(r * r - dy * dy));
+}
+static void esper_name_fit(int32_t cx, int32_t y, const char *s, int32_t w, uint16_t c)   /* Jacquard, or Pixelify S */
+{
+    char b[20];
+    esper_tcase(b, s, sizeof b);
+    if (text_w(&AF_J, b) <= w)
+        cv_text(cx - text_w(&AF_J, b) / 2, y, &AF_J, b, c);
+    else
+        esper_text_c(cx, y + 7, &AF_S, s, 10, c);
+}
+static void esper_window(uint16_t tc, uint32_t hot)
+{
+    int32_t y, x, a;
+    uint16_t st = sc_pulse ? E_WHITE : ec.rose1;
+    uint32_t n, m;
+    char b[24];
+    for (y = 60; y <= W_SILL; y++) {             /* the panel */
+        x = esper_arch(y, 0);
+        if (x <= W_RX)
+            cv_rect(x, y, 240 - 2 * x + 1, 1, E_BLACK);
+    }
+    for (y = 58; y <= W_SILL + 2; y++) {         /* the echo, dotted, 2 px out */
+        x = esper_arch(y, 2);
+        if (x <= W_RX && !(y % 3))
+            cv_pset(x, y, E_DARK), cv_pset(240 - x, y, E_DARK);
+    }
+    for (x = W_L - 2; x <= W_R + 2; x += 3)
+        cv_pset(x, W_SILL + 2, E_DARK);
+    for (y = 60; y < W_SILL; y++) {              /* the line, solid */
+        int32_t x0 = esper_arch(y, 0), x1 = esper_arch(y + 1, 0);
+        if (x1 > W_RX)
+            continue;
+        if (x0 > W_RX)
+            x0 = W_RX;
+        cv_line(x0, y, x1, y + 1, E_RED), cv_line(240 - x0, y, 240 - x1, y + 1, E_RED);
+    }
+    cv_line(W_L, W_SILL, W_R, W_SILL, E_RED);
+    cv_line(W_L, W_TR, W_R, W_TR, E_RED);        /* the transom, its dotted echo above */
+    for (x = W_L; x <= W_R; x += 3)
+        cv_pset(x, W_TR - 2, E_DARK);
+    cv_rect(W_L + 1, W_TR + 1, W_R - W_L - 1, W_SILL - W_TR - 1, sc_pal[SC_BG]);   /* the scene */
+    esper_scene_blit(W_TR + 1, W_SILL - 1);
+    for (a = 0; a < 6; a++)                      /* the studs */
+        cv_pset(a % 3 == 0 ? W_L : a % 3 == 1 ? W_R : W_RX, a < 3 ? W_TR : W_SILL, st);
+    cv_pset(W_RX, 62, st), cv_pset(W_RX - 1, 61, st), cv_pset(W_RX + 1, 61, st), cv_pset(W_RX, 60, st);
+    /* the rose */
+    if (hot < 8u && esper_k[hot].used)
+        esper_disc(W_RX, W_RY, E_CR - 1, tc);
+    esper_circ(W_RX, W_RY, E_CR, hot < 8u ? tc : E_RED, 1);
+    esper_circ(W_RX, W_RY, E_CR - 1, hot < 8u ? E_WHITE : E_DARK, 1);
+    for (a = 0; a < 360; a += 45)
+        cv_pset(W_RX + esper_cos(a - 90) * (E_CR + 3) / 256, W_RY + esper_sin(a - 90) * (E_CR + 3) / 256, st);
+    if (hot < 8u && esper_k[hot].used) {         /* the knob turning: its name, its value large */
+        const esper_knob_t *k = &esper_k[hot];
+        esper_name_fit(W_RX, W_RY - 21, k->label, 2 * E_CR - 4, E_BLACK);
+        esper_text_c(W_RX, W_RY - 1, &AF_M, k->val, 6, E_BLACK);
+    } else if (ui.home) {
+        esper_name_fit(W_RX, W_RY - 20, "HOME", 2 * E_CR + 6, E_RED);
+        b[0] = 'T', b[1] = (char)('1' + song.sel % NTRK), b[2] = 0;
+        esper_text_c(W_RX, W_RY + 1, &AF_S, b, 4, tc);
+    } else {
+        esper_page_of(&n, &m);
+        if (dxp_page(cur_page()->graph)) {           /* the drum editor: the struck drum ("Snare B") */
+            dxp_title(b, cur_page()->graph);
+            esper_name_fit(W_RX, W_RY - 20, b, 2 * E_CR - 4, tc);
+        } else if (cur_page()->graph == GR_EUC) {    /* EUCLID: the lane it writes */
+            esper_name_fit(W_RX, W_RY - 20, DXP_LANE[dk_sel % NLANE], 2 * E_CR - 4, tc);
+        } else
+            esper_name_fit(W_RX, W_RY - 20, cur_page()->title, 2 * E_CR - 4, E_RED);
+        fmt_int(b, (int32_t)n);
+        str_cpy(b + str_len(b), "/", 2);
+        fmt_int(b + str_len(b), (int32_t)m);
+        esper_text_c(W_RX, W_RY + 1, &AF_S, b, 5, E_MID);
+    }
+}
+
 static void esper_strip(int32_t y0, uint32_t hot)
 {
     uint32_t i, sel = song.sel % NTRK, n, m;
@@ -432,55 +535,27 @@ static void esper_strip(int32_t y0, uint32_t hot)
         cv_blit(0, (uint32_t)y0);
         return;
     }
-    for (i = 0; i < 5u; i++) {                   /* the rings, widening */
-        r = (int32_t)((fm1_ms * 14u / 1000u + i * 24u) % 120u);
-        if (r > 2)
-            esper_circ(E_CX, E_CY, r, r < 60 ? E_RIP1 : E_RIP2, 0);
-    }
+    r = (int32_t)(fm1_ms / 60u % 24u);           /* the rings, widening (dotted, inside the outer one) */
+    for (i = 0; i < 3u; i++)
+        if (40 + r + (int32_t)i * 24 < E_RO + 2)
+            esper_circ(E_CX, E_CY, 40 + r + (int32_t)i * 24, i ? E_RIP2 : E_RIP1, 1);
     for (i = 0; i < NTRK; i++)
         pk[i] = esper_pk[i];
-    for (i = 0; i < NTRK; i++)                   /* the tracks' waves, the selected one last */
+    for (i = 0; i < NTRK; i++)                   /* the tracks' waves, bright, the selected one last */
         if (i != sel && pk[i] > 16)
-            esper_wave(i, esper_dim(esper_tcol(i), 82u));
+            esper_wave(i, esper_dim(esper_tcol(i), 140u));
     if (pk[sel] > 16)
-        esper_wave(sel, esper_dim(tc, 180u));
-    if (!esper_is_drum(sel))
-        esper_env(esper_dim(tc, 115u));
-    for (i = 0; i < 8u; i++) {                   /* the star */
-        const int16_t *a = ESPER_POS[ESPER_RING[i]], *b2 = ESPER_POS[ESPER_RING[(i + 3u) % 8u]];
-        cv_line(a[0], a[1], b2[0], b2[1], (fm1_ms / 625u) & 1u ? E_STAR1 : E_STAR2);
+        esper_wave(sel, esper_dim(tc, 235u));
+    if (!ui.home && !ui.menu && !page_over && cur_page()->graph == GR_ADSR)   /* the envelope: its own page only */
+        esper_env(esper_dim(tc, 160u));
+    esper_circ(E_CX, E_CY, E_RO, E_RIP2, 1);
+    for (i = 0; i < 8u; i++) {                   /* the star, {8/2}: two squares; brighter on the scene's action */
+        const int16_t *a = ESPER_POS[ESPER_RING[i]], *b2 = ESPER_POS[ESPER_RING[(i + 2u) % 8u]];
+        cv_line(a[0], a[1], b2[0], b2[1], sc_pulse ? E_WHITE : E_STAR1);
     }
-    esper_circ(E_CX, E_CY, E_R + 22, E_RIP1, 1);
+    esper_window(tc, hot);
     for (i = 0; i < 8u; i++)
         esper_knob(i, tc, i == hot);
-    /* the centre: Jacquard's names, Pixelify's values */
-    esper_disc(E_CX, E_CY, E_CR, E_BLACK);
-    esper_circ(E_CX, E_CY, E_CR, E_DARK, 1);
-    if (hot < 8u && esper_k[hot].used) {
-        const esper_knob_t *k = &esper_k[hot];
-        esper_name_c(E_CX, E_CY - 28, k->label, 2 * E_CR - 6, E_RED);
-        esper_text_c(E_CX, E_CY - 6, &AF_M, k->val, 8, tc);
-        esper_text_c(E_CX, E_CY + 12, &AF_S, k->unit, 5, E_MID);
-    } else if (ui.home) {
-        esper_name_c(E_CX, E_CY - 24, "HOME", 2 * E_CR - 6, E_RED);
-        b[0] = 'T', b[1] = (char)('1' + sel), b[2] = 0;
-        esper_text_c(E_CX, E_CY - 2, &AF_M, b, 4, tc);
-        if ((esper_mod >> sel) & 1u)
-            esper_text_c(E_CX, E_CY + 13, &AF_S, "EDITED", 6, E_MID);
-    } else {
-        esper_page_of(&n, &m);
-        if (dxp_page(cur_page()->graph)) {               /* DRUM A / B: the struck drum and the side, "Snare A" */
-            dxp_title(b, cur_page()->graph);
-            esper_name_c(E_CX, E_CY - 24, b, 2 * E_CR - 4, tc);
-        } else if (cur_page()->graph == GR_EUC) {        /* EUCLID: the lane it writes */
-            esper_name_c(E_CX, E_CY - 24, DXP_LANE[dk_sel % NLANE], 2 * E_CR - 4, tc);
-        } else
-            esper_name_c(E_CX, E_CY - 24, cur_page()->title, 2 * E_CR - 4, E_RED);
-        fmt_int(b, (int32_t)n);
-        str_cpy(b + str_len(b), "/", 2);
-        fmt_int(b + str_len(b), (int32_t)m);
-        esper_text_c(E_CX, E_CY - 1, &AF_M, b, 5, E_MID);
-    }
     /* the header: the track (Pixelify), its sound's name (Jacquard); a message (Pixelify) in its place */
     b[0] = 'T', b[1] = (char)('1' + sel), b[2] = 0;
     if (ui.msg_t && ui.msg[0]) {
@@ -550,6 +625,8 @@ static void esper_draw(void)
         esper_sel_step();                        /* (both strips draw the list at the same place) */
     esper_snap();                                /* (both strips draw the same waves) */
     esper_collect();
+    if (!sel)
+        esper_scene_frame(fm1_ms);               /* (both strips blit the same scene) */
     esper_strip(0, hot);
     esper_strip(120, hot);
 }

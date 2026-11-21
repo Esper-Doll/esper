@@ -10,9 +10,14 @@ host bench (`tests/esper_test.c`) passes every check, and the browser emulator r
 
 ## What's in it
 
-- **The ring.** HOME's 8 knobs K1..K8 clockwise from 12 o'clock, the setting turned in the centre, the track dots
-  by the bottom knob. HOME K8 is the DLY send. KNOB BANK steps through the four tracks; < / > on HOME open the
-  full-screen preset selector (the engine on top, the sound on a bar in the track's colour, sliding to the next).
+- **The ring.** HOME's 8 knobs K1..K8 clockwise from 12 o'clock on a 75 px circle, joined by a {8/2} star (two
+  squares) that flashes with the scene. In its octagon a **gothic window**: the **rose** in the arch shows Home and the
+  track (or the page), and lights in the track's colour with the knob's name and value while one turns; under the
+  transom the selected track's **engine scene**: a stick-figure girl at her labour, in the track's colour, moving with
+  the notes: DRUM-X (eight pieces under a gallows), FM6 (the algorithm as gears, cranked), GURDY (the drone wheel),
+  WHEEL (the organ's bellows lever), VOICE (bowing to the mouth altar, the mouth shaping VOWL), NOISE (the haunted TV,
+  FREQ smearing the static); any other engine an altar. The tracks' scopes bright behind; the envelope on its own
+  page. KNOB BANK steps through the four tracks; < / > on HOME open the full-screen preset selector.
 - **T4 the drum track, DRUM-X.** JIANT's DRUM-X voice in DRUM's place (same lanes, grid, mutes, GM map, choke):
   KIT TUNE TONE DECY NOIS A/B FOLD FM, the 9 factory kits plus FOUNDRY, RUST BELT and PISTON. DRUM lives on T4 only.
   Every lane of every kit is level-matched (within 2 dB).

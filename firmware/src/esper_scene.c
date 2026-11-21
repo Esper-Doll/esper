@@ -1,0 +1,919 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * ESPER: GPL-3.0-only */
+/* ESPER (SMK-37 Pro): the engine scenes in the ring's gothic window (esper_ring.c). After the mockups in
+ * esper-visualizer-scenes.html (2026-11-20): a stick-figure alt girl in a tiny occult scene doing the labour that makes
+ * the selected track's instrument sound; the player plays, she suffers. One scene at a time, the selected track's
+ * engine's: DRUM (DRUM-X under a gallows), FM6 (gears laid out as the algorithm, cranked), GURDY (the drone wheel,
+ * cranked), WHEEL (the organ's bellows lever), VOICE (the mouth altar, bowing), NOISE (the haunted tube TV); any other
+ * engine an empty altar.
+ *
+ * A 56 x 48 sprite, 4 bits a pixel (sc_buf, 1344 bytes), drawn once a ring frame into palette indices and blitted
+ * at (92,114) into the window's lower panel (esper_ring.c esper_window). MONO: every index but the girl (white) and
+ * black is a step of the track colour's ramp (18 35 55 75 95 %, the colour itself, and "hot": 55 % on toward white,
+ * for flashes, sparks, flames, sweat), the panel's ground ~6 % of it (sc_palette).
+ *
+ * What drives them, all read from the UI: each track's note-ons (voice.c esper_non), DRUM-X's lanes' hits
+ * (eng_drumx.c esper_lhit), the held notes (the track's gated voices), the engine's own knobs (VOICE's VOWL, NOISE's
+ * FREQ), FM6's algorithm as it plays (fm6_eff) and the operator being edited (ui_fm6op.c fop_op). Integer only: Q8
+ * coordinates, esper_sin in degrees, an integer square root for the limbs' two-bone IK (sc_ik), an LCG for the dice.
+ * The motion steps at ~60 a second (SC_STEP_MS) however often a frame is drawn, so it moves as the mockup moves. */
+
+#define SC_W 56
+#define SC_H 48
+#define SC_X0 92                                 /* the sprite on the screen */
+#define SC_Y0 114
+#define SC_STEP_MS 17u
+enum { SC_BG, SC_R1, SC_R2, SC_R3, SC_R4, SC_R5, SC_TC, SC_HOT, SC_WH, SC_BK, SC_NPAL };
+static uint8_t sc_buf[SC_H][SC_W / 2];
+static uint16_t sc_pal[SC_NPAL];
+static uint8_t sc_pulse;                         /* the scene's action frame (the star and the studs flash) */
+static uint32_t sc_rng = 0x2545F491u;
+
+static uint32_t sc_rand(void)
+{
+    sc_rng = sc_rng * 1664525u + 1013904223u;
+    return sc_rng >> 8;
+}
+static int sc_chance(uint32_t p16) { return (sc_rand() & 65535u) < p16; }   /* p16 / 65536 */
+static int32_t sc_r(int32_t n) { return n > 0 ? (int32_t)(sc_rand() % (uint32_t)n) : 0; }
+static uint32_t sc_isqrt(uint32_t v)
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > v)
+        b >>= 2;
+    while (b) {
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else
+            r >>= 1;
+        b >>= 2;
+    }
+    return r;
+}
+#define Q(v) ((int32_t)((v) * 256))              /* a constant into Q8 */
+static int32_t sc_rd(int32_t q) { return (q + 128) >> 8; }   /* Q8 to a pixel, rounded */
+static int32_t sc_ceil(int32_t q) { return (q + 255) >> 8; }
+#ifndef ENGI_VOICE
+#define ENGI_VOICE 5u                            /* (engines.c: FORMANT, "VOICE") */
+#endif
+#ifndef ENGI_WHEEL
+#define ENGI_WHEEL 7u
+#endif
+#ifndef ENGI_NOISE
+#define ENGI_NOISE 11u
+#endif
+static int32_t sc_sinr(int32_t ms, int32_t div)  /* round(sin(ms / div)) of the mockup (radians): -1, 0, 1 */
+{
+    int32_t s = esper_sin((int32_t)(((int64_t)ms * 57 / div) % 360));
+    return s > 128 ? 1 : s < -128 ? -1 : 0;
+}
+
+/* ------------------------------------------------------------- drawing --- */
+static void sc_px(int32_t x, int32_t y, uint32_t c)
+{
+    uint8_t *b;
+    if ((uint32_t)x >= SC_W || (uint32_t)y >= SC_H)
+        return;
+    b = &sc_buf[y][x >> 1];
+    *b = (uint8_t)(x & 1 ? (*b & 0x0Fu) | c << 4 : (*b & 0xF0u) | c);
+}
+static void sc_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t c)
+{
+    int32_t dx = x1 > x0 ? x1 - x0 : x0 - x1, sx = x0 < x1 ? 1 : -1, dy = -(y1 > y0 ? y1 - y0 : y0 - y1), sy = y0 < y1 ? 1 : -1;
+    int32_t e = dx + dy, n = 0;
+    for (;;) {
+        sc_px(x0, y0, c);
+        int32_t e2 = 2 * e;
+        if ((x0 == x1 && y0 == y1) || ++n > 200)
+            break;
+        if (e2 >= dy)
+            e += dy, x0 += sx;
+        if (e2 <= dx)
+            e += dx, y0 += sy;
+    }
+}
+static void sc_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t c)
+{
+    int32_t i, j;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++)
+            sc_px(x + i, y + j, c);
+}
+static void sc_disc(int32_t cx, int32_t cy, int32_t r, uint32_t c)
+{
+    int32_t x, y;
+    for (y = -r; y <= r; y++)
+        for (x = -r; x <= r; x++)
+            if (x * x + y * y <= r * r + r)
+                sc_px(cx + x, cy + y, c);
+}
+static void sc_ring(int32_t cx, int32_t cy, int32_t r, uint32_t c)
+{
+    int32_t a, n = r * 8 < 24 ? 24 : r * 8;
+    for (a = 0; a < n; a++) {
+        int32_t d = a * 360 / n;
+        sc_px(cx + sc_rd(r * esper_cos(d)), cy + sc_rd(r * esper_sin(d)), c);
+    }
+}
+static void sc_skull(int32_t x, int32_t y, uint32_t c, int horns)
+{
+    static const char *const R[5] = {"xxxxx", "x.x.x", "xxxxx", ".xxx.", ".x.x."};
+    int32_t i, j;
+    for (j = 0; j < 5; j++)
+        for (i = 0; i < 5; i++)
+            if (R[j][i] == 'x')
+                sc_px(x + i, y + j, c);
+            else if (j == 1)
+                sc_px(x + i, y + j, SC_BK);
+    if (horns) {
+        sc_px(x, y - 1, c), sc_px(x - 1, y - 2, c), sc_px(x + 4, y - 1, c), sc_px(x + 5, y - 2, c);
+    }
+}
+static void sc_candle(int32_t x, int32_t y, uint32_t now)
+{
+    uint32_t f = (now / 110u + (uint32_t)x) % 3u;
+    sc_line(x, y, x, y - 2, SC_R2);
+    sc_px(x, y - 3, SC_R5);
+    sc_px(x + (f == 2u), y - 4, SC_HOT);
+    if (!f)
+        sc_px(x, y - 5, SC_HOT);
+}
+static void sc_floor(void)                       /* the dotted ritual floor */
+{
+    int32_t x;
+    for (x = 0; x < SC_W; x += 2)
+        sc_px(x, 45, x % 6 ? SC_R1 : SC_R2);
+    for (x = 1; x < SC_W; x += 4)
+        sc_px(x, 46, SC_R1);
+}
+static void sc_chain(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+{
+    int32_t n = (x1 > x0 ? x1 - x0 : x0 - x1), i, m = (y1 > y0 ? y1 - y0 : y0 - y1);
+    n = n > m ? n : m;
+    for (i = 0; i <= n; i++)
+        if (i % 3 != 2)
+            sc_px(x0 + (n ? (x1 - x0) * i / n : 0), y0 + (n ? (y1 - y0) * i / n : 0), i % 3 ? SC_R3 : SC_R4);
+}
+static void sc_digit(uint32_t d, int32_t x, int32_t y, uint32_t c)   /* 3 x 5, 1..6 */
+{
+    static const uint16_t G[7] = {0, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF};   /* rows of 3 bits, top first */
+    int32_t i, j;
+    for (j = 0; j < 5; j++)
+        for (i = 0; i < 3; i++)
+            if ((G[d % 7u] >> (14 - j * 3 - i)) & 1u)
+                sc_px(x + i, y + j, c);
+}
+
+/* ------------------------------------------------------------- the girl --- */
+typedef struct { int32_t x, y; } sc_pt;          /* Q8 */
+typedef struct { sc_pt h, n, hip, kl, kr, fl, fr, el, hl, er, hr; uint8_t eye; } sc_fig_t;
+static sc_pt P(int32_t x, int32_t y) { sc_pt p = {x * 256, y * 256}; return p; }
+static void sc_lineq(sc_pt a, sc_pt b, uint32_t c) { sc_line(sc_rd(a.x), sc_rd(a.y), sc_rd(b.x), sc_rd(b.y), c); }
+/* white, the silhouette reads: skirt, boots, a head block with side bangs, one black eye (two shut when she winces),
+ * an iron collar; d her facing (1 right, -1 left). Returns her head (pixels) */
+static sc_pt sc_girl(const sc_fig_t *f, int32_t d)
+{
+    int32_t j, i, x, y, hx = sc_rd(f->hip.x), hy = sc_rd(f->hip.y), nx = sc_rd(f->n.x), ny = sc_rd(f->n.y);
+    static const char *const H[5] = {" xxx ", "xxxxx", "xxxxx", "xxxxx", " xxx "};
+    sc_pt r;
+    sc_lineq(f->n, f->hip, SC_WH);
+    for (j = 0; j < 3; j++)
+        sc_line(hx - j - 1, hy + j, hx + j + 1, hy + j, SC_WH);
+    {
+        sc_pt hl = {f->hip.x, f->hip.y + 512};
+        const sc_pt *ft[2] = {&f->fl, &f->fr};
+        sc_lineq(hl, f->kl, SC_WH), sc_lineq(f->kl, f->fl, SC_WH);
+        sc_lineq(hl, f->kr, SC_WH), sc_lineq(f->kr, f->fr, SC_WH);
+        for (j = 0; j < 2; j++) {
+            x = sc_rd(ft[j]->x), y = sc_rd(ft[j]->y);
+            sc_px(x, y, SC_WH), sc_px(x + 1, y, SC_WH), sc_px(x, y - 1, SC_WH), sc_px(x + 1, y - 1, SC_WH);
+        }
+    }
+    sc_lineq(f->n, f->el, SC_WH), sc_lineq(f->el, f->hl, SC_WH);
+    {
+        sc_pt n1 = {f->n.x, f->n.y + 256};
+        sc_lineq(n1, f->er, SC_WH), sc_lineq(f->er, f->hr, SC_WH);
+    }
+    x = sc_rd(f->h.x), y = sc_rd(f->h.y);
+    for (j = 0; j < 5; j++)
+        for (i = 0; i < 5; i++)
+            if (H[j][i] == 'x')
+                sc_px(x - 2 + i, y - 2 + j, SC_WH);
+    sc_px(x - 3 * d, y - 1, SC_WH), sc_px(x - 3 * d, y, SC_WH), sc_px(x - 4 * d, y + 1, SC_WH), sc_px(x - 4 * d, y + 2, SC_WH);
+    if (f->eye)
+        sc_px(x + d, y, SC_BK);
+    else
+        sc_px(x, y + 1, SC_BK), sc_px(x + d, y + 1, SC_BK);
+    sc_px(nx, ny, SC_R4), sc_px(nx - 1, ny, SC_R4), sc_px(nx + 1, ny, SC_R4);
+    r.x = x, r.y = y;
+    return r;
+}
+/* two-bone IK (Q8): the joint between a and b with bones l1, l2 (it reaches as far as it can); mode 0 the elbow down
+ * (the larger y), 1 the knee forward (x d the larger), 2 out (the larger x) */
+static sc_pt sc_ik(sc_pt a, sc_pt b, int32_t l1, int32_t l2, int mode, int32_t d)
+{
+    int32_t dx = b.x - a.x, dy = b.y - a.y, D = (int32_t)sc_isqrt((uint32_t)(dx * dx + dy * dy)), dd, a1, h, ux, uy;
+    sc_pt p, e1, e2;
+    if (D < 1)
+        D = 1;
+    dd = D < l1 + l2 - 3 ? D : l1 + l2 - 3;
+    a1 = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd);
+    h = (int32_t)sc_isqrt((uint32_t)(l1 * l1 - a1 * a1 > 0 ? l1 * l1 - a1 * a1 : 0));
+    ux = dx * 256 / D, uy = dy * 256 / D;
+    p.x = a.x + ux * a1 / 256, p.y = a.y + uy * a1 / 256;
+    e1.x = p.x - uy * h / 256, e1.y = p.y + ux * h / 256;
+    e2.x = p.x + uy * h / 256, e2.y = p.y - ux * h / 256;
+    if (mode == 0)
+        return e1.y > e2.y ? e1 : e2;
+    if (mode == 1)
+        return e1.x * d > e2.x * d ? e1 : e2;
+    return e1.x > e2.x ? e1 : e2;
+}
+/* she puts her back into a crank or a lever (the mockup's crankGirl): the handle at angle ang (degrees) on a circle
+ * of R px round hub; the hip planted at hip0, dropping on the down-stroke; the torso leaning toward the handle (lean
+ * = base + reach x how far the handle is on the far side + push x how low it is, radians, Q8), the head following at
+ * 60 %, wincing past wince; arms and legs two-bone IK. *hd her head, returns the handle (Q8); *push how low it is */
+typedef struct { int16_t base, reach, push, drop, wince; } sc_crank_k;
+static sc_pt sc_crank_girl(sc_pt hub, int32_t R, int32_t ang, sc_pt hip0, sc_pt f0, sc_pt f1, int32_t d,
+                           const sc_crank_k *k, sc_pt *hd, int32_t *pushp)
+{
+    sc_pt H, hip, sh, s1, hl;
+    sc_fig_t f;
+    int32_t push, reach, phi, deg;
+    H.x = hub.x + R * esper_cos(ang), H.y = hub.y + R * esper_sin(ang);
+    push = (H.y - hub.y) / R, reach = -(H.x - hub.x) * d / R;
+    phi = k->base + k->reach * reach / 256 + k->push * push / 256;
+    hip.x = hip0.x, hip.y = hip0.y + (push > 0 ? push : 0) * k->drop;
+    deg = phi * 917 / 4096;                      /* (Q8 radians to degrees) */
+    sh.x = hip.x + d * 9 * esper_sin(deg), sh.y = hip.y - 9 * esper_cos(deg);
+    hd->x = sh.x + d * 7 * esper_sin(deg * 6 / 10) / 2 + d * 128, hd->y = sh.y - 7 * esper_cos(deg * 6 / 10) / 2;
+    s1.x = sh.x, s1.y = sh.y + 256;
+    hl.x = hip.x, hl.y = hip.y + 512;
+    f.h = *hd, f.n = sh, f.hip = hip, f.fl = f0, f.fr = f1;
+    f.kl = sc_ik(hl, f0, Q(6), Q(6), 1, d), f.kr = sc_ik(hl, f1, Q(6), Q(6), 1, d);
+    f.el = sc_ik(sh, H, Q(5.5), Q(5.5), 0, d), f.hl = H;
+    f.er = sc_ik(s1, H, Q(5), Q(5.5), 0, d), f.hr = H;
+    f.eye = push <= k->wince;
+    *hd = sc_girl(&f, d);
+    hd->x *= 256, hd->y *= 256;
+    sc_px(sc_rd(H.x), sc_rd(H.y), SC_R4);
+    *pushp = push;
+    return H;
+}
+
+/* ----------------------------------------------------- particles (Q8) --- */
+typedef struct { int16_t x, y, vx, vy; uint8_t l, k; } sc_part_t;
+#define SC_NP 16
+static sc_part_t sc_drops[SC_NP], sc_puffs[SC_NP];
+static void sc_add(sc_part_t *a, int32_t x, int32_t y, int32_t vx, int32_t vy, uint32_t l, uint32_t k)
+{
+    uint32_t i;
+    for (i = 0; i < SC_NP && a[i].l; i++)
+        ;
+    if (i < SC_NP)
+        a[i].x = (int16_t)x, a[i].y = (int16_t)y, a[i].vx = (int16_t)vx, a[i].vy = (int16_t)vy, a[i].l = (uint8_t)l,
+        a[i].k = (uint8_t)k;
+}
+static void sc_drops_step(int32_t g)            /* sweat, tears: falling (g: Q8 a step), gone at the floor */
+{
+    uint32_t i;
+    for (i = 0; i < SC_NP; i++)
+        if (sc_drops[i].l) {
+            sc_drops[i].x += sc_drops[i].vx, sc_drops[i].y += sc_drops[i].vy, sc_drops[i].vy += (int16_t)g;
+            if (--sc_drops[i].l == 0 || sc_drops[i].y >= Q(45))
+                sc_drops[i].l = 0;
+        }
+}
+static void sc_drops_draw(void)
+{
+    uint32_t i;
+    for (i = 0; i < SC_NP; i++)
+        if (sc_drops[i].l)
+            sc_px(sc_rd(sc_drops[i].x), sc_rd(sc_drops[i].y), SC_HOT);
+}
+
+/* -------------------------------------------------------- the scenes --- */
+static struct {
+    uint8_t eng, tr, seen, lseen[NLANE];
+    uint32_t last, t;                             /* the last step; the last note-on */
+    int32_t s, amp, a, b, c;                      /* each scene's own (Q8) */
+    uint32_t fl[NLANE], lt, rt;                   /* DRUM: the lanes' flashes; the arms' strikes */
+    uint8_t lp, rp, held, keys[7];
+    uint32_t kt[7], ghost;
+} sc;
+static uint32_t sc_held(const track_t *t, uint32_t *pc)   /* the track's held notes: how many; *pc their pitch classes */
+{
+    uint32_t i, n = 0, m = 0;
+    for (i = 0; i < NVOICE; i++)
+        if (t->v[i].active && t->v[i].gate) {
+            n++;
+            m |= 1u << (t->v[i].note % 12u);
+        }
+    if (pc)
+        *pc = m;
+    return n;
+}
+
+/* DRUM-X: eight pieces under a gallows, one a lane; her left arm the hats, the snare and the rim, the right the tom,
+ * the bell and the clap; the kick a jolt of her body */
+enum { L_KICK, L_SNARE, L_CLAP, L_HATCL, L_HATOP, L_TOM, L_RIM, L_BELL };
+static void sc_drum_hit(uint32_t l, uint32_t now)
+{
+    static const uint8_t PL[8] = {0, 4, 0, 1, 2, 0, 3, 0}, PR[8] = {0, 0, 3, 0, 0, 2, 0, 1};
+    sc.fl[l] = now;
+    if (PL[l] && (now - sc.lt > 40u || PL[l] > PL[sc.lp]))
+        sc.lp = (uint8_t)l, sc.lt = now;
+    if (PR[l] && (now - sc.rt > 40u || PR[l] > PR[sc.rp]))
+        sc.rp = (uint8_t)l, sc.rt = now;
+    sc.t = now;
+    if (l == L_KICK)
+        sc_pulse = 1;
+}
+static void sc_drum(uint32_t now)
+{
+#define ON(l) (now - sc.fl[l] < 160u)
+#define COL(l, idle) (ON(l) ? SC_HOT : (idle))
+    int32_t sw = ON(L_HATOP) ? sc_sinr((int32_t)now, 40) : 0, hd = now - sc.t < 90u, tr = (now / 80u) & 1u && !hd, x, i;
+    uint32_t L = now - sc.lt < 160u ? sc.lp : 0xFFu, R = now - sc.rt < 160u ? sc.rp : 0xFFu, bc = COL(L_BELL, SC_R4), cc;
+    sc_fig_t f;
+    sc_pt ls = P(18, 15 - tr), rs = P(36, 15 - tr);
+    sc_floor();
+    sc_line(52, 3, 52, 44, SC_R2), sc_line(10, 3, 52, 3, SC_R2), sc_line(46, 3, 52, 9, SC_R2);
+    sc_line(14, 3, 14, 6, SC_R3);
+    sc_line(10 + sw, 7, 18 + sw, 7, COL(L_HATOP, SC_R4)), sc_line(11 + sw, 8, 17 + sw, 8, COL(L_HATOP, SC_R3));
+    sc_px(14 + sw, 6, SC_R5);
+    sc_line(40, 3, 40, 5, SC_R3);
+    sc_px(40, 6, bc), sc_line(39, 7, 41, 7, bc), sc_line(38, 8, 42, 8, bc), sc_line(38, 9, 42, 9, bc), sc_line(37, 10, 43, 10, bc);
+    sc_px(40, 11 + (ON(L_BELL) ? sc_sinr((int32_t)now, 30) : 0), SC_R5);
+    f.h = P(27, 14 + hd), f.n = P(27, 17 + hd), f.hip = P(27, 27), f.kl = P(23, 29), f.kr = P(31, 29), f.fl = P(22, 35);
+    f.fr = P(32, 35), f.eye = !hd, f.el = P(23, 21), f.hl = P(20, 19 - tr), f.er = P(31, 21), f.hr = P(34, 19 - tr);
+    if (L == L_HATCL) f.el = P(22, 22), f.hl = P(12, 24), ls = P(8, 23);
+    if (L == L_HATOP) f.el = P(22, 16), f.hl = P(17, 11), ls = P(14, 8);
+    if (L == L_SNARE) f.el = P(23, 24), f.hl = P(19, 29), ls = P(17, 31);
+    if (L == L_RIM) f.el = P(22, 22), f.hl = P(18, 24), ls = P(15, 23);
+    if (R == L_TOM) f.er = P(31, 23), f.hr = P(33, 24), rs = P(35, 26);
+    if (R == L_BELL) f.er = P(32, 16), f.hr = P(36, 13), rs = P(39, 9);
+    if (R == L_CLAP) f.er = P(34, 23), f.hr = P(40, 26), rs = P(44, 27);
+    sc_rect(25, 28, 5, 2, SC_R2), sc_line(27, 30, 27, 44, SC_R2);
+    sc_girl(&f, 1);
+    sc_lineq(f.hl, ls, SC_R5), sc_lineq(f.hr, rs, SC_R5);
+    sc_line(5, 25, 5, 44, SC_R3), sc_line(3, 44, 7, 44, SC_R3);
+    sc_line(1, 23, 9, 23, COL(L_HATCL, SC_R4)), sc_line(1, 24, 9, 24, COL(L_HATCL, SC_R3));
+    sc_line(14, 26, 14, 30, SC_R2), sc_skull(12, 21, COL(L_RIM, SC_R5), 1);
+    sc_rect(14, 31, 8, 3, SC_R1), sc_line(14, 31, 21, 31, COL(L_SNARE, SC_R5)), sc_line(15, 34, 14, 40, SC_R3), sc_line(20, 34, 21, 40, SC_R3);
+    cc = COL(L_CLAP, SC_R5);
+    sc_line(45, 33, 45, 44, SC_R2);
+    for (i = 0; i < 2; i++) {
+        int32_t dx = i ? 1 : -1;
+        x = i ? 47 - ON(L_CLAP) : 44 + ON(L_CLAP);
+        sc_line(x, 24, x, 32, cc), sc_px(x + dx, 24, cc), sc_px(x + dx, 32, cc);
+    }
+    sc_chain(35, 41, 51, 44);
+    sc_disc(28, 38, 7, SC_R1), sc_ring(28, 38, 7, COL(L_KICK, SC_R3)), sc_ring(28, 38, 5, SC_R1);
+    sc_skull(26, 36, ON(L_KICK) ? SC_HOT : SC_R2, 0);
+    sc_rect(31, 26, 7, 3, SC_R1), sc_line(31, 26, 37, 26, COL(L_TOM, SC_R5)), sc_line(34, 29, 31, 31, SC_R3);
+    sc_candle(41, 44, now), sc_candle(48, 44, now);
+#undef ON
+#undef COL
+}
+
+/* FM6: the six operators as gears, laid out as the algorithm (fm6_core.c FM6_ALG, its buses followed): the carriers
+ * on the drive shaft she cranks, each modulator above the one it modulates (meshed straight above, a dotted link
+ * otherwise), the op number in each; the feedback op a small loop; the op being edited (FM6's operator pages)
+ * outlined, blinking. A note-on turns them a sixth */
+static void sc_fm_layout(uint32_t alg, int8_t *col, int8_t *row, uint8_t *tgt, uint8_t *fbop, uint32_t *ncol, uint32_t *nrow)
+{
+    const uint8_t *a = FM6_ALG[alg & 31u];
+    uint32_t bus[3] = {0, 0, 0}, k, m, r, c, used[6] = {0};
+    for (k = 0; k < 6u; k++)
+        tgt[k] = 0xFF, col[k] = row[k] = -1;
+    *fbop = 0xFF;
+    for (k = 0; k < 6u; k++) {                    /* (k 0 is OP 6: msfa's order) */
+        uint32_t f = a[k], in = (f >> 4) & 3u, out = f & 3u;
+        if (in)
+            for (m = 0; m < 6u; m++)
+                if ((bus[in] >> m) & 1u && tgt[m] == 0xFF)
+                    tgt[m] = (uint8_t)k;
+        if ((f & 0xC0u) == 0xC0u)
+            *fbop = (uint8_t)k;
+        if (out)
+            bus[out] = f & 4u ? bus[out] | 1u << k : 1u << k;
+    }
+    *ncol = *nrow = 0;
+    for (k = 6u; k-- > 0;)                        /* the carriers, OP 1 first, on the bottom row */
+        if (!(a[k] & 3u))
+            row[k] = 0, col[k] = (int8_t)(*ncol)++, used[0] |= 1u << col[k];
+    for (r = 0; r < 6u; r++)                      /* each modulator above its target, the next free column on */
+        for (k = 6u; k-- > 0;)
+            if (row[k] < 0 && tgt[k] != 0xFF && row[tgt[k]] == (int8_t)r) {
+                for (c = (uint32_t)col[tgt[k]]; c < 6u && (used[r + 1u] >> c) & 1u; c++)
+                    ;
+                row[k] = (int8_t)(r + 1u), col[k] = (int8_t)(c < 6u ? c : 5u), used[r + 1u] |= 1u << col[k];
+                if ((uint32_t)col[k] + 1u > *ncol)
+                    *ncol = (uint32_t)col[k] + 1u;
+                if (r + 1u > *nrow)
+                    *nrow = r + 1u;
+            }
+}
+static void sc_fm(uint32_t now)
+{
+    int8_t col[6], row[6];
+    uint8_t tgt[6], fb;
+    uint32_t nc, nr, k, alg = fm6_eff[sc.tr].alg, fl = now - sc.t < 120u, sel = 0xFF;
+    int32_t cs, rs, gr, x, y;
+    sc_pt hd, H;
+    int32_t push;
+    static const sc_crank_k K = {Q(0.35), Q(0.35), Q(0.45), 3, Q(0.4)};
+    if (!ui.home && !ui.menu && fop_page(cur_page()->graph) && (fm1_ms / 250u) & 1u)
+        sel = 5u - fop_op % 6u;                   /* (fop_op 0 is OP 1: msfa's k 5) */
+    sc_fm_layout(alg, col, row, tgt, &fb, &nc, &nr);
+    cs = nc <= 3u ? 10 : 20 / (int32_t)(nc - 1u);
+    rs = nr <= 3u ? 10 : 33 / (int32_t)nr;
+    gr = cs >= 10 && rs >= 10 ? 4 : cs >= 7 && rs >= 7 ? 3 : 2;
+    sc_floor();
+    for (x = 19; x < 52; x += 2)
+        sc_px(x, 39, SC_R2);
+    for (k = 0; k < 6u; k++)                      /* the links not straight above: dotted */
+        if (tgt[k] != 0xFF && col[k] != col[tgt[k]]) {
+            int32_t ax = 31 + col[k] * cs, ay = 39 - row[k] * rs, bx = 31 + col[tgt[k]] * cs, by = 39 - row[tgt[k]] * rs, n, i;
+            n = (bx > ax ? bx - ax : ax - bx) > (by > ay ? by - ay : ay - by) ? (bx > ax ? bx - ax : ax - bx) : (by > ay ? by - ay : ay - by);
+            for (i = 0; i <= n; i += 2)
+                sc_px(ax + (n ? (bx - ax) * i / n : 0), ay + (n ? (by - ay) * i / n : 0), fl ? SC_HOT : SC_R2);
+        }
+    for (k = 0; k < 6u; k++) {
+        int car = row[k] == 0, j;
+        uint32_t c = car ? (fl ? SC_WH : SC_TC) : (fl ? SC_HOT : SC_R3);
+        int32_t r = sc.a * ((col[k] + row[k]) & 1 ? -1 : 1) * (car ? 2 : 3) / 512;   /* (degrees, Q8 in sc.a) */
+        x = 31 + col[k] * cs, y = 39 - row[k] * rs;
+        sc_disc(x, y, gr - 1, SC_R1), sc_ring(x, y, gr, c);
+        if (gr >= 3)
+            for (j = 0; j < 8; j++)
+                sc_px(x + sc_rd((gr + 1) * esper_cos(r + j * 45)), y + sc_rd((gr + 1) * esper_sin(r + j * 45)), c);
+        if (gr >= 4)
+            sc_digit(6u - k, x - 1, y - 2, k == sel ? SC_WH : car ? SC_TC : SC_R4);
+        if (k == sel)
+            sc_ring(x, y, gr + 2, SC_WH);
+        if (k == fb)
+            sc_ring(x + gr + 1, y - gr - 1, 2, fl ? SC_TC : SC_R3);
+    }
+    if (sc.b - sc.a > Q(3))                       /* turning: sparks */
+        for (k = 0; k < 2u; k++)
+            sc_px(26 + sc_r(28), 4 + sc_r(36), SC_HOT);
+    sc_line(19, 36, 19, 44, SC_R2), sc_ring(19, 36, 5, SC_R2);
+    H = sc_crank_girl(P(19, 36), 5, sc.a * 2 / 256, P(11, 34), P(8, 44), P(15, 44), 1, &K, &hd, &push);
+    sc_line(19, 36, sc_rd(H.x), sc_rd(H.y), SC_R3);
+    sc_chain(9, 43, 18, 44), sc_candle(25, 44, now), sc_candle(2, 44, now);
+    sc.c = hd.x, sc.s = hd.y;                     /* (her head: the sweat) */
+}
+
+/* GURDY: the drone wheel, cranked; chained by the wrist to its handle. Melody keys pop up as notes come, the melody
+ * strings glow, the drones buzz, the trompette's bridge hops; with nothing held the wheel winds down and she slumps */
+static void sc_gurdy(uint32_t now)
+{
+    uint32_t k, playing = sc.held != 0;
+    int32_t x, y, w = sc.a / 256;
+    sc_pt hd, H;
+    int32_t push;
+    static const sc_crank_k K = {Q(0.25), Q(0.3), Q(0.15), 1, Q(0.4)};
+    sc_floor();
+    sc_line(7, 30, 5, 44, SC_R2), sc_line(30, 30, 32, 44, SC_R2);
+    sc_disc(28, 26, 8, SC_R1), sc_ring(28, 26, 8, SC_R3);
+    for (k = 0; k < 6u; k++)
+        sc_line(28, 26, 28 + sc_rd(7 * esper_cos(w + (int32_t)k * 60)), 26 + sc_rd(7 * esper_sin(w + (int32_t)k * 60)), SC_R2);
+    sc_rect(3, 22, 33, 8, SC_R1), sc_line(3, 22, 35, 22, SC_R2), sc_line(3, 29, 35, 29, SC_R2), sc_line(35, 22, 35, 29, SC_R2);
+    for (x = 6; x < 34; x += 4)
+        sc_px(x, 26, playing ? SC_R2 : SC_R1);
+    sc_rect(6, 14, 16, 4, SC_R1), sc_line(6, 14, 21, 14, SC_R2);
+    for (k = 0; k < 7u; k++) {
+        int pr = now - sc.kt[k] < 160u;
+        sc_line(8 + (int32_t)k * 2, pr ? 11 : 12, 8 + (int32_t)k * 2, 13, pr ? SC_TC : SC_R3);
+    }
+    for (y = 16; y <= 17; y++)
+        sc_line(4, y, 39, y, playing ? SC_TC : SC_R3);
+    for (y = 19; y <= 20; y++)
+        for (x = 4; x <= 39; x++)
+            sc_px(x, y + (playing && sc_chance(16384) ? (sc_chance(32768) ? -1 : 1) : 0), playing ? SC_HOT : SC_R3);
+    sc_line(39, 15, 39, 21, SC_R2);
+    sc_skull(0, 15, SC_R5, 1);
+    sc_px(34, 18 - (int32_t)(playing && (now / 70u) & 1u), playing ? SC_WH : SC_R4);
+    if (sc.b < Q(1.15)) {                         /* wound down (under 0.02 rad a step): slumped over the handle */
+        sc_fig_t f;
+        H.x = Q(28) + 4 * esper_cos(w), H.y = Q(26) + 4 * esper_sin(w);
+        sc_line(28, 26, sc_rd(H.x), sc_rd(H.y), SC_R3);
+        f.h = P(33, 25), f.n = P(35, 27), f.hip = P(38, 36), f.kl = P(36, 40), f.kr = P(42, 40), f.fl = P(33, 44), f.fr = P(41, 44);
+        f.el = P(34, 30), f.hl = H, f.er = P(35, 31), f.hr = H, f.eye = 0;
+        hd = sc_girl(&f, -1);
+        hd.x *= 256, hd.y *= 256;
+    } else {
+        H.x = Q(28) + 4 * esper_cos(w), H.y = Q(26) + 4 * esper_sin(w);
+        sc_line(28, 26, sc_rd(H.x), sc_rd(H.y), SC_R3);
+        H = sc_crank_girl(P(28, 26), 4, w, P(37, 34), P(33, 44), P(41, 44), -1, &K, &hd, &push);
+    }
+    sc_chain(sc_rd(H.x), sc_rd(H.y) + 1, 38, 44), sc_chain(42, 43, 55, 44);
+    sc_candle(13, 44, now), sc_candle(22, 44, now);
+    sc.c = hd.x, sc.s = hd.y;
+}
+
+/* WHEEL (the organ): six pointed pipes under a horned skull, a console of 12 keys; she throws her weight on the
+ * bellows lever, chained by the ankle; a new chord snaps a down-stroke, held she keeps pumping; held pipes glow and
+ * breathe puffs */
+static const uint8_t SC_PX[6] = {32, 36, 40, 44, 48, 52}, SC_PT[6] = {21, 15, 10, 10, 15, 21};
+static uint32_t sc_pipes(uint32_t pc)            /* the pitch classes held, as pipes (two semitones a pipe) */
+{
+    uint32_t i, m = 0;
+    for (i = 0; i < 12u; i++)
+        if ((pc >> i) & 1u)
+            m |= 1u << (i / 2u);
+    return m;
+}
+static void sc_organ(uint32_t now)
+{
+    uint32_t i, pipes = sc.held ? sc_pipes(sc.lt) : 0;
+    int32_t a, bt, y;
+    sc_pt hd, H, st;
+    int32_t push;
+    static const sc_crank_k K = {Q(0.1), Q(0.15), Q(0.5), 3, Q(0.25)};
+    sc_floor();
+    for (i = 0; i < 6u; i++) {
+        int32_t x = SC_PX[i], top = SC_PT[i];
+        int on = (pipes >> i) & 1u;
+        sc_rect(x, top, 3, 30 - top, SC_R1);
+        sc_line(x, top, x, 29, on ? SC_TC : SC_R3), sc_line(x + 2, top, x + 2, 29, on ? SC_TC : SC_R2);
+        sc_px(x + 1, top - 1, on ? SC_HOT : SC_R4), sc_px(x, top, on ? SC_TC : SC_R4), sc_px(x + 2, top, on ? SC_TC : SC_R4);
+        sc_px(x + 1, top + 4, SC_BK), sc_px(x, top + 4, on ? SC_HOT : SC_R4), sc_px(x + 2, top + 4, on ? SC_HOT : SC_R4);
+    }
+    sc_skull(41, 3, SC_R5, 1);
+    for (i = 0; i < SC_NP; i++)
+        if (sc_puffs[i].l) {
+            int32_t l = sc_puffs[i].l;
+            sc_px(sc_rd(sc_puffs[i].x) + (esper_sin(l * 52) > 160 ? 1 : esper_sin(l * 52) < -160 ? -1 : 0), sc_rd(sc_puffs[i].y),
+                  l > 10 ? SC_HOT : l > 5 ? SC_TC : SC_R1);
+        }
+    sc_rect(31, 30, 25, 7, SC_R1), sc_line(31, 30, 55, 30, SC_R3), sc_line(31, 36, 55, 36, SC_R3);
+    for (i = 0; i < 12u; i++)
+        sc_px(32 + (int32_t)i * 2, 33, (pipes >> (i >> 1)) & 1u && !(i & 1u) ? SC_HOT : SC_R5);
+    sc_line(33, 37, 33, 44, SC_R3), sc_line(53, 37, 53, 44, SC_R3);
+    bt = 36 + sc.s * 3 / 256;
+    sc_rect(25, bt, 6, 44 - bt + 1, SC_R1);
+    for (y = bt + 1; y < 44; y += 2)
+        sc_line(25, y, 30, y, SC_R2);
+    sc_line(25, bt, 30, bt, SC_R4);
+    sc_line(24, 30, 24, 44, SC_R2), sc_line(22, 44, 26, 44, SC_R2);
+    a = 151 + sc.s * 52 / 256 + (sc.held ? 0 : (esper_sin((int32_t)(now * 57u / 80u % 360u)) > 0 ? 1 : -1));
+    H.x = Q(24) + 9 * esper_cos(a), H.y = Q(30) + 9 * esper_sin(a);
+    st.x = Q(24) - 3 * esper_cos(a), st.y = Q(30) - 3 * esper_sin(a);
+    sc_line(sc_rd(st.x), sc_rd(st.y), 28, bt, SC_R3);
+    sc_lineq(H, st, SC_R3), sc_px(24, 30, SC_R5);
+    sc_crank_girl(P(24, 30), 9, a, P(8, 34), P(5, 44), P(12, 44), 1, &K, &hd, &push);
+    sc_chain(7, 43, 23, 44), sc_candle(38, 44, now), sc_candle(46, 44, now);
+    sc.c = hd.x, sc.b = hd.y;
+}
+
+/* VOICE: the mouth altar. A mouth floats in a dotted mandorla over an altar; she kneels and bows on each note,
+ * rising slowly to pray; the mouth shapes the vowel VOWL says while a note sounds, breathing hot particles */
+static const int8_t SC_VUP[22] = {14, 26, 13, 29, 10, 38, 15, 43, 14, 43, 8, 44, 7, 44, 16, 34, 17, 30, 15, 35, 17, 31};
+static const int8_t SC_VDN[22] = {21, 40, 18, 39, 10, 39, 15, 43, 14, 43, 8, 44, 7, 44, 22, 42, 26, 43, 21, 43, 26, 44};
+static const uint8_t SC_VOW[6][3] = {{14, 9, 0}, {18, 4, 1}, {17, 2, 1}, {10, 10, 0}, {7, 6, 0}, {17, 0, 0}};   /* A E I O U, shut */
+#define SC_MX 40
+#define SC_MY 21
+static void sc_mouth(int32_t w, int32_t h, int teeth, int glow)   /* w, h Q8 */
+{
+    int32_t rx = w / 2, ry = h / 2, up = ry + Q(2), dn = ry + Q(3), orx = rx + Q(2), y, x, hx;
+    uint32_t lip = glow ? SC_R3 : SC_R2;
+    for (y = -sc_ceil(up); y <= sc_ceil(dn); y++) {
+        int32_t o = y < 0 ? up : dn, in = o * o - y * 256 * y * 256;
+        hx = in > 0 ? orx * (int32_t)sc_isqrt((uint32_t)in) / o : 0;
+        for (x = -sc_rd(hx); x <= sc_rd(hx); x++)
+            sc_px(SC_MX + x, SC_MY + y, lip);
+    }
+    sc_px(SC_MX, SC_MY - sc_rd(up), SC_BG), sc_px(SC_MX, SC_MY - sc_rd(up) + 1, lip);
+    sc_px(SC_MX - 3, SC_MY - sc_rd(up) - 1, lip), sc_px(SC_MX + 3, SC_MY - sc_rd(up) - 1, lip);
+    if (h < Q(0.8)) {
+        sc_line(SC_MX - sc_rd(rx), SC_MY, SC_MX + sc_rd(rx), SC_MY, SC_R1);
+        sc_px(SC_MX - sc_rd(rx) - 1, SC_MY, SC_R1), sc_px(SC_MX + sc_rd(rx) + 1, SC_MY, SC_R1);
+    } else {
+        for (y = -sc_ceil(ry); y <= sc_ceil(ry); y++) {
+            int32_t in = ry * ry - y * 256 * y * 256;
+            hx = in > 0 ? rx * (int32_t)sc_isqrt((uint32_t)in) / ry : 0;
+            for (x = -sc_rd(hx); x <= sc_rd(hx); x++)
+                sc_px(SC_MX + x, SC_MY + y, SC_BK);
+        }
+        if (teeth)
+            for (x = -sc_rd(rx * 7 / 10); x <= sc_rd(rx * 7 / 10); x++)
+                sc_px(SC_MX + x, SC_MY - ry / 256, x % 3 ? SC_R5 : SC_R3);
+        else if (h > Q(5))
+            for (x = -2; x <= 2; x++)
+                sc_px(SC_MX + x, SC_MY + ry / 256 - 1, SC_R2);
+    }
+    for (x = -2; x <= 2; x++)
+        sc_px(SC_MX + x, SC_MY + sc_rd(ry) + 2, SC_HOT);
+    sc_px(SC_MX - 1, SC_MY - sc_rd(ry) - 1, SC_HOT), sc_px(SC_MX + 2, SC_MY - sc_rd(ry) - 1, SC_HOT);
+}
+static void sc_vox(uint32_t now)
+{
+    uint32_t singing = sc.held != 0, since = now - sc.t, i;
+    int32_t a, tr;
+    sc_fig_t f;
+    sc_pt hp;
+    int32_t *jp = &f.h.x;
+    sc_floor();
+    for (a = 0; a < 360; a += 4) {                /* the mandorla: two arcs, 2 px apart */
+        int32_t x1 = Q(SC_MX - 1) + 15 * esper_cos(a), y1 = Q(SC_MY + 1) + 15 * esper_sin(a);
+        int32_t x2 = Q(SC_MX + 1) + 15 * esper_cos(a);
+        if (x1 >= Q(SC_MX) - 128)
+            sc_px(sc_rd(x1), sc_rd(y1), singing ? SC_HOT : SC_R2);
+        if (x2 <= Q(SC_MX) + 128)
+            sc_px(sc_rd(x2), sc_rd(y1), singing ? SC_HOT : SC_R2);
+    }
+    for (a = 0; a < 360; a += 60)
+        sc_px(SC_MX + sc_rd(17 * esper_cos(a)), SC_MY + 1 + sc_rd(16 * esper_sin(a)), singing && (now / 120u) & 1u ? SC_HOT : SC_R3);
+    sc_mouth(sc.a + (singing && since > 250u ? esper_sin((int32_t)(now * 57u / 45u % 360u)) * 6 / 10 : 0), sc.b,
+             SC_VOW[sc.lp][2], singing);
+    for (i = 0; i < SC_NP; i++)
+        if (sc_puffs[i].l)
+            sc_px(sc_rd(sc_puffs[i].x), sc_rd(sc_puffs[i].y), sc_puffs[i].l > 8 ? SC_HOT : SC_TC);
+    sc_rect(27, 37, 27, 8, SC_R2), sc_line(26, 37, 54, 37, SC_R3);
+    sc_rect(33, 38, 15, 7, SC_R1);
+    for (a = 33; a < 48; a += 2)
+        sc_px(a, 44, SC_R2);
+    sc_skull(38, 39, SC_R5, 0);
+    sc_candle(29, 36, now), sc_candle(51, 36, now), sc_candle(3, 44, now);
+    tr = sc.s < Q(0.1) ? (int32_t)((now / 90u) & 1u) : 0;
+    for (i = 0; i < 11u; i++) {                   /* the pose: kneeling .. bowed, by sc.s */
+        jp[2 * i] = Q(SC_VUP[2 * i]) + (Q(SC_VDN[2 * i]) - Q(SC_VUP[2 * i])) * sc.s / 256;
+        jp[2 * i + 1] = Q(SC_VUP[2 * i + 1]) + (Q(SC_VDN[2 * i + 1]) - Q(SC_VUP[2 * i + 1])) * sc.s / 256;
+    }
+    f.h.y += tr * 256;
+    f.eye = !(sc.s > Q(0.3) || singing);
+    hp = sc_girl(&f, 1);
+    sc.c = hp.x * 256, sc.rt = (uint32_t)(hp.y * 256);
+}
+
+/* NOISE: the haunted tube TV, oversized, front-facing with a sliver of side; she smacks it on each note (it jolts,
+ * sparks), twists the channel dial while the note holds; 1 px static always, FREQ its smear (low: streaks down the
+ * columns), a dark line rolling; ~30 % of notes a face in the static; idle she sits hugging her knees */
+static void sc_tv(uint32_t now)
+{
+    uint32_t on = sc.held != 0, since = now - sc.t;
+    int smack = since < 170u, ghost = now - sc.ghost < 420u && ((now - sc.ghost) / 60u) % 3u != 2u;
+    int32_t s = smack ? (sc_chance(32768) ? -1 : 1) : 0, x, y, br, smear, dial = sc.a / 256;
+    sc_fig_t f;
+    sc_pt hp;
+    sc_floor();
+    sc_line(3, 30, 0, 44, SC_R2);
+    for (y = 8; y <= 44; y++) {                   /* the side, stepped where the tube's back tapers */
+        int32_t x0 = y >= 17 && y <= 35 ? 3 : y >= 13 && y <= 39 ? 5 : y >= 10 && y <= 42 ? 7 : 9;
+        for (x = x0; x < 9; x++)
+            sc_px(x + s, y, SC_R1);
+        sc_px(x0 + s, y, SC_R2);
+    }
+    for (y = 20; y <= 32; y += 2)
+        sc_line(4 + s, y, 7 + s, y, SC_BK);
+    sc_rect(9 + s, 8, 30, 37, SC_R2);
+    sc_line(9 + s, 8, 38 + s, 8, SC_R3), sc_line(9 + s, 8, 9 + s, 44, SC_R3), sc_line(38 + s, 8, 38 + s, 44, SC_R2), sc_line(9 + s, 44, 38 + s, 44, SC_R1);
+    sc_rect(11 + s, 10, 24, 22, SC_R1);
+    sc_line(11 + s, 10, 34 + s, 10, SC_R2), sc_line(11 + s, 10, 11 + s, 31, SC_R2);
+    sc_line(12 + s, 11, 12 + s, 30, SC_R4);
+    br = 31 + sc.amp * 141 / 256 + (smack ? 90 : 0);  /* (/256) */
+    smear = (127 - trk[sc.tr].p[P_E2]) * 192 / 127;   /* FREQ low: streaks (/256) */
+    for (x = 13; x <= 33; x++) {
+        uint32_t prev = 0xFF;
+        for (y = 11; y <= 30; y++) {
+            uint32_t c, r;
+            if ((x == 13 || x == 33) && (y == 11 || y == 30))
+                continue;
+            r = sc_rand();
+            if (prev != 0xFF && (int32_t)(r & 255u) < smear)
+                c = prev;
+            else {
+                int32_t q = (int32_t)((r >> 8) & 255u);
+                c = q < br * 45 / 100 ? SC_R5 : q < br ? SC_R3 : SC_R1;
+            }
+            prev = c;
+            if (y - 11 == sc.b / 256)
+                c = SC_BK;
+            if (ghost) {
+                int32_t dx = x - 23, dy2 = 2 * y - 41;
+                if (dx * dx * 306 + dy2 * dy2 * 46 < 14132 && (r >> 16 & 255u) < 166u)
+                    c = SC_R5;
+                if (((x >= 19 && x <= 21) || (x >= 25 && x <= 27)) && (y == 18 || y == 19))
+                    c = SC_BK;
+                if (x >= 22 && x <= 24 && y >= 23 && y <= 25)
+                    c = SC_BK;
+            }
+            sc_px(x + s, y, c);
+        }
+    }
+    sc_px(31 + s, 12, SC_R5), sc_px(30 + s, 12, SC_R4), sc_px(31 + s, 13, SC_R4);
+    sc_ring(37 + s, 20, 1, SC_R4), sc_px(37 + s + (esper_cos(dial) > 128) - (esper_cos(dial) < -128), 20 + (esper_sin(dial) > 128) - (esper_sin(dial) < -128), SC_R5);
+    sc_ring(37 + s, 26, 1, SC_R3), sc_px(36 + s, 25, SC_R5);
+    for (y = 34; y <= 41; y++)
+        for (x = 12; x <= 20; x++)
+            if (!((x + y) & 1))
+                sc_px(x + s, y, SC_R1);
+    sc_line(24 + s, 37, 34 + s, 37, SC_R1), sc_line(24 + s, 38, 34 + s, 38, SC_R3);
+    {
+        int32_t aj = on ? sc_sinr((int32_t)now, 50) : 0;
+        sc_line(24 + s, 7, 16 + aj, 0, SC_R4), sc_line(24 + s, 7, 32 - aj, 0, SC_R4);
+        sc_px(24 + s, 6, SC_R5), sc_px(23 + s, 7, SC_R3), sc_px(25 + s, 7, SC_R3);
+    }
+    sc_candle(11 + s, 7, now), sc_candle(37 + s, 7, now);
+    if (!on && since > 400u) {                    /* idle: sitting, hugging her knees */
+        int32_t tr = (int32_t)((now / 90u) & 1u);
+        f.h = P(46, 30 + tr), f.n = P(47, 33 + tr), f.hip = P(49, 41), f.kl = P(44, 37), f.kr = P(45, 38), f.fl = P(43, 43);
+        f.fr = P(44, 44), f.el = P(46, 36), f.hl = P(44, 37), f.er = P(47, 37), f.hr = P(44, 38), f.eye = 1;
+    } else {                                      /* smacking the set, or twisting the dial */
+        int32_t d = -1, deg = smack ? 34 : 29;   /* (0.6, 0.5 rad) */
+        sc_pt hip = P(46, 34), sh, H1, H2, s1, hl;
+        sh.x = hip.x + d * 9 * esper_sin(deg), sh.y = hip.y - 9 * esper_cos(deg);
+        f.h.x = sh.x + d * 7 * esper_sin(deg * 6 / 10) / 2 + d * 128, f.h.y = sh.y - 7 * esper_cos(deg * 6 / 10) / 2;
+        if (smack)
+            H1 = P(39 + s, 16), H2 = P(45, 31);
+        else {
+            H1.x = Q(36.5) + esper_cos(dial) * 8 / 10, H1.y = Q(20) + esper_sin(dial) * 8 / 10;
+            H2 = P(39, 30);
+        }
+        s1.x = sh.x, s1.y = sh.y + 256, hl.x = hip.x, hl.y = hip.y + 512;
+        f.n = sh, f.hip = hip, f.fl = P(42, 44), f.fr = P(49, 44);
+        f.kl = sc_ik(hl, f.fl, Q(6), Q(6), 1, d), f.kr = sc_ik(hl, f.fr, Q(6), Q(6), 1, d);
+        f.el = sc_ik(sh, H1, Q(5.5), Q(5.5), smack ? 2 : 0, d), f.hl = H1;
+        f.er = sc_ik(s1, H2, Q(5), Q(5.5), 0, d), f.hr = H2, f.eye = !smack;
+    }
+    hp = sc_girl(&f, -1);
+    sc_chain(sc_rd(f.fr.x) + 1, 43, 39, 44);
+    if (smack && since < 60u)
+        for (x = 0; x < 4; x++)
+            sc_px(38 + sc_r(3), 12 + sc_r(7), SC_HOT);
+    sc.c = hp.x * 256, sc.rt = (uint32_t)(hp.y * 256);
+}
+
+static void sc_altar(uint32_t now)               /* any other engine: an empty altar, candles burning */
+{
+    sc_floor();
+    sc_rect(18, 34, 20, 11, SC_R2), sc_line(17, 34, 38, 34, SC_R3);
+    sc_skull(26, 27, SC_R4, 1);
+    sc_candle(20, 33, now), sc_candle(36, 33, now), sc_candle(8, 44, now), sc_candle(48, 44, now);
+}
+
+/* the palette: the track colour's ramp (the mono style) */
+static void sc_palette(uint16_t tc)
+{
+    static const uint8_t K[5] = {46, 90, 141, 192, 243};
+    uint32_t i, r = tc >> 11, g = (tc >> 5) & 63u, b = tc & 31u;
+    sc_pal[SC_BG] = esper_dim(tc, 16u);
+    for (i = 0; i < 5u; i++)
+        sc_pal[SC_R1 + i] = esper_dim(tc, K[i]);
+    sc_pal[SC_TC] = tc;
+    sc_pal[SC_HOT] = (uint16_t)((r + (31u - r) * 140u / 256u) << 11 | (g + (63u - g) * 140u / 256u) << 5 | (b + (31u - b) * 140u / 256u));
+    sc_pal[SC_WH] = 0xFFFF;
+    sc_pal[SC_BK] = 0;
+}
+
+/* once a ring frame (esper_draw): the motion stepped on to now, then the scene drawn into sc_buf */
+static void esper_scene_frame(uint32_t now)
+{
+    uint32_t tr = song.sel % NTRK, eng = TSEL->eng_req % NENGINES, n, i, pc = 0, held, non;
+    if (eng != sc.eng || tr != sc.tr) {          /* another scene: from rest */
+        memset(&sc, 0, sizeof sc);
+        memset(sc_drops, 0, sizeof sc_drops), memset(sc_puffs, 0, sizeof sc_puffs);
+        sc.eng = (uint8_t)eng, sc.tr = (uint8_t)tr, sc.last = now, sc.t = now - 10000u;
+        sc.seen = esper_non[tr];
+        for (i = 0; i < NLANE; i++)
+            sc.lseen[i] = esper_lhit[i];
+        sc.lt = sc.rt = now - 10000u, sc.ghost = now - 10000u;
+        for (i = 0; i < 7u; i++)
+            sc.kt[i] = now - 10000u;
+    }
+    sc_pulse = 0;
+    held = sc_held(TSEL, &pc);
+    non = (uint8_t)(esper_non[tr] - sc.seen);
+    sc.seen = esper_non[tr];
+    if (eng == ENGI_DRUM) {
+        for (i = 0; i < NLANE; i++)
+            if (esper_lhit[i] != sc.lseen[i]) {
+                sc.lseen[i] = esper_lhit[i];
+                sc_drum_hit(i, now);
+            }
+    } else if (non) {                            /* a note-on (this frame) */
+        sc.t = now;
+        sc_pulse = 1;
+        if (eng == ENGI_FM6)
+            sc.b += Q(60);                        /* (the gears' aim: a sixth on) */
+        else if (eng == ENGI_GURDY) {
+            for (i = 0; i < NVOICE; i++)
+                if (TSEL->v[i].active && TSEL->v[i].gate)
+                    sc.kt[TSEL->v[i].note % 7u] = now;
+        } else if (eng == ENGI_WHEEL) {
+            for (i = 0; i < 12u; i++)
+                if ((pc >> i) & 1u)
+                    sc_add(sc_puffs, Q(SC_PX[i / 2u] + 1), Q(SC_PT[i / 2u] - 2), 0, -115, 16, 0);
+        } else if (eng == ENGI_NOISE && sc_chance(19661))
+            sc.ghost = now;
+    }
+    sc.held = (uint8_t)(held > 255u ? 255u : held);
+    if (eng == ENGI_WHEEL)
+        sc.lt = pc;                               /* (the organ's held pitch classes) */
+    if (eng == ENGI_VOICE) {
+        uint32_t v = (uint32_t)clamp(TSEL->p[P_E0], 0, 127) * 5u / 128u;
+        sc.lp = (uint8_t)(held ? v : 5u);         /* the vowel, or shut */
+    }
+    n = (now - sc.last) / SC_STEP_MS;
+    if (n > 12u)
+        n = 12u, sc.last = now;
+    sc.last += n * SC_STEP_MS;
+    while (n--) {                                 /* the motion, a step at a time (the mockup's frames) */
+        uint32_t since = now - sc.t;
+        sc_drops_step(31);
+        for (i = 0; i < SC_NP; i++)
+            if (sc_puffs[i].l) {
+                sc_puffs[i].x += sc_puffs[i].vx, sc_puffs[i].y += sc_puffs[i].vy;
+                if (--sc_puffs[i].l == 0 || sc_puffs[i].y < 0)
+                    sc_puffs[i].l = 0;
+            }
+        switch (eng) {
+        case ENGI_FM6:
+            sc.a += (sc.b - sc.a) * 31 / 256;     /* the gears ease to their aim (0.12) */
+            if (sc_chance(1638))
+                sc_add(sc_drops, sc.c - 256, sc.s - 256, sc_r(103) - 51, -77, 30, 0);
+            break;
+        case ENGI_GURDY: {
+            int32_t tgt = held ? Q(7.45) : 0;     /* (0.13 rad a step) */
+            sc.b += (tgt - sc.b) * (held ? 20 : 8) / 256;
+            sc.a = (sc.a + sc.b) % Q(360);
+            if (sc_chance(held ? 1966 : 524))
+                sc_add(sc_drops, sc.c - 256, sc.s - 256, sc_r(103) - 51, -77, 30, 0);
+            break;
+        }
+        case ENGI_WHEEL: {
+            int32_t tgt = 0;
+            if (held)
+                tgt = since < 150u ? (int32_t)(since * 256u / 150u) : 128 + esper_cos((int32_t)((since - 150u) * 360u / 700u % 360u)) / 2;
+            sc.s += (tgt - sc.s) * (held ? 128 : 20) / 256;
+            if (held)
+                for (i = 0; i < 6u; i++)
+                    if ((sc_pipes(pc) >> i) & 1u && sc_chance(7864))
+                        sc_add(sc_puffs, Q(SC_PX[i] + 1), Q(SC_PT[i] - 2), 0, -115, 16, 0);
+            if (sc_chance(held ? 2293 : 655))
+                sc_add(sc_drops, sc.c - 256, sc.b - 256, sc_r(103) - 51, -77, 30, 0);
+            break;
+        }
+        case ENGI_VOICE: {
+            const uint8_t *V = SC_VOW[sc.lp];
+            int32_t tgt = since < 160u ? 256 : 0;
+            sc.a += (Q(V[0]) - sc.a) * 90 / 256, sc.b += (Q(V[1]) - sc.b) * 90 / 256;
+            sc.s += (tgt - sc.s) * (tgt ? 115 : 13) / 256;
+            if (held && sc_chance(22938))
+                sc_add(sc_puffs, Q(SC_MX) + (sc_r(sc.a * 6 / 10 / 256 + 1) - sc.a * 3 / 10 / 256) * 256, Q(SC_MY) + sc.b / 2,
+                       sc_r(128) - 64, -64 - sc_r(77), 14, 0);
+            if ((sc.s > Q(0.6) && sc_chance(2621)) || (sc.s < Q(0.2) && !held && sc_chance(524)))
+                sc_add(sc_drops, sc.c + 512, (int32_t)sc.rt + 512, 0, 0, 20, 0);
+            break;
+        }
+        case ENGI_NOISE:
+            sc.amp += ((held ? 256 : 38) - sc.amp) * (held ? 102 : 13) / 256;
+            if (held && since >= 170u)
+                sc.a = (sc.a + Q(6.9)) % Q(360);
+            sc.b = (sc.b + (held ? 128 : 51)) % Q(24);
+            if (sc_chance(held ? 1638 : 655))
+                sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt + 256, 0, 0, 24, 0);
+            break;
+        case ENGI_DRUM:
+            if (sc_chance(1311))
+                sc_add(sc_drops, Q(26), Q(13), sc_r(103) - 51, -77, 30, 0);
+            break;
+        default:
+            break;
+        }
+    }
+    if (eng == ENGI_WHEEL && non)
+        sc_pulse = 1;
+    sc_palette(esper_tcol(tr));
+    memset(sc_buf, 0, sizeof sc_buf);             /* (SC_BG) */
+    switch (eng) {
+    case ENGI_DRUM: sc_drum(now); break;
+    case ENGI_FM6: sc_fm(now); break;
+    case ENGI_GURDY: sc_gurdy(now); break;
+    case ENGI_WHEEL: sc_organ(now); break;
+    case ENGI_VOICE: sc_vox(now); break;
+    case ENGI_NOISE: sc_tv(now); break;
+    default: sc_altar(now); break;
+    }
+    sc_drops_draw();
+}
+/* the sprite into the strip being drawn, its rows y0 .. y1 (screen) only: the window's panel */
+static void esper_scene_blit(int32_t y0, int32_t y1)
+{
+    int32_t y, x;
+    for (y = 0; y < SC_H; y++) {
+        int32_t sy = SC_Y0 + y;
+        if (sy < y0 || sy > y1)
+            continue;
+        for (x = 0; x < SC_W;) {
+            uint32_t c = (sc_buf[y][x >> 1] >> ((x & 1) * 4)) & 15u, x0 = (uint32_t)x;
+            while (++x < SC_W && ((sc_buf[y][x >> 1] >> ((x & 1) * 4)) & 15u) == c)
+                ;
+            cv_rect(SC_X0 + (int32_t)x0, sy, x - (int32_t)x0, 1, sc_pal[c]);
+        }
+    }
+}

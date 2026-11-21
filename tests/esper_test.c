@@ -1757,6 +1757,51 @@ int main(int argc, char **argv)
         memcpy(t->p, keep, sizeof keep);
         run_ms(200);
     }
+    {   /* the scenes: each engine's, on HOME, a note held (shots 30_scene_*); DRUM-X on T4 with the pads */
+        static const struct { uint8_t e; const char *nm; } SCN[] = {{12, "fm6"}, {14, "gurdy"}, {7, "organ"}, {5, "vox"},
+                                                                   {11, "noise"}, {0, "altar"}};
+        uint32_t i, ok = 1, e0 = trk[0].eng_req;
+        int16_t keep[P_COUNT];
+        char nm[40];
+        memcpy(keep, trk[0].p, sizeof keep);
+        if (song.playing)
+            tap(16);
+        go_home();
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+        for (i = 0; i < sizeof SCN / sizeof SCN[0]; i++) {
+            select_engine(SCN[i].e);
+            run_ms(300);
+            web_smk_key(SMK_KEY_F3 + 7u, 110);
+            run_ms(i == 0 ? 400 : 120);
+            ui.force = 1;
+            run_ms(90);
+            ok = ok && sc.eng == SCN[i].e;
+            snprintf(nm, sizeof nm, "30_scene_%s", SCN[i].nm);
+            shot(nm);
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(200);
+        }
+        select_engine(e0);
+        memcpy(trk[0].p, keep, sizeof keep);
+        run_ms(100);
+        while (song.sel != 3u)
+            tap(SMK_BTN_KNOB_BANK);
+        run_ms(200);
+        web_smk_pad(1, 110);                       /* the snare, then the kick under it */
+        run_ms(30);
+        web_smk_pad(0, 110);
+        run_ms(50);
+        ui.force = 1;
+        run_ms(90);
+        ok = ok && sc.eng == ENGI_DRUM;
+        shot("30_scene_drumx");
+        web_smk_pad(1, 0), web_smk_pad(0, 0);
+        run_ms(200);
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+        result("scenes: each engine's scene on HOME (FM6 GURDY WHEEL VOICE NOISE, the altar, DRUM-X)", ok, 0);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }
