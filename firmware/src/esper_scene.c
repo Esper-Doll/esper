@@ -1099,7 +1099,7 @@ static void sc_phys(uint32_t now)
  * through the insert's own fold (fold_sine: FOLD as it is now, its motion in it, BIAS; MIX towards the dry): bright,
  * between two iron plates, the fold's walls. Behind it, dim and dotted, the wave the fold is given (driven, biased):
  * how far past the plates it reaches is how many times it folds. SPACE: the right ear's fold beside the left's, dim
- * (the further apart, the wider it is heard). BODY: under the press, the waveguide: a pipe (a TUBE, -) or a string
+ * (apart to 64, then rising: an octave up). BODY: under the press, the waveguide: a pipe (a TUBE, -) or a string
  * (+), as long as TUNE is low, lit as it rings. She works the press's crank at the left: it turns as FOLD turns (by
  * hand or by its motion); the wave runs while a note sounds */
 static void sc_fx_fold(uint32_t now)
@@ -1108,7 +1108,8 @@ static void sc_fx_fold(uint32_t now)
     uint32_t k = (uint32_t)(t - trk) % NPART, on = sc.held != 0;
     int32_t f = t->p[P_ITYPE] > 0 ? (fold_now[k] ? fold_now[k] : t->p[P_ITYPE]) : 0, dph = fold_dph(f);
     int32_t w = clamp(t->p[P_IC], 0, 127), bias = t->p[P_ED_FX] * 128, body = t->p[P_IA], mix = t->p[P_IMIX];
-    int32_t dl = dph * (512 + w) >> 9, dr = dph * (512 - w) >> 9, x, py = -1, len, push;
+    int32_t ws = fold_ws(w), e = w > 64 ? (w - 64) * 4 : 0, dl = dph * (512 + ws) >> 9, dr = dph * (512 - ws) >> 9;
+    int32_t x, py = -1, len, push;
     sc_pt hd, H;
     static const sc_crank_k K = {Q(0.3), Q(0.3), Q(0.4), 2, Q(0.35)};
     sc_floor();
@@ -1121,13 +1122,13 @@ static void sc_fx_fold(uint32_t now)
     for (x = 0; x <= 35; x++) {                  /* 1.5 cycles across, running while a note sounds */
         int32_t ph = (x * 15 + sc.a / 256) % 360, s = 15000 * esper_sin(ph) / 256, v, y, yi;
         if (f) {
-            int32_t u = ((s * dl) >> 8) + bias + w * 64;   /* the wave given, unfolded (16384: the plate) */
+            int32_t u = ((s * dl) >> 8) + bias + ws * 64;   /* the wave given, unfolded (16384: the plate) */
             yi = 20 - (int32_t)((int64_t)u * 13 / 16384);
             if (yi >= 1 && yi <= 42 && !(x & 1))
                 sc_px(19 + x, yi, SC_R2);
-            v = fold_sine(s, dl, bias + w * 64);
+            v = fold_sine(s, dl, bias + ws * 64);
             if (w && x & 1) {                    /* the right ear's, beside it */
-                int32_t vr = fold_sine(s, dr, bias - w * 64);
+                int32_t vr = fold_sine(e ? fold_up(s, e) : s, dr, bias - ws * 64);   /* (past 64: rising, an octave up) */
                 vr = s + (vr - s) * mix / 127;
                 sc_px(19 + x, 20 - vr * 13 / 16384, SC_R4);
             }

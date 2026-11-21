@@ -1873,12 +1873,13 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                 t1->p[ID[v]] = VAL[v];
                 memset(fold_wg, 0, sizeof fold_wg), memset(fold_env, 0, sizeof fold_env), memset(fold_dc, 0, sizeof fold_dc);
                 memset(fold_dcs, 0, sizeof fold_dcs), memset(fold_wz, 0, sizeof fold_wz);
-                for (blk = 0; blk < 60u; blk++) {
+                memset(fold_fs, 0, sizeof fold_fs), memset(fold_lz, 0, sizeof fold_lz), memset(fold_lzs, 0, sizeof fold_lzs);
+                for (blk = 0; blk < 400u; blk++) {
                     for (i = 0; i < CTL; i++)
                         s0[i] = s1[i] = (int32_t)(5000.0 * sin((double)(blk * CTL + i) * 0.031));
                     track_fold(t0, s0, CTL);
                     track_fold(t1, s1, CTL);
-                    for (i = 0; blk >= 20u && i < CTL; i++) {
+                    for (i = 0; blk >= 360u && i < CTL; i++) {
                         dv[v] += (float)(s1[i] - s0[i]) * (s1[i] - s0[i]);
                         side[v] += fold_wide ? (float)fold_side[i] * fold_side[i] : 0;
                         if (!v) {
@@ -1896,11 +1897,11 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                 int32_t a = v ? 800 : 5000, last = 0;
                 t0->p[P_IC] = 0, t0->p[P_IA] = 0;
                 memset(fold_env, 0, sizeof fold_env), memset(fold_dc, 0, sizeof fold_dc);
-                for (blk = 0; blk < 60u; blk++) {
+                for (blk = 0; blk < 400u; blk++) {
                     for (i = 0; i < CTL; i++)
                         s0[i] = (int32_t)(a * sin((double)(blk * CTL + i) * 0.031));
                     track_fold(t0, s0, CTL);
-                    for (i = 0; blk >= 20u && i < CTL; i++) {
+                    for (i = 0; blk >= 360u && i < CTL; i++) {
                         l += (float)s0[i] * s0[i];
                         cc += (s0[i] < 0) != (last < 0) && s0[i] != 0;
                         last = s0[i] ? s0[i] : last;
@@ -1922,7 +1923,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                    "a quiet note folds as a loud one; DEPTH sweeps it",
                    side[0] > ee * 0.01f && side[4] == 0.0f && dv[1] > ee * 0.01f && dv[2] > ee * 0.01f &&
                    dv[3] > ee * 0.01f && lv[1] > lv[0] * 0.7f && lv[1] < lv[0] * 1.4f && c[1] + 4u >= c[0] &&
-                   c[1] <= c[0] + 4u && lo <= 45 && hi >= 155, why);
+                   c[1] <= c[0] + 4u && lo <= 72 && hi >= 128 && lo >= 60 && hi <= 140, why);
         }
         {   /* DELAY 2 and REVERB 2 on the buses: a burst into the delay or the reverb, the wet over 0.6 s, from silence,
              * each knob against its default; the defaults bit for bit as the buses were (no knob: rev_run straight) */

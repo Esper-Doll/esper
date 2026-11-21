@@ -160,7 +160,7 @@ static const param_desc_t TP[P_COUNT] = {
      * these three at their defaults, whatever Felucca 1.5's reserved defaults left there */
     [P_IA] = PD("BODY", F_BIPCT, -64, 63, 0),      /* a waveguide after the fold: - a TUBE, + a STRING; how long it rings */
     [P_IB] = PD("TUNE", F_PCT, 0, 127, 64),        /* the waveguide's pitch: ~55 Hz .. ~1.8 kHz (64 ~ 310 Hz) */
-    [P_IC] = PD("SPACE", F_PCT, 0, 127, 48),       /* the fold apart in each ear (0: mono) */
+    [P_IC] = PD("SPACE", F_PCT, 0, 127, 32),       /* the second ear once round the first: apart, opposite (64), above (127) */
     [P_FRATE] = PD("RATE", F_LFOHZ, 0, 127, 30),   /* FOLD's own motion: a sine, its rate, */
     [P_FDEPTH] = PD("DEPTH", F_PCT, 0, 127, 0),    /* how far it sweeps FOLD (0: still, as before) */
 #else

@@ -140,32 +140,48 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
 #if BOARD_SMK37
 /* ESPER: FOLD, a track's insert after DIST (Felucca 1.5's reserved INSERT ids, whose stored defaults are FOLD 0: off,
  * every project before plays as it did). Rebuilt 2026-11-21 for the first few folds, heard in space, as the volca's:
- *   FOLD  (P_ITYPE)  a sine folder's drive: 1 a soft round saturation, ~50 % the first fold over, 100 % three, 150 %
- *                    five. Its input is the sound at its own level (an envelope follower's: fast up, ~190 ms down), so
+ *   FOLD  (P_ITYPE)  a sine folder's drive: 1 a soft round saturation, ~65 % the first fold over, 100 % two, 150 %
+ *                    four (2026-11-21: spread out, so each fold comes in slowly). The knob glides (~45 ms), from
+ *                    nothing when FOLD comes on; the heavier the fold, the further away it sounds (a low-pass
+ *                    following the drive: the new folds' top end comes in dim). Its input is the sound at its own level (an envelope follower's: fast up, ~190 ms down), so
  *                    the knob folds a quiet note as a loud one; and as a note dies away under a held envelope it
  *                    unfolds, as a struck drum does. Out at the sound's level: FOLD does not make it louder
  *   BIAS  (P_ED_FX)  the input pushed off centre: one side folds first (the even harmonics, a hollow, reedy fold)
  *   SPACE (P_IC)     the fold in stereo: the left folded with the bias and the drive one way, the right the other, so
- *                    each ear hears its own harmonics (L - R the side, around the track's pan); with the motion, the
- *                    two swing apart: the folds circle the head. 0: mono, as the track
+ *                    each ear hears its own harmonics (L - R the side, around the track's pan). It takes the second
+ *                    ear once round the first: to ~64 away from it (its fold the more apart, and with the motion its
+ *                    sweep sliding behind the left's: a quarter turn at ~32, the folds circling the head; opposite at
+ *                    64); then on round, rising: its fold given the sound an octave up (rectified), its sweep coming
+ *                    back in step, at 127 in step but above. 0: mono, as the track
  *   BODY  (P_IA)     a waveguide after the fold (the volca's resonator): -, a TUBE (inverted at its end: hollow, an
  *                    octave down, the odd partials); +, a STRING (bright, ringing); how far, how long it rings
- *   RATE, DEPTH      FOLD's own motion: a sine sweeping the drive (P_FRATE, P_FDEPTH; with SPACE, apart in each ear)
+ *   RATE, DEPTH      FOLD's own motion: a sine sweeping the drive, +-32 at most and gentle low down (DEPTH squared)
+ *                    (P_FRATE, P_FDEPTH; with SPACE, the right ear's behind the left's, as far round as SPACE puts it)
  *   TUNE  (P_IB)     the waveguide's pitch, ~55 Hz .. ~1.8 kHz (5 octaves; 64 ~ 310 Hz)
  *   MIX   (P_IMIX)   the dry / the folded
  * Its state a track's. fold_dph / fold_sine are the scene's too (esper_scene.c: the fold drawn as it is heard) */
 #define FOLD_WG 1024u                            /* the waveguide's line (int16, the sound / 2): ~43 Hz at the longest */
-static int32_t fold_dc[NPART], fold_dcs[NPART], fold_env[NPART], fold_wz[NPART];
+static int32_t fold_dc[NPART], fold_dcs[NPART], fold_env[NPART], fold_wz[NPART], fold_fs[NPART], fold_lz[NPART], fold_lzs[NPART];
 static uint32_t fold_ph[NPART], fold_wp[NPART];
 static int16_t fold_now[NPART];                  /* each track's FOLD this block, the motion in it (for the scene) */
 static int16_t fold_wg[NPART][FOLD_WG];
 static int32_t fold_side[CTL];                   /* the block's side (L - R) / 2 when SPACE is up (fold_wide) */
 static uint8_t fold_wide;
 static int32_t fold_dph(int32_t f)               /* FOLD 0..190 -> the drive, Q8 quarter-waves at the input's peak (1 x
-                                                  * 256: just to the top; 3: folded once over; 7 at 100 %, 11.7 at 150 %) */
+                                                  * 256: just to the top; 3: folded once over; 5.5 at 100 %, 8.9 at 150 %) */
 {
     f = clamp(f, 0, 190);
-    return f <= 127 ? 163 + 1637 * f * f / 16129 : 1800 + (f - 127) * 19;
+    return f <= 127 ? 163 + 1237 * f * f / 16129 : 1400 + (f - 127) * 14;
+}
+static inline int32_t fold_ws(int32_t w)        /* SPACE 0..127 -> how far apart the ears' folds are: out to 64, back */
+{
+    return w <= 64 ? w * 2 : (127 - w) * 2;
+}
+static inline int32_t fold_up(int32_t xn, int32_t e)   /* the second ear's input past SPACE 64: towards the sound an
+                                                  * octave up (2|x| - the peak), e Q8 */
+{
+    int32_t xo = clamp(2 * (xn < 0 ? -xn : xn) - 16384, -24576, 24576);
+    return xn + (((xo - xn) * e) >> 8);
 }
 static inline int32_t fold_sine(int32_t xn, int32_t dph, int32_t bias)   /* xn Q14 (+-16384 the peak) -> Q14 */
 {
@@ -181,23 +197,32 @@ static void track_fold(track_t *t, int32_t *b, uint32_t n)
     uint32_t k = (uint32_t)(t - trk) % NPART, i;
     int32_t f = t->p[P_ITYPE], d = t->p[P_FDEPTH], w = clamp(t->p[P_IC], 0, 127), body = t->p[P_IA];
     int32_t fl = f, fr, dl, dr, bias = t->p[P_ED_FX] * 128, bl, br, mix = t->p[P_IMIX] * 258, m = 0;
-    int32_t *env = &fold_env[k], fb = body * 497, wl = 0, wi = 0, wf = 0, wdamp = body < 0 ? 15000 : 22000;
+    int32_t *env = &fold_env[k], fb = body * 497, wl = 0, wi = 0, wf = 0, wdamp = body < 0 ? 15000 : 22000, mq = 0, dk, ws, e;
     int16_t *wg = fold_wg[k];
     fold_wide = 0;
     if (f <= 0) {
         fold_now[k] = 0;
+        fold_fs[k] = 0;                          /* (on again: glides in from nothing) */
         return;
     }
-    if (d > 0) {                                 /* the motion: +-63 at DEPTH 127 */
+    fold_fs[k] += ((f << 8) - fold_fs[k]) >> 6;  /* the knob glides: ~45 ms (a block a step) */
+    f = (fold_fs[k] + 128) >> 8;
+    if (d > 0) {                                 /* the motion: +-32 at DEPTH 127, gentle low down */
+        int32_t dd = d * d / 127;
         fold_ph[k] += LFO_INC[t->p[P_FRATE] & 127];
-        m = ((osc_sine(fold_ph[k]) * d) >> 15) / 2;
+        m = ((osc_sine(fold_ph[k]) * dd) >> 15) / 4;
+        mq = ((osc_sine(fold_ph[k] + (uint32_t)w * 33818640u) * dd) >> 15) / 4;   /* (the right ear's: SPACE x 360
+                                                  * degrees behind: once round) */
     }
-    fl = clamp(f + m, 1, 190);                   /* (SPACE 127: the right swung the other way) */
-    fr = clamp(f + m - 2 * m * w / 127, 1, 190);
-    fold_now[k] = (int16_t)fl;
-    dl = fold_dph(fl) * (512 + w) >> 9;          /* (SPACE: +-25 % drive, +-45 degrees of bias, apart) */
-    dr = fold_dph(fr) * (512 - w) >> 9;
-    bl = bias + w * 64, br = bias - w * 64;
+    fl = clamp(f + m, 0, 190);
+    fr = clamp(f + (d > 0 ? mq : 0), 0, 190);
+    fold_now[k] = (int16_t)(fl > 0 ? fl : 1);
+    ws = fold_ws(w), e = w > 64 ? (w - 64) * 4 : 0;
+    dl = fold_dph(fl) * (512 + ws) >> 9;         /* (apart: +-25 % drive, +-45 degrees of bias, at SPACE 64) */
+    dr = fold_dph(fr) * (512 - ws) >> 9;
+    dk = (int32_t)(32767 * 768 / (dl > dr ? (dl > 768 ? dl : 768) : (dr > 768 ? dr : 768)));   /* the distance: open to the
+                                                  * first fold, ~5 kHz at 100 %, ~3 kHz at 150 % (one pole) */
+    bl = bias + ws * 64, br = bias - ws * 64;
     if (fb) {
         wl = fold_wlen(t->p[P_IB]);
         wi = wl >> 8, wf = wl & 255;
@@ -205,18 +230,20 @@ static void track_fold(track_t *t, int32_t *b, uint32_t n)
     fold_wide = w > 0;
     for (i = 0; i < n; i++) {
         int32_t x = clamp(b[i], -2000000, 2000000), a = x < 0 ? -x : x, den, xn, y, s = 0;
-        if (a > *env)
-            *env += (a - *env) >> 4;
+        if (a << 8 > *env)                       /* (Q8: a quiet note's release as smooth as a loud one's) */
+            *env += ((a << 8) - *env) >> 4;
         else
             *env -= (*env >> 13) + (*env > 0);
-        den = *env > 600 ? *env : 600;           /* (no lift for the noise of a silence) */
+        den = *env > (600 << 8) ? *env >> 8 : 600;   /* (no lift for the noise of a silence) */
         xn = clamp((int32_t)(((int64_t)x * (int32_t)((1u << 30) / (uint32_t)den)) >> 16), -24576, 24576);   /* x / den, Q14 */
         y = fold_sine(xn, dl, bl);
         if (w) {
-            int32_t yr = fold_sine(xn, dr, br);
+            int32_t yr = fold_sine(e ? fold_up(xn, e) : xn, dr, br);
             s = (y - yr) >> 1;
             y = (y + yr) >> 1;
         }
+        if (dk < 32767)                          /* the distance */
+            y = fold_lz[k] += mulq15(y - fold_lz[k], dk), s = fold_lzs[k] += mulq15(s - fold_lzs[k], dk);
         y = (int32_t)(((int64_t)y * den) >> 14);  /* (back to the sound's level) */
         s = (int32_t)(((int64_t)s * den) >> 14);
         if (fb) {                                /* BODY: the waveguide */
