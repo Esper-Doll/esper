@@ -278,6 +278,10 @@ static void up_values(const up_rec_t *r, int16_t *v)   /* mapped and clamped for
     for (i = 0; i < P_COUNT; i++)
         def[i] = param_desc_of(r->engine, i)->def;
     up_params(r, v, def);
+#if BOARD_SMK37
+    if (r->np < P_COUNT)                         /* ESPER: a preset from before FOLD 2: Felucca 1.5's reserved values in */
+        v[P_IA] = def[P_IA], v[P_IB] = def[P_IB], v[P_IC] = def[P_IC];   /* SYM TONE SHAPE's ids, not settings */
+#endif
     if (r->ver == 1u && ENGINES[r->engine] == &ENG_PHYS)   /* (before 1.0: MODEL 2 was DUST) */
         phys_legacy(&v[P_E0]);
     for (i = 0; i < P_COUNT; i++)

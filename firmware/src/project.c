@@ -182,7 +182,53 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #endif
 typedef union { uint32_t align; uint8_t raw[PROJ_STORE_SIZE]; } project_store_t;
 #if BOARD_SMK37
-_Static_assert(PROJ_NG == 27u && G_COUNT == PROJ_NG + 7u, "FUN7 globals retain original IDs; GHOULBOX's six and ESPER's RTUNE in the tail");
+_Static_assert(PROJ_NG == 27u && G_COUNT == PROJ_NG + 15u, "FUN7 globals retain original IDs; GHOULBOX's six, ESPER's RTUNE and DELAY 2 / REVERB 2 in the tail");
+_Static_assert(P_FDEPTH + 1u == P_E0 && P_FRATE + 1u == P_FDEPTH, "ESPER: FOLD's motion just before P_E0 (P_NSTORE)");
+/* ESPER (2026-11-21): the project is full to its last byte, so the effects' new settings live where nothing was:
+ *   - DELAY 2 and REVERB 2 (G_DWOW .. G_RLVL), a byte each (value + 1; 0: none stored, the default) in the header's
+ *     words of four globals that are only ever 0 (G_INFO, the CPU reading; G_ENGGO, G_CLRSEQ, G_INITSND, buttons:
+ *     their ranges are 0..0, loading clamps them back to 0);
+ *   - FOLD's RATE and DEPTH (P_FRATE, P_FDEPTH), not among the parameter bytes (a project stores P_NSTORE), in bit 7
+ *     of a track's FM6 patch bytes 1..14 (patch bytes are 0..127: every load masks bit 7 off), byte 0's bit 7 the mark
+ *     that they and FOLD 2's SYM TONE SHAPE (P_IA P_IB P_IC, Felucca 1.5's reserved ids) are stored: a project without
+ *     it gets their defaults (its P_IA..P_IC hold the old reserved defaults, not settings) */
+static const uint8_t PROJ_FX_G[4] = {G_INFO, G_ENGGO, G_CLRSEQ, G_INITSND};
+static void proj_fx_put(uint8_t *b, const int16_t *g)
+{
+    uint32_t k;
+    for (k = 0; k < 8u; k++)
+        b[8u + 2u * PROJ_FX_G[k / 2u] + (k & 1u)] = (uint8_t)(clamp(g[G_DWOW + k], 0, 127) + 1);
+}
+static void proj_fx_get(int16_t *g, const uint8_t *b)
+{
+    uint32_t k;
+    for (k = 0; k < 8u; k++) {
+        uint8_t v = b[8u + 2u * PROJ_FX_G[k / 2u] + (k & 1u)];
+        if (v)
+            g[G_DWOW + k] = (int16_t)(v > 128u ? 127u : v - 1u);
+    }
+    for (k = 0; k < 4u; k++)
+        g[PROJ_FX_G[k]] = 0;
+}
+static void proj_fold_put(uint8_t *pt, const int16_t *p)   /* pt: a track's patch, written */
+{
+    uint32_t v = 1u | (uint32_t)clamp(p[P_FRATE], 0, 127) << 1 | (uint32_t)clamp(p[P_FDEPTH], 0, 127) << 8, k;
+    for (k = 0; k < 15u; k++)
+        pt[k] = (uint8_t)((pt[k] & 0x7Fu) | ((v >> k) & 1u) << 7);
+}
+static void proj_fold_get(int16_t *p, const uint8_t *pt, uint32_t engine)   /* pt: the stored patch, or 0 (none) */
+{
+    uint32_t v = 0, k;
+    for (k = 0; pt && k < 15u; k++)
+        v |= (uint32_t)(pt[k] >> 7) << k;
+    if (v & 1u) {
+        p[P_FRATE] = (int16_t)((v >> 1) & 127u), p[P_FDEPTH] = (int16_t)((v >> 8) & 127u);
+    } else {
+        p[P_IA] = param_desc_of(engine, P_IA)->def, p[P_IB] = param_desc_of(engine, P_IB)->def;
+        p[P_IC] = param_desc_of(engine, P_IC)->def;
+        p[P_FRATE] = param_desc_of(engine, P_FRATE)->def, p[P_FDEPTH] = param_desc_of(engine, P_FDEPTH)->def;
+    }
+}
 #else
 _Static_assert(PROJ_NG == 27u && G_COUNT == PROJ_NG + 6u, "FUN7 globals retain original IDs; GHOULBOX's six in the tail");
 #endif
@@ -631,14 +677,19 @@ static int proj_pack(project_store_t *out, const project_t *q)
     if (!chain_valid(&q->chain) || !motion_valid(&q->motion) || P_COUNT > 127u) return 0;
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
     if (q->g[G_AMB] < 0 || q->g[G_AMB] > 127 || q->g[G_CRKL] < 0 || q->g[G_CRKL] > 127) return 0;
-    memcpy(b + 8, q->g, PROJ_NG * sizeof q->g[0]); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = P_COUNT;
+    memcpy(b + 8, q->g, PROJ_NG * sizeof q->g[0]); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = P_NSTORE;
 #if BOARD_SMK37
     b[65] = (uint8_t)(clamp(q->g[G_RTUNE], 0, 127) + 1);   /* ESPER: the reverb's TUNE + 1 in the header's reserved
                                                          * byte (0 in every save before: the default) */
+    proj_fx_put(b, q->g);                               /* ESPER: DELAY 2, REVERB 2 */
 #endif
     for (t = 0; t < NTRK; t++) {
         for (i = 0; i < P_COUNT; i++) {
             if (q->t[t].p[i] < -64 || q->t[t].p[i] > 127) return 0;
+#if BOARD_SMK37
+            if (i == P_FRATE || i == P_FDEPTH)          /* (ESPER: in the patches' bit 7, proj_fold_put) */
+                continue;
+#endif
             b[pos++] = (uint8_t)(q->t[t].p[i] + 64);
         }
         b[pos++] = q->t[t].engine; b[pos++] = q->t[t].preset;
@@ -665,7 +716,18 @@ static int proj_pack(project_store_t *out, const project_t *q)
     }
 #endif
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
+#if BOARD_SMK37
+    {   /* ESPER: the motion's ids as the stored parameters number them (P_E0 on two lower: FRATE and FDEPTH are not
+         * there; nothing records them: motion.c motion_param). proj_motion_ids moves them back up on load */
+        motion_store_t m = q->motion;
+        for (i = 0; i < m.count && i < MOTION_MAX; i++)
+            if (MOTION_ID(&m.event[i]) >= P_E0)
+                m.event[i].param = (uint8_t)((m.event[i].param & MOTION_LOCK) | (MOTION_ID(&m.event[i]) - (P_COUNT - P_NSTORE)));
+        memcpy(b + pos, &m, sizeof m);
+    }
+#else
     memcpy(b + pos, &q->motion, sizeof q->motion);
+#endif
     b[PROJ_AMB_OFF] = (uint8_t)(q->g[G_AMB] + 1); b[PROJ_AMB_OFF + 1u] = (uint8_t)(q->g[G_CRKL] + 1);   /* GHOULBOX */
     {   /* GHOULBOX 2.1: KEYS (PROJ_KEYS_OFF) */
         uint32_t v = 1u + (uint32_t)clamp(q->g[G_KMODE], 0, 2) + 3u * ((uint32_t)clamp(q->g[G_KTRK], 0, 3) +
@@ -674,6 +736,10 @@ static int proj_pack(project_store_t *out, const project_t *q)
         b[PROJ_KEYS_OFF + 1u] = (uint8_t)(v >> 8);
     }
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
+#if BOARD_SMK37
+    for (t = 0; t < NTRK; t++)                          /* ESPER: FOLD's RATE and DEPTH, and the mark */
+        proj_fold_put(b + PROJ_FM6_OFF + t * FM6_PACKED, q->t[t].p);
+#endif
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
         memcpy(b + PROJ_NAME_OFF, n, proj_name_get(n, (const uint8_t *)q->name));
@@ -744,6 +810,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
 #if BOARD_SMK37
     if (b[65])                                          /* ESPER: the reverb's TUNE (0: none stored, the default) */
         q->g[G_RTUNE] = (int16_t)(b[65] > 128u ? 127u : b[65] - 1u);
+    proj_fx_get(q->g, b);                               /* ESPER: DELAY 2, REVERB 2 */
 #endif
     if (v10 && b[PROJ_AMB_OFF])                         /* GHOULBOX: the ambience (0: none stored, the default) */
         q->g[G_AMB] = (int16_t)(b[PROJ_AMB_OFF] - 1u);
@@ -804,6 +871,9 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         else
             for (i = 0; i < FM6_PACKED; i++)
                 q->fm6[t][i] = b[end + t * FM6_PACKED + i] & 0x7Fu;
+#if BOARD_SMK37
+        proj_fold_get(q->t[t].p, v7 ? 0 : b + end + t * FM6_PACKED, q->t[t].engine);   /* ESPER: FOLD 2 */
+#endif
     }
     {
         char n[PROJ_NAME_LEN + 1u];

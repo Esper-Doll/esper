@@ -152,9 +152,19 @@ static const param_desc_t TP[P_COUNT] = {
 #else
     [P_ITYPE] = PD("-", F_INT, 0, 8, 0),          /* GHOULBOX: Felucca 1.5's, reserved: its ranges and defaults */
 #endif
+#if BOARD_SMK37
+    /* ESPER: FOLD 2's (fx.c track_fold); a project stored before them (no mark: project.c proj_fold_get) loads these
+     * three at their defaults, whatever Felucca 1.5's reserved defaults left there */
+    [P_IA] = PD("SYM", F_BIPCT, -64, 63, 0),       /* the halves folded apart: + the top harder, - the bottom */
+    [P_IB] = PD("TONE", F_PCT, 0, 127, 127),       /* a low-pass after the fold (127: none) */
+    [P_IC] = PD("SHAPE", F_PCT, 0, 127, 0),        /* the fold's corners: 0 sharp (a triangle) .. 127 round (a sine) */
+    [P_FRATE] = PD("RATE", F_LFOHZ, 0, 127, 30),   /* FOLD's own motion: a sine, its rate, */
+    [P_FDEPTH] = PD("DEPTH", F_PCT, 0, 127, 0),    /* how far it sweeps FOLD (0: still, as before) */
+#else
     [P_IA] = PD("-", F_INT, 0, 127, 64),
     [P_IB] = PD("-", F_INT, 0, 127, 96),
     [P_IC] = PD("-", F_INT, 0, 127, 96),
+#endif
 #if BOARD_SMK37
     [P_IMIX] = PD("MIX", F_PCT, 0, 127, 127),      /* ESPER: FOLD's dry / wet */
 #else
@@ -227,6 +237,14 @@ static const param_desc_t GP[G_COUNT] = {
     [G_KOCT] = PE("OCT", N_KOCT, 2),               /* (0) */
 #if BOARD_SMK37
     [G_RTUNE] = PD("TUNE", F_INT, 0, 127, 64),     /* ESPER: the waveguides' pitch (fx.c rev_wave; 64: ~190 Hz) */
+    [G_DWOW] = PD("WOW", F_PCT, 0, 127, 0),        /* ESPER: DELAY 2: the echoes' pitch wobbling, a worn tape's */
+    [G_DTHIN] = PD("THIN", F_PCT, 0, 127, 0),      /* .. a low cut in the loop: each echo thinner */
+    [G_DGRIT] = PD("GRIT", F_PCT, 0, 127, 0),      /* .. the loop saturated, then its bits dropped */
+    [G_DDUCK] = PD("DUCK", F_PCT, 0, 127, 0),      /* .. the echoes pushed down while the sends play */
+    [G_RPRE] = PD("PRE", F_PCT, 0, 127, 0),        /* ESPER: REVERB 2: the pre-delay (0..92 ms: fx.c RV_PRE) */
+    [G_RTHIN] = PD("THIN", F_PCT, 0, 127, 0),      /* .. a low cut into it */
+    [G_RGATE] = PD("GATE", F_PCT, 0, 127, 0),      /* .. the tail cut when the sends stop (0: off; more: sooner) */
+    [G_RLVL] = PD("LEVEL", F_PCT, 0, 127, 127),    /* .. its return (127: as before) */
 #endif
 };
 
@@ -450,7 +468,8 @@ enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_
        GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHORD, GR_SLICES, GR_EVENTS,
        GR_FMOP, GR_FMOP2, GR_FMENV,     /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
        GR_DXA, GR_DXA2, GR_DXB, GR_DXB2, GR_DXM, GR_DXM2,   /* ESPER: DRUM LAYER, DRUM PART, DRUM MIX (ui_drumx.c) */
-       GR_MUT, GR_EUC, GR_EUC2 };            /* ESPER: MUTATE, EUCLID (esper_gen.c) */
+       GR_MUT, GR_EUC, GR_EUC2,              /* ESPER: MUTATE, EUCLID (esper_gen.c) */
+       GR_EFOLD, GR_EDLY, GR_EREV };         /* ESPER: the FOLD, DELAY and REVERB rings (their scenes: esper_scene.c) */
 
 typedef struct {
     const char *title;
@@ -468,12 +487,16 @@ static const page_t PAGES[] = {
     {"FX", FAM_FX, SC_TRACK, GR_FX, {P_DIST, P_CHOR, P_DLY, P_REV}},
     {"SLICER", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLPAT, P_SLRATE, P_SLDEPTH}},
 #if BOARD_SMK37
-    {"FOLD", FAM_FX, SC_TRACK, GR_NONE, {P_ITYPE, P_ED_FX, P_IMIX, 0xFF}},   /* ESPER: the FOLD insert (fx.c track_fold) */
-#endif
-    {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
-#if BOARD_SMK37
-    {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, G_RTUNE}},   /* TYPE: ROOM / SPRING / HALL / TUBE / STRING */
+    /* ESPER: the effects a ring each (8 knobs: a page and its partner, ui_input.c ESPER_PAIRS), with their scene in the
+     * window (esper_scene.c): FOLD (fx.c track_fold), DELAY and REVERB (fx.c fx_buses, rev_bus) */
+    {"FOLD", FAM_FX, SC_TRACK, GR_EFOLD, {P_ITYPE, P_ED_FX, P_IC, P_IA}},
+    {"FOLD 2", FAM_FX, SC_TRACK, GR_NONE, {P_FRATE, P_FDEPTH, P_IB, P_IMIX}},
+    {"DELAY", FAM_FX, SC_GLOBAL, GR_EDLY, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
+    {"DELAY 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_DWOW, G_DTHIN, G_DGRIT, G_DDUCK}},
+    {"REVERB", FAM_FX, SC_GLOBAL, GR_EREV, {G_RTYPE, G_RSIZE, G_RDAMP, G_RTUNE}},   /* TYPE: ROOM / SPRING / HALL / TUBE / STRING */
+    {"REVERB 2", FAM_FX, SC_GLOBAL, GR_NONE, {G_RPRE, G_RTHIN, G_RGATE, G_RLVL}},
 #else
+    {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
     {"REVERB", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, 0xFF}},   /* TYPE: ROOM / SPRING / HALL */
 #endif
     {"CHORUS", FAM_FX, SC_GLOBAL, GR_NONE, {G_CRATE, G_CDEPTH, 0xFF, 0xFF}},

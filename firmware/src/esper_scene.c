@@ -1088,6 +1088,196 @@ static void sc_phys(uint32_t now)
     sc_head_out(hd);
 }
 
+/* ------------------------------------------------ the effects' scenes --- */
+/* On the FX rings (FOLD, DELAY, REVERB: params.c GR_EFOLD ..) the window shows the effect, not the engine. */
+#define SC_FX0 100u                              /* (sc.eng for them: SC_FX0 + 0 FOLD, 1 DELAY, 2 REVERB) */
+
+/* FOLD: the press. The selected track's sound as a sine (a track's usual level), through the insert's own fold
+ * (fx.c fold_map: FOLD as it is now, its motion in it, BIAS SYM SHAPE; TONE smoothing it, MIX towards the dry): bright,
+ * between two iron plates, the fold's walls. Behind it, dim and dotted, the wave the fold is given (gained, biased):
+ * how far past the plates it reaches is how many times it folds. She works the press's crank at the left: it turns as
+ * FOLD turns (by hand or by its motion); the wave runs while a note sounds */
+static void sc_fx_fold(uint32_t now)
+{
+    const track_t *t = TSEL;
+    uint32_t k = (uint32_t)(t - trk) % NPART, on = sc.held != 0;
+    int32_t f = t->p[P_ITYPE] > 0 ? (fold_now[k] ? fold_now[k] : t->p[P_ITYPE]) : 0, g = fold_gain(f);
+    int32_t bias = t->p[P_ED_FX] * 128, sym = t->p[P_IA] * 3, shape = clamp(t->p[P_IC], 0, 127), mix = t->p[P_IMIX];
+    int32_t tone = t->p[P_IB] >= 127 ? 256 : 20 + t->p[P_IB] * t->p[P_IB] / 70;   /* (a pixel's smoothing, /256) */
+    int32_t x, py = -1, lp = 0, gy = -1, push;
+    sc_pt hd, H;
+    static const sc_crank_k K = {Q(0.3), Q(0.3), Q(0.4), 2, Q(0.35)};
+    sc_floor();
+    sc_rect(19, 7, 36, 2, SC_R2), sc_line(19, 7, 54, 7, SC_R4);   /* the plates (the fold's walls: +-16384) */
+    sc_rect(19, 33, 36, 2, SC_R2), sc_line(19, 34, 54, 34, SC_R4);
+    for (x = 21; x < 54; x += 6)
+        sc_px(x, 8, SC_R5), sc_px(x, 33, SC_R5);  /* (rivets) */
+    sc_line(18, 4, 18, 37, SC_R3), sc_line(55, 4, 55, 37, SC_R3);   /* the press's posts */
+    sc_skull(34, 0, f ? SC_R5 : SC_R3, 1);
+    for (x = 0; x <= 35; x++) {                  /* 1.5 cycles across, running while a note sounds */
+        int32_t ph = (x * 15 + sc.a / 256) % 360, s = 5000 * esper_sin(ph) / 256, v, y, yi;
+        if (f) {
+            v = fold_map(s, g, bias, sym, shape);
+            yi = 20 - (int32_t)(((int64_t)(((s * g) >> 4) + bias)) * 13 / 16384);   /* the wave given, unfolded */
+            if (yi >= 1 && yi <= 42 && !(x & 1))
+                sc_px(19 + x, yi, SC_R2);
+            (void)gy;
+        } else
+            v = s;
+        lp = x ? lp + (v - lp) * tone / 256 : v;  /* TONE */
+        v = s + (lp - s) * mix / 127;            /* MIX */
+        y = 20 - v * 13 / 16384;
+        sc_line(19 + x, py < 0 ? y : py, 19 + x, y, on ? (sc_pulse || now - sc.t < 100u ? SC_HOT : SC_TC) : SC_R4);
+        py = y;
+    }
+    sc_disc(10, 38, 4, SC_R1), sc_ring(10, 38, 4, SC_R3);   /* the crank: its angle FOLD's */
+    sc_line(14, 38, 18, 36, SC_R3), sc_chain(10, 34, 18, 22);
+    H = sc_crank_girl(P(10, 38), 4, f * 5 - 90, P(4, 35), P(2, 44), P(8, 44), 1, &K, &hd, &push);
+    sc_line(10, 38, sc_rd(H.x), sc_rd(H.y), SC_R4);
+    sc_candle(15, 44, now), sc_candle(52, 44, now);
+    sc_head_out(hd);
+}
+
+/* DELAY: the belfry. Seven bells hung from a beam, smaller and further each: she strikes the first with a mallet on
+ * each note of a track sending to the delay, and the echoes ring down the row as the delay makes them: bell k at k
+ * x TIME after the strike (fx.c delay_samples), as loud as FDBK^k x MIX; WOW sways them, THIN makes them slighter,
+ * GRIT throws sparks off the ringing ones, DUCK hushes the echoes while she is striking. sc.kt[0..3] the strikes */
+static const uint8_t SC_BX[7] = {13, 22, 30, 37, 43, 48, 52}, SC_BR[7] = {5, 4, 4, 3, 3, 2, 2};
+static void sc_bell(int32_t cx, int32_t top, int32_t r, uint32_t c, int32_t sw)
+{
+    int32_t h = 2 * r, j;
+    for (j = 0; j < h; j++) {
+        int32_t hw = j == h - 1 ? r + 1 : (j * r + h / 2) / h + (j > 0);
+        sc_line(cx - hw, top + j, cx + hw, top + j, c);
+    }
+    sc_px(cx, top - 1, SC_R3);
+    sc_px(cx + sw, top + h, c == SC_HOT ? SC_WH : SC_R4);   /* the clapper */
+}
+static void sc_fx_delay(uint32_t now)
+{
+    uint32_t D = delay_samples() * 1000u / FS, j, k;
+    int32_t fv = song.g[G_DFDBK], fb = fv <= 120 ? fv * 230 : fv <= 127 ? 27600 + (fv - 120) * 738 : 32767;
+    int32_t mix = song.g[G_DMIX], wow = song.g[G_DWOW], thin = song.g[G_DTHIN], grit = song.g[G_DGRIT];
+    int32_t duck = song.g[G_DDUCK], since = (int32_t)(now - sc.t), strike = since < 160, x;
+    sc_pt hd;
+    sc_floor();
+    sc_line(4, 2, 55, 2, SC_R4), sc_line(4, 3, 55, 3, SC_R2);   /* the beam, its posts */
+    sc_line(55, 3, 55, 44, SC_R2), sc_line(54, 3, 50, 7, SC_R2);
+    sc_skull(28, -3, SC_R5, 1);
+    for (k = 0; k < 7u; k++) {
+        int32_t a = 0, amp = 32767, r = SC_BR[k] - (thin > 64 && SC_BR[k] > 2) - (thin > 110 && SC_BR[k] > 3), sw = 0;
+        int32_t bx = SC_BX[k], top = 13 + (5 - SC_BR[k]) * 2 - (int32_t)k;   /* (the row hung lower, rising away) */
+        uint32_t c;
+        for (j = 0; j < k; j++)                  /* FDBK^k x MIX */
+            amp = (int32_t)(((int64_t)amp * fb) >> 15);
+        if (k)
+            amp = amp * mix / 127;
+        if (k && duck && since < 400)            /* DUCK */
+            amp = amp * (127 - duck * 9 / 10) / 127;
+        for (j = 0; j < 4u; j++) {               /* the strikes: this bell's ring of each */
+            int32_t tk = (int32_t)(now - sc.kt[j]) - (int32_t)(k * D), l;
+            if (tk < 0 || tk >= 450)
+                continue;
+            l = (int32_t)(((int64_t)amp * (450 - tk)) / 450);
+            a = l > a ? l : a;
+        }
+        if (a > 3000)
+            sw = (now / 60u) & 1u ? 1 : -1;
+        if (wow)                                 /* WOW: the row sways */
+            bx += sc_rd(wow * esper_sin((int32_t)(now / 5u + k * 50u) % 360) / 90);
+        c = a > 19000 ? SC_HOT : a > 9000 ? SC_TC : a > 3000 ? SC_R5 : k ? SC_R3 : SC_R4;
+        sc_line(SC_BX[k], 3, bx, top - 1, SC_R2);   /* its rope */
+        sc_bell(bx + (a > 3000 ? sw : 0), top, r, c, sw);
+        if (grit && a > 6000 && sc_chance((uint32_t)grit * 300u))   /* GRIT */
+            sc_px(bx - r + sc_r(2 * r + 1), top + sc_r(2 * r + 2), SC_HOT);
+        if (a > 12000)                           /* the sound off it */
+            for (x = 0; x < 3; x++)
+                sc_px(bx + r + 2, top + 1 + x * 2, SC_R4);
+    }
+    {   /* she strikes the first with a mallet: up, then on the bell's lip */
+        sc_pt hm = strike ? P(9, 27) : P(9, 32), hm2 = strike ? P(8, 28) : P(8, 33);
+        int32_t mx = strike ? 11 : 13, my = strike ? 24 : 27;
+        hd = sc_stand(5, 1, hm, hm2, strike ? 8 : 3, strike);
+        sc_line(sc_rd(hm.x), sc_rd(hm.y), mx, my, SC_R3);
+        sc_rect(mx - 1 + (strike ? 0 : 0), my - 1, 3, 2, SC_R4);
+    }
+    sc_chain(6, 43, 18, 44), sc_candle(24, 44, now), sc_candle(40, 44, now);
+    sc_head_out(hd);
+}
+
+/* REVERB: the crypt. She rings a hand bell on each note of a track sending to the reverb; the sound goes out from it
+ * as rings, through the crypt TYPE makes (ROOM: round arches; SPRING: a coil that shudders; HALL: tall pointed
+ * arches; TUBE: a pipe that hums; STRING: a string that trembles at TUNE). The rings start after PRE, live as long as
+ * SIZE says (DAMP shortens them), dotted sparser with THIN, gone at once when the GATE shuts (fx.c rv_gate), as
+ * bright as LEVEL; the mist on the floor the tail as it is heard (fx.c rv_oenv). sc.kt[0..5] the rings' births */
+static void sc_fx_reverb(uint32_t now)
+{
+    int32_t type = clamp(song.g[G_RTYPE], 0, 4), size = song.g[G_RSIZE], damp = song.g[G_RDAMP];
+    int32_t pre = clamp(song.g[G_RPRE], 0, 127) * 32 * 1000 / FS, thin = song.g[G_RTHIN], lvl = song.g[G_RLVL];
+    int32_t T = (300 + size * 25) * (254 - damp) / 254, since = (int32_t)(now - sc.t), ring = since < 200, x, y, j;
+    int32_t mist = clamp(rv_oenv / 40, 0, 40), shut = song.g[G_RGATE] && rv_gate < 4000;
+    sc_pt hd, hb = ring ? P(16, 17) : P(13, 25);
+    sc_floor();
+    switch (type) {                              /* the crypt */
+    case 0:                                      /* ROOM: round arches on pillars */
+        for (x = 0; x < 2; x++) {
+            int32_t cx = 28 + x * 18;
+            sc_line(cx - 8, 44, cx - 8, 18, SC_R2), sc_line(cx + 8, 44, cx + 8, 18, SC_R2);
+            for (j = 0; j <= 180; j += 12)
+                sc_px(cx + sc_rd(8 * esper_cos(180 + j)), 18 + sc_rd(8 * esper_sin(180 + j)), SC_R3);
+        }
+        break;
+    case 1: {                                    /* SPRING: a coil from the vault, shuddering with the tail */
+        int32_t sh = mist > 4 ? ((now / 40u) & 1u ? 1 : -1) : 0;
+        sc_line(26, 1, 54, 1, SC_R3);
+        for (y = 2; y < 22; y++)
+            sc_px(40 + sh * (y & 1) + ((y >> 1) & 1 ? 2 : -2), y, y & 1 ? SC_R4 : SC_R3);
+        sc_rect(37, 22, 7, 2, SC_R3);
+        break;
+    }
+    case 2:                                      /* HALL: tall pointed arches */
+        for (x = 0; x < 3; x++) {
+            int32_t cx = 26 + x * 12;
+            sc_line(cx - 5, 44, cx - 5, 14, SC_R2), sc_line(cx + 5, 44, cx + 5, 14, SC_R2);
+            sc_line(cx - 5, 14, cx, 4, SC_R3), sc_line(cx + 5, 14, cx, 4, SC_R3);
+        }
+        break;
+    case 3:                                      /* TUBE: the pipe, humming */
+        sc_rect(22, 6, 33, 5, SC_R1), sc_line(22, 6, 54, 6, SC_R3), sc_line(22, 10, 54, 10, SC_R3);
+        for (x = 24; x < 54; x += 3)
+            sc_px(x, 8 + (mist > 3 && ((x + (int32_t)(now / 30u)) & 2) ? 1 : 0), mist > 3 ? SC_HOT : SC_R2);
+        break;
+    default: {                                   /* STRING: trembling at TUNE */
+        int32_t n = 1 + song.g[G_RTUNE] / 32, a = mist / 6;
+        for (y = 2; y <= 42; y++)
+            sc_px(46 + sc_rd(a * esper_sin(y * 180 * n / 40) * ((now / 35u) & 1u ? 1 : -1)), y, a ? SC_TC : SC_R4);
+        sc_line(43, 1, 49, 1, SC_R4), sc_line(43, 43, 49, 43, SC_R4);
+        break;
+    }
+    }
+    for (j = 0; j < 6 && lvl && !shut; j++) {     /* the rings */
+        int32_t age = (int32_t)(now - sc.kt[j]) - pre, r, a, ry;
+        uint32_t c;
+        if (age < 0 || age >= T)
+            continue;
+        r = 2 + age * 6 / 100;
+        if (r > 44)
+            continue;
+        ry = r * 2 / 3;
+        c = (age * 4 / T) == 0 ? SC_HOT : (age * 4 / T) == 1 ? SC_TC : (age * 4 / T) == 2 ? SC_R4 : SC_R2;
+        if (lvl < 64 && c != SC_R2)
+            c = c == SC_HOT ? SC_TC : c == SC_TC ? SC_R4 : SC_R2;
+        for (a = 0; a < 360; a += 360 / (8 + r * 2) + 1 + thin / 32)
+            sc_px(sc_rd(hb.x) + sc_rd(r * esper_cos(a)), sc_rd(hb.y) + sc_rd(ry * esper_sin(a)), c);
+    }
+    for (j = 0; j < mist; j++)                   /* the mist: the tail */
+        sc_px(sc_r(56), 40 + sc_r(5), sc_chance(16384) ? SC_R3 : SC_R2);
+    hd = sc_stand(8, 1, hb, ring ? P(5, 29) : P(5, 30), ring ? 6 : 2, ring);
+    sc_disc(sc_rd(hb.x) + 1, sc_rd(hb.y) - 2, 1, ring ? SC_HOT : SC_R4);   /* the hand bell */
+    sc_candle(3, 44, now), sc_candle(53, 44, now);
+    sc_head_out(hd);
+}
+
 static void sc_altar(uint32_t now)               /* any other engine: an empty altar, candles burning */
 {
     sc_floor();
@@ -1111,9 +1301,39 @@ static void sc_palette(uint16_t tc)
 }
 
 /* once a ring frame (esper_draw): the motion stepped on to now, then the scene drawn into sc_buf */
+static uint8_t sc_bseen[NTRK], sc_blseen[NLANE];
+/* the note-ons since the last frame of the tracks sending to a bus (send: P_DLY or P_REV), the drum track's lanes too */
+static uint32_t sc_bus_non(uint32_t send)
+{
+    uint32_t k, n = 0, d;
+    for (k = 0; k < NTRK; k++) {
+        d = (uint8_t)(esper_non[k] - sc_bseen[k]);
+        sc_bseen[k] = esper_non[k];
+        if (trk[k].p[send] > 0)
+            n += d;
+    }
+    for (k = 0; k < NLANE; k++) {
+        d = (uint8_t)(esper_lhit[k] - sc_blseen[k]);
+        sc_blseen[k] = esper_lhit[k];
+        if (esper_drum_t < NTRK && trk[esper_drum_t].p[send] > 0)
+            n += d;
+    }
+    return n;
+}
+static uint32_t sc_fx_page(void)                 /* the FX ring on screen: 0 FOLD, 1 DELAY, 2 REVERB; 3 none */
+{
+    uint32_t g;
+    if (ui.home || ui.menu || page_over)
+        return 3u;
+    g = cur_page()->graph;
+    return g == GR_EFOLD ? 0u : g == GR_EDLY ? 1u : g == GR_EREV ? 2u : 3u;
+}
 static void esper_scene_frame(uint32_t now)
 {
-    uint32_t tr = song.sel % NTRK, eng = TSEL->eng_req % NENGINES, n, i, pc = 0, held, non;
+    uint32_t tr = song.sel % NTRK, eng = TSEL->eng_req % NENGINES, n, i, pc = 0, held, non, fxp = sc_fx_page(), bn;
+    bn = sc_bus_non(fxp == 2u ? P_REV : P_DLY);  /* (every frame: the counts kept up) */
+    if (fxp < 3u)
+        eng = SC_FX0 + fxp;
     if (eng != sc.eng || tr != sc.tr) {          /* another scene: from rest */
         memset(&sc, 0, sizeof sc);
         memset(sc_drops, 0, sizeof sc_drops), memset(sc_puffs, 0, sizeof sc_puffs);
@@ -1129,7 +1349,16 @@ static void esper_scene_frame(uint32_t now)
     held = sc_held(TSEL, &pc);
     non = (uint8_t)(esper_non[tr] - sc.seen);
     sc.seen = esper_non[tr];
-    if (eng == ENGI_DRUM) {
+    if (eng == SC_FX0 + 1u || eng == SC_FX0 + 2u) {   /* DELAY, REVERB: a strike / a ring per note sent */
+        if (bn) {
+            for (i = (eng == SC_FX0 + 1u ? 3u : 5u); i > 0; i--)
+                sc.kt[i] = sc.kt[i - 1u];
+            sc.kt[0] = now, sc.t = now, sc_pulse = 1;
+        }
+    } else if (eng == SC_FX0) {                  /* FOLD: the selected track's notes */
+        if (non)
+            sc.t = now, sc_pulse = 1;
+    } else if (eng == ENGI_DRUM) {
         for (i = 0; i < NLANE; i++)
             if (esper_lhit[i] != sc.lseen[i]) {
                 sc.lseen[i] = esper_lhit[i];
@@ -1263,6 +1492,12 @@ static void esper_scene_frame(uint32_t now)
             if (sc_chance(1311))
                 sc_add(sc_drops, Q(26), Q(13), sc_r(103) - 51, -77, 30, 0);
             break;
+        case SC_FX0:                             /* FOLD: the wave runs while a note sounds */
+            if (held)
+                sc.a = (sc.a + Q(4)) % Q(360);
+            if (sc_chance(held ? 1311 : 300))
+                sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt, sc_r(103) - 51, -77, 30, 0);
+            break;
         default:
             break;
         }
@@ -1284,6 +1519,9 @@ static void esper_scene_frame(uint32_t now)
     case 6u: sc_trio(now); break;
     case 8u: sc_grain(now); break;
     case 9u: sc_phys(now); break;
+    case SC_FX0: sc_fx_fold(now); break;
+    case SC_FX0 + 1u: sc_fx_delay(now); break;
+    case SC_FX0 + 2u: sc_fx_reverb(now); break;
     default: sc_altar(now); break;
     }
     sc_drops_draw();

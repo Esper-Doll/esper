@@ -143,21 +143,52 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
  * input x1 .. x9.9 (FOLD 0..127) .. x32 (190), BIAS added, into a triangle of period 4 x 16384 (as many folds as it
  * takes): at x1 a track's usual level (well under 16384 here, before its LEVEL) passes as it was. A one-pole DC block after it (BIAS's
  * offset), then MIX between the dry and the folded. Its state a track's */
-static int32_t fold_dc[NPART];
+/* ESPER, FOLD 2 (2026-11-21): SHAPE rounds the fold's corners (the triangle .. a sine of it: a sine folder's), SYM
+ * folds the two halves apart (the input's top x(1 + s), its bottom x(1 - s), s up to 3/4), TONE a one-pole low-pass
+ * after it (127: none), and its own motion: a sine at RATE sweeping FOLD by up to +-64 (DEPTH; FOLD 0 stays off).
+ * fold_gain / fold_map are the scene's too (esper_scene.c: the fold drawn as it is heard) */
+static int32_t fold_dc[NPART], fold_lp[NPART];
+static uint32_t fold_ph[NPART];
+static int16_t fold_now[NPART];                  /* each track's FOLD this block, the motion in it (for the scene) */
+static int32_t fold_gain(int32_t f)              /* FOLD 0..190 -> the input's gain, Q4 (x1 .. x9.9 .. x32: a track at its
+                                                  * usual level starts to fold about a third of the way) */
+{
+    return f <= 127 ? 16 + (f * 9 >> 3) : 158 + ((f - 127) * 45 >> 3);
+}
+static inline int32_t fold_map(int32_t x, int32_t g, int32_t bias, int32_t sym, int32_t shape)   /* x -> folded, +-16384 */
+{
+    int32_t v;
+    if (sym)                                     /* (sym: Q8, +-192) */
+        x += (int32_t)(((int64_t)x * (x > 0 ? sym : -sym)) >> 8);
+    v = (int32_t)(((uint32_t)(((x * g) >> 4) + bias) + 16384u) & 65535u);
+    v = v < 32768 ? v - 16384 : 49152 - v;       /* the triangle */
+    if (shape)                                   /* .. its sine: a quarter wave over each half */
+        v += (((osc_sine((uint32_t)v << 16) >> 1) - v) * shape) >> 7;
+    return v;
+}
 static void track_fold(track_t *t, int32_t *b, uint32_t n)
 {
-    int32_t f = t->p[P_ITYPE], g, bias, mix, *dc = &fold_dc[(uint32_t)(t - trk) % NPART];
-    uint32_t i;
-    if (f <= 0)
+    uint32_t k = (uint32_t)(t - trk) % NPART, i;
+    int32_t f = t->p[P_ITYPE], g, bias, mix, *dc = &fold_dc[k], *lp = &fold_lp[k], sym, shape, tone, d = t->p[P_FDEPTH];
+    if (f <= 0) {
+        fold_now[k] = 0;
         return;
-    g = f <= 127 ? 16 + (f * 9 >> 3) : 158 + ((f - 127) * 45 >> 3);   /* (Q4: x1 .. x9.9 .. x32: a track at its usual
-                                                                        * level starts to fold about a third of the way) */
+    }
+    if (d > 0) {                                 /* the motion */
+        fold_ph[k] += LFO_INC[t->p[P_FRATE] & 127];
+        f = clamp(f + ((osc_sine(fold_ph[k]) * d) >> 15) / 2, 1, 190);   /* (+-63 at DEPTH 127) */
+    }
+    fold_now[k] = (int16_t)f;
+    g = fold_gain(f);
     bias = t->p[P_ED_FX] * 128;
     mix = t->p[P_IMIX] * 258;
+    sym = t->p[P_IA] * 3;
+    shape = clamp(t->p[P_IC], 0, 127);
+    tone = t->p[P_IB] >= 127 ? 0 : 900 + t->p[P_IB] * t->p[P_IB] * 2;   /* (Q15: ~200 Hz .. ~8 kHz; 0: open) */
     for (i = 0; i < n; i++) {
-        int32_t x = clamp(b[i], -2000000, 2000000), v = (int32_t)(((uint32_t)(((x * g) >> 4) + bias) + 16384u) & 65535u), y;
-        v = v < 32768 ? v - 16384 : 49152 - v;
-        y = v;
+        int32_t x = clamp(b[i], -2000000, 2000000), y = fold_map(x, g, bias, sym, shape);
+        if (tone)
+            y = *lp += mulq15(y - *lp, tone);
         *dc += (y - *dc) >> 9;
         y -= *dc;
         b[i] = x + mulq15(y - x, mix);
@@ -568,6 +599,62 @@ static void rev_run(uint32_t model, const int32_t *rev_in, int32_t *out, uint32_
 
 static int32_t part_buf[CTL];                            /* a part's block (mix_part); the fade of a model change */
 
+#if BOARD_SMK37
+static int32_t dly_thp, dly_env, dly_off;               /* ESPER, DELAY 2 (fx_buses): THIN's state, DUCK's envelope, */
+static uint32_t dly_wph, dly_fph;                       /* WOW's offset (Q8) and its two sines */
+/* ESPER, REVERB 2 (2026-11-21), round whichever model runs: into it a low cut (THIN, one pole, up to ~600 Hz) and a
+ * pre-delay (PRE, 0..92 ms, a line of its own in the pool); out of it a gate (GATE: once the sends fall quiet the tail
+ * is held a while, ~0.6 s at 1 .. ~20 ms at 127, then shut in ~5 ms) and its return level (LEVEL, 127 as before).
+ * rv_env, rv_gate: the scene's too (esper_scene.c) */
+#define RV_PRE 4096u
+static int16_t rv_pre[RV_PRE] __attribute__((section(".pool")));
+static uint16_t rv_pw;
+static int32_t rv_in[CTL], rv_out[CTL], rv_thp, rv_env, rv_gate = 32767, rv_oenv;   /* (rv_oenv: the tail's level) */
+static uint32_t rv_hold;
+static const int32_t *rev_pre(const int32_t *rev_in, uint32_t n)   /* the input, thinned and delayed */
+{
+    int32_t thin = song.g[G_RTHIN], tc = thin ? 60 + thin * thin / 6 : 0;
+    uint32_t pre = (uint32_t)clamp(song.g[G_RPRE], 0, 127) * 32u, i;
+    if (!thin && !pre)
+        return rev_in;
+    for (i = 0; i < n; i++) {
+        int32_t x = rev_in[i];
+        if (tc) {
+            rv_thp += mulq15(x - rv_thp, tc);
+            x -= rv_thp;
+        }
+        if (pre) {
+            rv_pre[rv_pw & (RV_PRE - 1u)] = (int16_t)clamp(x >> 2, -32768, 32767);   /* (/4: the sends' headroom) */
+            x = rv_pre[(rv_pw - pre) & (RV_PRE - 1u)] * 4;
+            rv_pw++;
+        }
+        rv_in[i] = x;
+    }
+    return rv_in;
+}
+static void rev_post(const int32_t *rev_in, int32_t *wet, uint32_t n)   /* rv_out (gated, at LEVEL) into wet */
+{
+    int32_t gate = song.g[G_RGATE], lvl = song.g[G_RLVL] * 258;
+    uint32_t i, hold = gate ? 900u + (uint32_t)(127 - gate) * 200u : 0u;
+    for (i = 0; i < n; i++) {
+        int32_t a = rev_in[i] < 0 ? -rev_in[i] : rev_in[i], y = rv_out[i];
+        rv_env += (a - rv_env) >> (a > rv_env ? 3 : 10);
+        if (gate) {
+            if (rv_env > 600)
+                rv_hold = hold;
+            else if (rv_hold)
+                rv_hold--;
+            rv_gate += rv_hold ? (32767 - rv_gate) >> 4 : -(rv_gate >> 8) - (rv_gate > 0);
+            y = mulq15(y, rv_gate);
+        } else
+            rv_gate = 32767;
+        y = lvl >= 32766 ? y : mulq15(y, lvl);
+        rv_oenv += ((y < 0 ? -y : y) - rv_oenv) >> 9;
+        wet[i] += y;
+    }
+}
+#endif
+
 /* process the three buses for one block; sends in, wet stereo-equal out */
 static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet,
                      uint32_t n)
@@ -581,8 +668,20 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
     int32_t fb = fv <= 120 ? fv * 230 : fv <= 127 ? 27600 + (fv - 120) * 738 : 32768 + (fv - 127) * 312;
     int32_t col = 2000 + song.g[G_DCOLOR] * 240;
     static int32_t dly_hp;                              /* the runaway's low cut (~27 Hz): no sub, no offset held */
+    /* ESPER, DELAY 2 (2026-11-21): WOW the read point wobbling (a slow sine and a little flutter, up to ~6 ms: the
+     * echoes' pitch bends), THIN a one-pole low cut in the loop (each echo thinner, up to ~450 Hz), GRIT the loop
+     * driven into the soft clip and its low bits dropped (each echo dirtier), DUCK the echoes pushed down while the
+     * sends play (an envelope of them, fast up, ~0.3 s down) */
+    int32_t wow = song.g[G_DWOW], thin = song.g[G_DTHIN], grit = song.g[G_DGRIT], duck = song.g[G_DDUCK];
+    int32_t tc = thin ? 40 + thin * thin / 8 : 0, gg = 256 + grit * 12, gsh = grit >> 4, off0 = dly_off, off1, dg;
     if (fv > 127 && col > 3700)                         /* past 100 %: the loop darkens to ~800 Hz at 160 whatever */
         col -= (col - 3700) * (fv - 127) / 33;          /* COLOR says: a murky dub swell, not a screech */
+    dly_wph += LFO_INC[30], dly_fph += LFO_INC[84];
+    off1 = wow ? (int32_t)(((int64_t)(osc_sine(dly_wph) + (osc_sine(dly_fph) >> 3)) * wow * 470) >> 15) : 0;   /* (Q8) */
+    if ((uint32_t)(off1 < 0 ? -off1 : off1) >> 8 >= dl - 16u || dl + 300u >= dm)
+        off1 = 0;                                       /* (a delay too short or too long to wobble: still) */
+    dly_off = off1;
+    dg = (off1 - off0) / (int32_t)(n ? n : 1u);
 #else
     int32_t fb = song.g[G_DFDBK] * 230, col = 2000 + song.g[G_DCOLOR] * 240;
 #endif
@@ -603,25 +702,56 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         }
         fx.cho_w++;
         /* delay with a low-passed feedback */
+#if BOARD_SMK37
+        if (wow) {                                      /* (WOW: read between samples, the point moving) */
+            int32_t r = (int32_t)dl * 256 + off0 + dg * (int32_t)i;
+            uint32_t ri = (uint32_t)r >> 8;
+            int32_t f = r & 255, c0 = dly_buf[(fx.dly_w - ri) & dm], c1 = dly_buf[(fx.dly_w - ri - 1u) & dm];
+            x = c0 + (((c1 - c0) * f) >> 8);
+        } else
+#endif
         x = dly_buf[(fx.dly_w - dl) & dm];
         fx.dly_lp += mulq15(x - fx.dly_lp, col);
 #if BOARD_SMK37
-        if (hot) {
-            int32_t w = (dly_in[i] >> 1) + mulq15(fx.dly_lp, fb);
-            dly_hp += (w - dly_hp) >> 8;
-            dly_buf[fx.dly_w & dm] = (int16_t)softclip(w - dly_hp);
-        } else
-#endif
+        {
+            int32_t fbs = fx.dly_lp, w, a = dly_in[i] < 0 ? -dly_in[i] : dly_in[i];
+            if (tc) {                                   /* THIN */
+                dly_thp += mulq15(fbs - dly_thp, tc);
+                fbs -= dly_thp;
+            }
+            w = (dly_in[i] >> 1) + mulq15(fbs, fb);
+            if (hot) {
+                dly_hp += (w - dly_hp) >> 8;
+                w = softclip(w - dly_hp);
+            }
+            if (grit) {                                 /* GRIT: driven, clipped, brought back down (a loop no
+                                                         * louder than before: dirtier, not a runaway), bits dropped */
+                w = (softclip((int32_t)(((int64_t)w * gg) >> 8)) << 8) / gg;
+                w = (w >> gsh) << gsh;
+            }
+            dly_buf[fx.dly_w & dm] = (int16_t)clamp(w, -32768, 32767);
+            fx.dly_w++;
+            dly_env += (a - dly_env) >> (a > dly_env ? 4 : 13);
+            if (duck)                                   /* DUCK */
+                y += mulq15(mulq15(x << 1, dmix), 32767 - clamp((clamp(dly_env, 0, 1000000) * duck) >> 5, 0, 31000));
+            else
+                y += mulq15(x << 1, dmix);
+        }
+#else
         dly_buf[fx.dly_w & dm] =
             (int16_t)clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);
         fx.dly_w++;
         y += mulq15(x << 1, dmix);
+#endif
         wet[i] = y;
     }
     #if BOARD_SMK37
     rt = song.g[G_RTYPE] >= 0 && song.g[G_RTYPE] <= 4 ? song.g[G_RTYPE] : 0;   /* (ESPER: + TUBE, STRING) */
 #else
     rt = song.g[G_RTYPE] >= 0 && song.g[G_RTYPE] <= 2 ? song.g[G_RTYPE] : 0;
+#endif
+#if BOARD_SMK37
+    rev_in = rev_pre(rev_in, n);                        /* ESPER: REVERB 2's THIN and PRE */
 #endif
     if (rt != fx.rtype) {                               /* the model changed: the old one's block fades out, */
         int32_t *t = part_buf, g = 65536, d = 65536 / (int32_t)n;   /* its buffers are cleared, the new */
@@ -636,7 +766,14 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         fx.rtype = (uint8_t)rt;
         return;
     }
+#if BOARD_SMK37
+    for (i = 0; i < n; i++)                             /* ESPER: the model into rv_out, then GATE and LEVEL */
+        rv_out[i] = 0;
+    rev_run((uint32_t)rt, rev_in, rv_out, n);
+    rev_post(rev_in, wet, n);
+#else
     rev_run((uint32_t)rt, rev_in, wet, n);
+#endif
 }
 
 /* one block of the whole mix (shared with hostsim.c): events -> each part (with its modulation matrix)

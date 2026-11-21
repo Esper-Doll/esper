@@ -90,6 +90,11 @@ enum {                          /* per-track parameters */
     P_ITYPE, P_IA, P_IB, P_IC, P_IMIX,         /* GHOULBOX: Felucca 1.5's ids, reserved (nothing reads them): its INSERT, */
     P_FTYPE, P_ESYNC,                          /* ANALOG's filter TYPE and ENV SYNC, so a merge keeps their stored meaning */
     P_TEMP,                                    /* GHOULBOX: TEMP, the track's temperament from ROOT (dsp.c temper) */
+#if BOARD_SMK37
+    P_FRATE, P_FDEPTH,                         /* ESPER: FOLD's own motion, its RATE and DEPTH (fx.c track_fold). Not in a
+                                                * project's parameter bytes (they are full): in its FM6 patches' bit 7
+                                                * (project.c proj_fold_put); a project stores P_COUNT - 2 (P_NSTORE) */
+#endif
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
@@ -118,9 +123,18 @@ enum {                          /* global parameters */
                                  * KOCT KTRK's octave (0..4: -2..+2). Appended: FUN10's tail (project.c PROJ_KEYS_OFF) */
 #if BOARD_SMK37
     G_RTUNE,                    /* ESPER: the reverb's TUNE, for its waveguides TUBE and STRING (fx.c rev_wave). Appended */
+    G_DWOW, G_DTHIN, G_DGRIT, G_DDUCK,   /* ESPER: DELAY 2 (fx.c fx_buses): the echoes' wow, low cut, grit, ducking */
+    G_RPRE, G_RTHIN, G_RGATE, G_RLVL,    /* ESPER: REVERB 2 (fx.c rev_bus): pre-delay, low cut, gate, return level.
+                                          * These eight: a byte each in the header's dead globals (project.c
+                                          * proj_fx_put) */
 #endif
     G_COUNT
 };
+#if BOARD_SMK37
+#define P_NSTORE (P_COUNT - 2u)         /* the parameters a project's bytes hold (all but P_FRATE, P_FDEPTH) */
+#else
+#define P_NSTORE P_COUNT
+#endif
 
 /* stored parameters of an older layout -> today's P_* order. A store keeps np = the P_COUNT it was
  * written with; common parameters are only ever added just before P_E0, so the first np - 8 are
