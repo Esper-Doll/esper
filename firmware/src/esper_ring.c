@@ -150,16 +150,6 @@ static void esper_tcase(char *d, const char *s, uint32_t n)
     }
     d[i] = 0;
 }
-/* a name in Jacquard (title case), centred on cx, its line from y; one wider than w px in Pixelify (M) as it is */
-static void esper_name_c(int32_t cx, int32_t y, const char *s, int32_t w, uint16_t c)
-{
-    char b[20];
-    esper_tcase(b, s, sizeof b);
-    if (text_w(&AF_J, b) <= w)
-        cv_text(cx - text_w(&AF_J, b) / 2, y, &AF_J, b, c);
-    else
-        esper_text_c(cx, y + 2, &AF_M, s, 12, c);
-}
 
 /* --------------------------------------------------------- the presets' selector --- */
 /* HOME's < / > (ui_input.c esper_preset_step): for ~1.8 s after a step, the whole screen a list of the sounds: the
@@ -419,9 +409,10 @@ static void esper_knob(uint32_t i, uint16_t tc, int hot)
         uint16_t c = k->ratio >= 0 && a * 1000 / 24 <= k->ratio ? (dim ? E_MID : tc) : E_RIP1;
         cv_pset(x + esper_cos(th) * E_AR / 256, y + esper_sin(th) * E_AR / 256, c);
     }
-    esper_name_c(x, y - 19, k->label, 2 * E_KR + 12, hot ? E_BLACK : dim ? E_MID : E_RED);   /* (over the quiet
-                                                          * circle a little: "Level") */
-    esper_text_c(x, y + 1, &AF_S, k->val, 6, hot ? E_BLACK : dim ? E_MID : ec.rose1);
+    /* (2026-11-21: the name in Pixelify, the value a size up; Jacquard is for the showy things: the sound's name, the
+     * rose, the presets' list) */
+    esper_text_c(x, y - 15, &AF_S, k->label, 7, hot ? E_BLACK : dim ? E_MID : E_RED);
+    esper_text_c(x, y - 4, &AF_M, k->val, 6, hot ? E_BLACK : dim ? E_MID : ec.rose1);
 }
 
 /* ------------------------------------------------------- the gothic window --- */
