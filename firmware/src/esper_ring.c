@@ -396,8 +396,8 @@ static void esper_knob(uint32_t i, uint16_t tc, int hot)
     const esper_knob_t *k = &esper_k[i];
     int32_t x = ESPER_POS[i][0], y = ESPER_POS[i][1], a;
     int dim = k->vc == T_DIM;
-    if (hot)                                      /* (only the knob turned filled: the geometry shows through the rest) */
-        esper_disc(x, y, E_KR, tc);
+    esper_disc(x, y, E_KR, hot ? tc : E_BLACK);  /* (2026-11-21: opaque: the waves and the star stop at the knob; the knob
+                                                  * turned filled with the track's colour) */
     if (!k->used) {
         esper_circ(x, y, E_KR, E_DARK, 1);
         esper_text_c(x, y - 7, &AF_S, "--", 2, E_DARK);
