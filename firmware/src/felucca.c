@@ -116,7 +116,19 @@
 #include "ota.c"
 #include "ota_hw.c"
 #include "rescue.c"              /* the USB RESCUE: two failed boots, or OCT- held at power-on (main.c) */
+#if BOARD_SMK37
+/* ESPER (2026-11-21): no web editor (it knows none of ESPER's rings; ~14 KB of code, ~3 KB of RAM). Its SysEx frames
+ * (7D 46 4C ..) are dropped unanswered so they never sit in the frame buffer the firmware update reads */
+static void ed_service(void)
+{
+    const uint8_t *p;
+    uint32_t n;
+    if (ota_frame_get(&p, &n) && n >= 3u && p[0] == 0x7Du && p[1] == 0x46u && p[2] == 0x4Cu)
+        ota_frame_done();
+}
+#else
 #include "editor.c"              /* web editor SysEx (needs the OTA SysEx plumbing) */
+#endif
 #endif
 #if FELUCCA_CDC
 #include "console.c"
