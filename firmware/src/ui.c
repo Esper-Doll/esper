@@ -1318,10 +1318,12 @@ static void gb_scene_load(uint32_t s)
 }
 
 #if BOARD_SMK37
-/* ESPER: no scenes. Power-on is Felucca's own four parts (engines.c TRK_DEF: ANALOG ACID, FM6 PAD, LOFI PULSE LD, the
- * DRUMX kit on T4, the drum track), empty patterns, every global at its default (main.c felucca_init) */
+/* ESPER: no scenes. Power-on is Felucca's own four parts (engines.c TRK_DEF: ANALOG ACID, FM6 PAD, and ESPER's: TRIO
+ * SYNC LEAD for LOFI PULSE LD, LOFI not offered; the DRUMX kit on T4, the drum track), empty patterns, every global at
+ * its default (main.c felucca_init) */
 static void esper_power_on(void)
 {
+    static const uint8_t DEF[NPART][2] = {{0, 4}, {ENGI_FM6, 4}, {6, 2}, {ENGI_DRUM, 0}};   /* (TRIO 6: SYNC LEAD) */
     uint32_t i;
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;
@@ -1329,8 +1331,8 @@ static void esper_power_on(void)
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
         track_defaults(t);
-        set_engine_of(t, TRK_DEF[i % NPART][0]);
-        apply_preset_to(t, TRK_DEF[i % NPART][1]);   /* with its sends */
+        set_engine_of(t, DEF[i % NPART][0]);
+        apply_preset_to(t, DEF[i % NPART][1]);   /* with its sends */
         t->engine = t->eng_req;
         eng_mem_claim(t);
         track_defaults_steps(t);

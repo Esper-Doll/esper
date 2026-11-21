@@ -1832,6 +1832,30 @@ int main(int argc, char **argv)
             result("samples: FLUTE and SAX retired, an old sound on them plays RECORDER", ok && pk[0] > 64 && pk[1] > 64, why);
         }
     }
+    {   /* the engines: LOFI not offered (its sounds still play), SLICE not built; T3 powers on as TRIO */
+        uint32_t i, e, seen = 0, ok;
+        int32_t pk;
+        if (song.playing)
+            tap(16);
+        go_home();
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+        for (i = 0, e = trk[0].eng_req; i < 2u * NENG_SHOWN; i++)
+            seen |= 1u << (e = eng_step(e, 1));
+        ok = !((seen >> 3) & 1u) && !((seen >> ENGI_SLICE) & 1u) && ((seen >> 6) & 1u) && !FELUCCA_SLICE;
+        result("engines: the ENG list never offers LOFI or SLICE (TRIO the chip voice)", ok, 0);
+        set_engine_of(&trk[0], 3);                 /* an old LOFI sound (a project's): it still plays */
+        apply_preset_to(&trk[0], 0);
+        run_ms(200);
+        web_smk_key(SMK_KEY_F3 + 7u, 110);
+        pk = peak_after(0, 200);
+        web_smk_key(SMK_KEY_F3 + 7u, 0);
+        run_ms(200);
+        result("engines: a LOFI sound a project holds still plays", pk > 64, 0);
+        esper_power_on();
+        run_ms(200);
+        result("engines: T3 powers on as TRIO's SYNC LEAD (LOFI's PULSE LD before)", trk[2].eng_req == 6u && trk[2].preset == 2u, 0);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

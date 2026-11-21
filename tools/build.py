@@ -362,6 +362,8 @@ def main():
                     help="GHOULBOX: only the generated headers (build/gen), no toolchain or SDK: the host tests (CI)")
     a = ap.parse_args()
     BOARD = (a.board or os.environ.get("BOARD") or "fm1").lower().replace("-", "")
+    if BOARD == "smk37":                        # ESPER: no SLICE (core.h); the samples without its BREAK (gen_samples.py)
+        os.environ.setdefault("FELUCCA_SLICE", "0")
     if BOARD not in BOARD_PREFIX:
         raise SystemExit(f"BOARD={BOARD}: use fm1 or smk37")
     model = (a.model or (os.environ.get("MODEL") if BOARD == "smk37" else None) or "pro").lower()

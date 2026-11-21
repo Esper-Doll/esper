@@ -42,7 +42,9 @@ host bench (`tests/esper_test.c`) passes every check, and the browser emulator r
 - **Faders:** bank E at power-on, soft takeover (a fader takes over once it reaches its value; the header says
   where it is).
 - **Fonts:** Jacquard 12 for names, Pixelify Sans for values (both SIL OFL 1.1).
-- **No scenes:** power-on is Felucca's four parts.
+- **No scenes:** power-on is Felucca's four parts (T3 TRIO's SYNC LEAD).
+- **Fewer engines:** LOFI is not offered (TRIO is the chip voice; an old LOFI sound still plays); SLICE and the FLUTE
+  and SAX samples (aliases of RECORDER now) are not built: ~140 KB of flash for the scenes and what comes next.
 
 ## Build on a Windows PC (WSL2)
 

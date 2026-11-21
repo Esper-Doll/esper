@@ -125,7 +125,12 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_FM4
     1,                           /* DIGITAL */
 #endif
+#if BOARD_SMK37
+    2, 4, 5, 6, 7, 8, 9,         /* PHASE SAMPLE VOICE TRIO WHEEL GRAIN PHYS (ESPER: LOFI not offered, TRIO the chip voice;
+                                  * a LOFI sound a project or a user preset holds still plays, eng_ok) */
+#else
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS (SAMPLE: GHOULBOX 1.1's CC0 sets) */
+#endif
     14,                          /* GURDY (GHOULBOX) */
     11,                          /* NOISE */
     10,                          /* DRUM (GHOULBOX 1.2: its CRYPT kit) */
