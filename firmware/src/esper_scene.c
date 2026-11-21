@@ -749,7 +749,22 @@ static void sc_tv(uint32_t now)
 }
 
 /* ---- the placeholders (2026-11-20): the other engines, the same girl at the same kind of labour ---- */
-/* standing at hip (hx, 34) facing d, leaning lean degrees, both hands to h1 / h2 (IK), feet planted; her head */
+/* standing at hip (hx, 34) facing d, leaning lean degrees, both hands to h1 / h2 (IK), feet planted (sc_step px of
+ * stride while she walks); her head */
+static int32_t sc_step;
+static sc_pt sc_shoulder(int32_t hx, int32_t d, int32_t lean)
+{
+    sc_pt n;
+    n.x = Q(hx) + d * 9 * esper_sin(lean), n.y = Q(34) - 9 * esper_cos(lean);
+    return n;
+}
+static sc_pt sc_reach(sc_pt s, sc_pt t, int32_t len)   /* t, or as near it as an arm of len (Q8) from s gets */
+{
+    int32_t dx = t.x - s.x, dy = t.y - s.y, D = (int32_t)sc_isqrt((uint32_t)(dx * dx + dy * dy));
+    if (D > len)
+        t.x = s.x + dx * len / D, t.y = s.y + dy * len / D;
+    return t;
+}
 static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, int wince)
 {
     sc_fig_t f;
@@ -758,7 +773,7 @@ static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, i
     f.n.x = hip.x + d * 9 * esper_sin(lean), f.n.y = hip.y - 9 * esper_cos(lean);
     f.h.x = f.n.x + d * 7 * esper_sin(lean * 6 / 10) / 2 + d * 128, f.h.y = f.n.y - 7 * esper_cos(lean * 6 / 10) / 2;
     s1.x = f.n.x, s1.y = f.n.y + 256;
-    f.fl = P(hx - 3, 44), f.fr = P(hx + 4, 44);
+    f.fl = P(hx - 3 + sc_step, 44 - (sc_step > 0)), f.fr = P(hx + 4 - sc_step, 44 - (sc_step < 0));
     f.kl = sc_ik(hl, f.fl, Q(6), Q(6), 1, d), f.kr = sc_ik(hl, f.fr, Q(6), Q(6), 1, d);
     f.el = sc_ik(f.n, h1, Q(5.5), Q(5.5), 0, d), f.hl = h1;
     f.er = sc_ik(s1, h2, Q(5), Q(5.5), 0, d), f.hr = h2;
@@ -767,30 +782,69 @@ static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, i
 }
 static void sc_head_out(sc_pt h) { sc.c = h.x * 256, sc.rt = (uint32_t)(h.y * 256); }   /* (her sweat) */
 
-/* ANALOG: the switchboard. Her iron collar is patched into it by a cord; each note she yanks a cable into another
- * jack, it sparks and its lamp burns; the dead cables hang like nooses */
+/* ANALOG: the switchboard, as wide as the window, the jacks at her height. Each note she steps along the board to the
+ * note's jack (15: five columns, three rows) and plugs a cord in: it sparks and its lamp burns; the last three cords
+ * stay patched, hanging to the desk; her iron collar is wired into the desk's end. sc.s her hip (Q8), sc.keys[0..2]
+ * the patched jacks (+1, newest first), sc.keys[3] a plug on its way, sc.kt[0] when it went in */
+#define SC_JX(j) (10 + (int32_t)((j) % 5u) * 9)
+#define SC_JY(j) (16 + (int32_t)((j) / 5u) * 5)
+static int32_t sc_analog_hip(void) { return Q(SC_JX(sc.lp % 15u) > 13 ? SC_JX(sc.lp % 15u) - 6 : 7); }
+static void sc_analog_plug(uint32_t now)         /* (a step) she walks to the jack; at it, it goes in */
+{
+    int32_t tgt = sc_analog_hip(), d = tgt - sc.s;
+    if (!sc.s)
+        sc.s = Q(22);
+    sc.s += d / 5 + (d > 0) - (d < 0);
+    if (sc.keys[3] && (d < 0 ? -d : d) < Q(1.5)) {
+        sc.keys[3] = 0, sc.kt[0] = now;
+        if (sc.keys[0] != sc.lp % 15u + 1u)
+            sc.keys[2] = sc.keys[1], sc.keys[1] = sc.keys[0], sc.keys[0] = (uint8_t)(sc.lp % 15u + 1u);
+    }
+}
 static void sc_analog(uint32_t now)
 {
-    int32_t k, since = (int32_t)(now - sc.t), j = sc.lp % 15u, jx = 30 + (j % 5) * 5, jy = 14 + (j / 5) * 8, hit = since < 260;
-    sc_pt hd;
+    int32_t k, j = (int32_t)(sc.lp % 15u), jx = SC_JX(j), jy = SC_JY(j), in = (int32_t)(now - sc.kt[0]);
+    int32_t hx = sc_rd(sc.s ? sc.s : Q(22)), walk = sc.s && (sc.s - sc_analog_hip() > Q(1) || sc_analog_hip() - sc.s > Q(1));
+    int reach = sc.keys[3] || in < 260;
+    sc_pt hd, s0, h1, h2;
     sc_floor();
-    sc_rect(26, 4, 29, 38, SC_R1), sc_line(26, 4, 54, 4, SC_R3), sc_line(26, 4, 26, 41, SC_R3), sc_line(54, 4, 54, 41, SC_R2);
-    sc_skull(38, -1, SC_R5, 1);
+    sc_rect(3, 4, 51, 30, SC_R1);                 /* the board */
+    sc_line(3, 4, 53, 4, SC_R3), sc_line(3, 4, 3, 33, SC_R3), sc_line(53, 4, 53, 33, SC_R2);
+    for (k = 6; k < 52; k += 2)
+        sc_px(k, 10, SC_R2);                      /* the designation strip */
+    sc_skull(26, 0, SC_R5, 1);
     for (k = 0; k < 15; k++) {                    /* the jacks, a lamp over each */
-        int32_t x = 30 + (k % 5) * 5, y = 14 + (k / 5) * 8, on = k == j && since < 700;
-        sc_px(x, y, on && hit ? SC_HOT : SC_R4), sc_px(x, y - 3, on ? SC_HOT : SC_R2);
+        int32_t x = SC_JX(k), y = SC_JY(k), pat = sc.keys[0] == k + 1 || sc.keys[1] == k + 1 || sc.keys[2] == k + 1;
+        uint32_t lamp = sc.keys[0] == k + 1 && in < 700 ? SC_HOT : pat ? SC_R4 : SC_R2;
+        sc_px(x, y, SC_BK), sc_px(x - 1, y, SC_R3), sc_px(x + 1, y, SC_R3);
+        sc_px(x, y - 2, lamp);
     }
-    sc_line(35, 22, 33, 34, SC_R3), sc_line(33, 34, 45, 30, SC_R3), sc_line(45, 14, 47, 36, SC_R2);   /* the dead cables */
-    sc_line(50, 22, 50, 31, SC_R2), sc_rect(49, 31, 3, 2, SC_R2);
-    hd = hit ? sc_stand(15, 1, P(jx, jy), P(22, 30), 28, 1) : sc_stand(14, 1, P(24, 27), P(22, 30), 10, 0);
-    sc_line(sc_rd(hd.x * 256), sc_rd(hd.y * 256) + 4, 30, 30, SC_R4);   /* her collar's cord, plugged in */
-    if (hit) {
-        sc_line(jx, jy, 30 + (j * 3 % 5) * 5, 38, SC_TC);
-        if (since < 80)
-            for (k = 0; k < 3; k++)
-                sc_px(jx - 1 + sc_r(3), jy - 1 + sc_r(3), SC_HOT);
-    }
-    sc_candle(5, 44, now), sc_candle(30, 44, now);
+    for (k = 2; k >= 0; k--)                      /* the patched cords, hanging to the desk */
+        if (sc.keys[k]) {
+            uint32_t q = sc.keys[k] - 1u;
+            int32_t x = SC_JX(q), y = SC_JY(q);
+            sc_line(x, y + 1, x + 1, 32, k ? SC_R3 : SC_TC);
+        }
+    sc_rect(1, 33, 54, 3, SC_R2), sc_line(1, 33, 54, 33, SC_R3);   /* the desk, its plugs */
+    for (k = 4; k < 54; k += 4)
+        sc_px(k, 34, SC_R4);
+    sc_line(3, 36, 3, 44, SC_R2), sc_line(52, 36, 52, 44, SC_R2);
+    sc_step = walk ? ((now / 90u) & 1u ? 2 : -2) : 0;
+    s0 = sc_shoulder(hx, 1, reach ? 12 : 5);
+    if (reach) {
+        h1 = sc_reach(s0, P(jx, jy), Q(10));
+        h2 = sc_reach(s0, P(jx - 2, jy + 3), Q(9));
+    } else
+        h1 = P(hx + 6, 33), h2 = P(hx + 5, 34);   /* resting on the desk */
+    hd = sc_stand(hx, 1, h1, h2, reach ? 12 : 5, reach && in < 120);
+    sc_step = 0;
+    if (sc.keys[3])                                /* the cord in her hand, from the desk */
+        sc_line(sc_rd(h1.x), sc_rd(h1.y) + 1, sc_rd(h1.x) + 2, 33, SC_TC);
+    sc_line(hd.x - 1, hd.y + 4, hx - 3, 33, SC_R4);   /* her collar's wire, into the desk behind her */
+    if (in < 80)
+        for (k = 0; k < 3; k++)
+            sc_px(jx - 1 + sc_r(3), jy - 1 + sc_r(3), SC_HOT);
+    sc_candle(8, 44, now), sc_candle(47, 44, now);
     sc_head_out(hd);
 }
 /* PHASE: she floats cross-legged over the ritual circle, eyes shut; above her a wave bends (the phase distorted),
@@ -823,28 +877,50 @@ static void sc_phase(uint32_t now)
         sc_add(sc_drops, Q(hd.x + 1), Q(hd.y + 1), 0, 0, 20, 0);
     sc.c = (hd.x + 1) * 256, sc.rt = (uint32_t)((hd.y + 1) * 256);
 }
-/* SAMPLE: the hamster wheel belted to two tape reels; she runs while a note sounds, slumps when it stops */
+/* SAMPLE: the hamster wheel belted to a reel-to-reel deck; she runs while a note sounds (a four-pose stride kept in
+ * step with the wheel), the belt and the reels turn, the tape runs past the glowing head, winding from the left reel
+ * onto the right (sc.b); she slumps when it stops */
+static const int8_t SC_RUN[4][16] = {           /* the limbs, (x, y) each: kl fl kr fr el hl er hr */
+    {23, 36, 25, 41, 15, 36, 13, 39, 18, 29, 16, 32, 24, 28, 26, 26},
+    {21, 37, 20, 41, 23, 34, 20, 38, 20, 29, 20, 32, 22, 29, 23, 31},
+    {15, 36, 13, 39, 23, 36, 25, 41, 24, 28, 26, 26, 18, 29, 16, 32},
+    {23, 34, 20, 38, 21, 37, 20, 41, 22, 29, 23, 31, 20, 29, 20, 32},
+};
 static void sc_sample(uint32_t now)
 {
-    int32_t w = sc.a / 256, k, run = sc.held != 0, leg = (now / 90u) & 1u;
+    int32_t w = sc.a / 256, k, run = sc.held != 0, fr = (w / 30) & 3, bob = fr & 1, p = sc.b >> 4, i;
     sc_pt hd;
     sc_fig_t f;
     sc_floor();
+    sc_line(20, 30, 13, 44, SC_R1), sc_line(20, 30, 27, 44, SC_R1);   /* the wheel's A-frame */
     sc_ring(20, 30, 13, SC_R3), sc_ring(20, 30, 12, SC_R2);
-    for (k = 0; k < 8; k++)
-        sc_px(20 + sc_rd(12 * esper_cos(w + k * 45)), 30 + sc_rd(12 * esper_sin(w + k * 45)), SC_R4);
-    sc_line(20, 30, 20, 44, SC_R2), sc_line(14, 44, 26, 44, SC_R2);
-    for (k = 0; k < 2; k++) {
-        int32_t x = 38 + k * 12;
-        sc_ring(x, 12, 5, SC_R4), sc_px(x, 12, SC_R5);
-        sc_line(x, 12, x + sc_rd(4 * esper_cos(w * 2 + k * 60)), 12 + sc_rd(4 * esper_sin(w * 2 + k * 60)), SC_R3);
+    for (k = 0; k < 12; k++)                       /* the rungs */
+        sc_px(20 + sc_rd(12 * esper_cos(w + k * 30)), 30 + sc_rd(12 * esper_sin(w + k * 30)), k % 3 ? SC_R4 : SC_R5);
+    sc_disc(20, 30, 1, SC_R3);
+    sc_rect(33, 3, 22, 17, SC_R1);                /* the deck */
+    sc_line(33, 3, 54, 3, SC_R3), sc_line(33, 3, 33, 19, SC_R2), sc_line(54, 3, 54, 19, SC_R2), sc_line(33, 19, 54, 19, SC_R3);
+    sc_line(43, 20, 43, 44, SC_R2), sc_line(45, 20, 45, 44, SC_R2), sc_line(40, 44, 48, 44, SC_R2);
+    for (k = 0; k < 2; k++) {                     /* the reels: the tape on them, three spokes turning */
+        int32_t x = 38 + k * 11, pk = k ? 1 + p * 3 / 16 : 4 - p * 3 / 16, a;
+        sc_disc(x, 10, pk, SC_R2);
+        sc_ring(x, 10, 5, SC_R4);
+        for (a = 0; a < 3; a++)
+            sc_line(x, 10, x + sc_rd(4 * esper_cos(w * 2 + (int32_t)a * 120)), 10 + sc_rd(4 * esper_sin(w * 2 + (int32_t)a * 120)),
+                    a ? SC_R3 : SC_R5);
+        sc_px(x, 10, SC_WH);
     }
-    sc_line(38, 17, 50, 17, run ? SC_HOT : SC_R3), sc_line(20, 17, 38, 7, SC_R2);
-    sc_line(44, 18, 44, 44, SC_R2);
-    if (run) {                                    /* running: a two-frame stride inside the wheel */
-        f.h = P(21, 23), f.n = P(20, 26), f.hip = P(19, 33), f.eye = 1;
-        f.fl = P(leg ? 14 : 22, 41), f.fr = P(leg ? 23 : 15, 41), f.kl = P(leg ? 16 : 22, 37), f.kr = P(leg ? 22 : 17, 37);
-        f.el = P(23, 29), f.hl = P(25, 27), f.er = P(17, 29), f.hr = P(15, 31);
+    sc_line(38, 15, 43, 17, run ? SC_TC : SC_R3), sc_line(44, 17, 49, 15, run ? SC_TC : SC_R3);   /* the tape, the head */
+    sc_rect(42, 16, 3, 2, run && (now / 60u) & 1u ? SC_HOT : SC_R4);
+    for (i = 0; i <= 18; i++) {                   /* the belt, both runs, its dashes moving with the wheel */
+        uint32_t c = (i + (uint32_t)w / 8u) % 3u ? SC_R2 : SC_R4;
+        sc_px(22 + i * 14 / 18, 17 - i * 11 / 18, c);        /* the wheel's top to the reel's top */
+        sc_px(32 + i * 5 / 18, 25 - i * 11 / 18, c);         /* the wheel's side to the reel's foot */
+    }
+    if (run) {                                    /* running: four poses, a step every 30 degrees of the wheel */
+        const int8_t *R = SC_RUN[fr];
+        f.h = P(23, 22 - bob), f.n = P(21, 25 - bob), f.hip = P(19, 32), f.eye = 1;
+        f.kl = P(R[0], R[1]), f.fl = P(R[2], R[3]), f.kr = P(R[4], R[5]), f.fr = P(R[6], R[7]);
+        f.el = P(R[8], R[9]), f.hl = P(R[10], R[11]), f.er = P(R[12], R[13]), f.hr = P(R[14], R[15]);
     } else {                                      /* slumped in it */
         f.h = P(17, 36), f.n = P(18, 38), f.hip = P(22, 41), f.eye = 0;
         f.fl = P(27, 41), f.fr = P(28, 42), f.kl = P(25, 38), f.kr = P(26, 39);
@@ -855,26 +931,115 @@ static void sc_sample(uint32_t now)
     sc_head_out(hd);
 }
 
-/* TRIO (and LOFI): three haunted dolls on stools, strung to a crossbar; she works them, the strings tied to her
- * wrists; each note jerks one up, its stitched eyes glow, and yanks her with it */
+/* TRIO: the engine as it runs. Three spirit jars, the three oscillators, each showing its own wave as the engine makes
+ * it (eng_trio.c: WAVE's set, INT2 / INT3 the jars' periods, PW, the AND waves, the noise held 16 times a cycle): the
+ * RING a chain from jar 3 to jar 1 (jar 1's wave flips where jar 3's is in its top half; a jar 3 that only modulates
+ * dim), SYNC a bolt between jars 1 and 2 (jar 2's wave restarts where jar 1's does). The three pour into the cauldron,
+ * the filter: MODE its rune, CUT the fire under it, RES how hard it froths; she stirs it. The waves scroll while a note
+ * sounds. sc.a the scroll (Q8 px), sc.s the stir (degrees), sc.b the noise's seed (a note's) */
+static const uint16_t SC_SEMI[12] = {4096, 4340, 4598, 4871, 5161, 5468, 5793, 6137, 6502, 6889, 7298, 7732};
+static uint32_t sc_semi_inc(uint32_t inc, int32_t s)   /* inc up s semitones */
+{
+    int32_t o = s >= 0 ? s / 12 : -((11 - s) / 12);
+    uint64_t v = (uint64_t)inc * SC_SEMI[s - o * 12] >> 12;
+    return (uint32_t)(o >= 0 ? (o > 3 ? v << 3 : v << o) : v >> (-o > 8 ? 8 : -o));
+}
+static int32_t sc_trio_wave(uint32_t w, uint64_t c, const trio_pw_t *q)   /* c: cycles, Q32 */
+{
+    if (w == TW_NOI) {                            /* held for 1/16 of a cycle */
+        uint32_t h = (uint32_t)(c >> 28) * 2654435761u ^ (uint32_t)sc.b;
+        h ^= h >> 15, h *= 2246822519u, h ^= h >> 13;
+        return (int32_t)(h >> 16) - 32768;
+    }
+    return trio_naive(w, (uint32_t)c, q);
+}
 static void sc_trio(uint32_t now)
 {
-    int32_t k, since = (int32_t)(now - sc.t), at = sc.lp % 3u, jerk = since < 180, tw = (int32_t)((now / 120u) & 1u);
-    sc_pt hd;
+    static const char *const RUNE[4] = {"xxx...x....x", "..x..x.xx..x", "..xxx.x.x...", "x..x.x.x..x."};   /* LP BP HP NOT, 4 x 3 */
+    const int16_t *p = TSEL->p;
+    const trio_set_t *ws = &TRIO_SETS[(uint32_t)p[P_E0] & 15u];
+    uint32_t ring = ws->flags & TRIO_RING, sync = ws->flags & TRIO_SYNC, inc[3], mode = (uint32_t)p[P_E4] & 3u;
+    int32_t k, i, on = sc.held != 0, since = (int32_t)(now - sc.t), cut = clamp(p[P_E5], 0, 127), res = clamp(p[P_E6], 0, 127);
+    trio_pw_t q;
+    sc_pt hd, T, E;
     sc_floor();
-    sc_line(14, 6, 50, 6, SC_R4), sc_line(10, 6, 14, 6, SC_R3);     /* the crossbar */
-    for (k = 0; k < 3; k++) {
-        int32_t x = 22 + k * 13, up = k == at && jerk ? 4 : 0, y = 26 - up, hot = k == at && since < 400;
-        sc_line(x, 6, x, y - 3, k == at && jerk ? SC_HOT : SC_R3);     /* its string */
-        sc_rect(x - 3, 37, 7, 2, SC_R2), sc_line(x - 2, 39, x - 3, 44, SC_R2), sc_line(x + 2, 39, x + 3, 44, SC_R2);
-        sc_rect(x - 2, y - 3, 5, 5, SC_R4);                            /* the head, X-stitched eyes */
-        sc_px(x - 1, y - 2, hot ? SC_HOT : SC_BK), sc_px(x + 1, y - 2, hot ? SC_HOT : SC_BK), sc_px(x, y, SC_R1);
-        sc_line(x, y + 2, x - 4, y + 10, SC_R3), sc_line(x, y + 2, x + 4, y + 10, SC_R3), sc_line(x - 4, y + 10, x + 4, y + 10, SC_R3);
-        sc_line(x - 2, y + 4, x - 4 - (up ? 1 : 0), y + 7 - up, SC_R4), sc_line(x + 2, y + 4, x + 4 + (up ? 1 : 0), y + 7 - up, SC_R4);
+    q.pw = (uint32_t)clamp(p[P_E7] << 8, 768, 32000) << 17, q.pdc = q.psm = 0;   /* (the shape's 64 put back) */
+    inc[0] = 0x20000000u;                         /* jar 1: a cycle every 8 px */
+    inc[1] = sc_semi_inc(inc[0], clamp(p[P_E1], -36, 36)), inc[2] = sc_semi_inc(inc[0], clamp(p[P_E2], -36, 36));
+    for (k = 0; k < 3; k++) {                     /* the jars */
+        int32_t cx = 7 + k * 12, live = ws->g[k] != 0, dim = !live && !(k == 2 && ring), py = -1;
+        uint32_t c = dim ? SC_R1 : !live ? SC_R2 : !on ? SC_R3 : since < 120 ? SC_HOT : SC_TC;
+        sc_rect(cx - 4, 5, 9, 12, SC_R1);
+        sc_line(cx - 3, 3, cx + 3, 3, SC_R3), sc_px(cx - 4, 4, SC_R3), sc_px(cx + 4, 4, SC_R2), sc_px(cx, 2, SC_R4);
+        sc_line(cx - 5, 5, cx - 5, 16, SC_R3), sc_line(cx + 5, 5, cx + 5, 16, SC_R2), sc_line(cx - 5, 17, cx + 5, 17, SC_R4);
+        if (dim) {                                /* an empty jar: dust */
+            sc_px(cx - 2, 16, SC_R2), sc_px(cx + 1, 16, SC_R2);
+            continue;
+        }
+        for (i = 0; i < 9; i++) {
+            uint64_t u = (uint64_t)(Q(i) + sc.a), c1 = u * inc[0] >> 8, cw;
+            int32_t v, y;
+            if (k == 1 && sync)                   /* restarted with jar 1's every cycle */
+                cw = (c1 & 0xFFFFFFFFu) * (inc[1] >> 8) / (inc[0] >> 8);
+            else
+                cw = u * inc[k] >> 8;
+            v = sc_trio_wave(ws->w[k], cw, &q);
+            if (k == 0 && ring && ((u * inc[2] >> 8) & 0x80000000u))
+                v = -v;
+            y = 11 - v * 5 / 32768;
+            sc_line(cx - 4 + i, py < 0 ? y : py, cx - 4 + i, y, c);
+            py = y;
+        }
     }
-    hd = sc_stand(8, 1, P(13, jerk ? 5 : 8 + tw), P(14, jerk ? 6 : 9 + tw), jerk ? 20 : 4, jerk);
-    sc_line(13, 8, 14, 6, SC_R3);
-    sc_candle(52, 44, now);
+    if (ring) {                                   /* the chain, jar 3 to jar 1 */
+        sc_chain(31, 1, 7, 1);
+        if (on && (now / 80u) & 1u)
+            sc_px(19, 1, SC_HOT);
+    }
+    if (sync) {                                   /* the bolt, jar 1 to jar 2 */
+        uint32_t c = on && (now / 60u) & 1u ? SC_HOT : SC_R4;
+        sc_px(12, 9, c), sc_px(13, 10, c), sc_px(12, 11, c), sc_px(13, 12, c);
+    }
+    for (k = 0; k < 3; k++) {                     /* the three pouring in */
+        int32_t x0 = 7 + k * 12, x1 = 15 + k * 4;
+        for (i = 0; i <= 10; i++) {
+            int32_t x = x0 + (x1 - x0) * i / 10, y = 18 + i;
+            if (ws->g[k] && on && (i + (int32_t)(now / 50u)) % 3 == 0)
+                sc_px(x, y, SC_TC);
+            else if (!(i & 1))
+                sc_px(x, y, SC_R1);
+        }
+    }
+    for (i = 0; i <= 10; i++) {                   /* the cauldron */
+        int32_t y = 30 + i, hw = 9 - i * i / 14;
+        sc_line(19 - hw, y, 19 + hw, y, SC_R2), sc_px(19 - hw, y, SC_R3), sc_px(19 + hw, y, SC_R3);
+    }
+    sc_line(9, 29, 29, 29, SC_R4);
+    for (i = 0; i < 12; i++)                      /* (MODE's rune) */
+        if (RUNE[mode][i] == 'x')
+            sc_px(17 + i % 4, 33 + i / 4, SC_R5);
+    for (i = 10; i <= 28; i++)                    /* the froth: RES */
+        if (sc_chance((uint32_t)(on ? 6000 + res * 300 : 1500)))
+            sc_px(i, 28 - (res > 80 && sc_chance(32768)), on ? SC_HOT : SC_R3);
+    sc_line(12, 40, 11, 44, SC_R3), sc_line(26, 40, 27, 44, SC_R3);
+    for (i = 14; i <= 24; i++) {                  /* the fire: CUT */
+        int32_t h = 1 + cut * 4 / 127 - sc_r(2), y;
+        for (y = 0; y < h; y++)
+            sc_px(i, 44 - y, y == h - 1 ? SC_HOT : SC_TC);
+    }
+    for (i = 0; i < SC_NP; i++)                   /* the bubbles */
+        if (sc_puffs[i].l)
+            sc_px(sc_rd(sc_puffs[i].x), sc_rd(sc_puffs[i].y), sc_puffs[i].l > 6 ? SC_TC : SC_R3);
+    T.x = Q(35) + 2 * esper_cos(sc.s), T.y = Q(23) + esper_sin(sc.s);   /* the paddle: its top in her hands */
+    E.x = Q(23) - 3 * esper_cos(sc.s), E.y = Q(29);
+    sc_line(sc_rd(T.x) + 1, sc_rd(T.y) - 2, sc_rd(E.x), sc_rd(E.y), SC_R4);
+    sc_px(sc_rd(E.x), 29, on ? SC_HOT : SC_R5);
+    {
+        sc_pt T2 = {T.x + 128, T.y - 256};
+        hd = sc_stand(44, -1, T, T2, 8 + (esper_cos(sc.s) > 0 ? 3 : 0), 0);
+    }
+    sc_chain(28, 43, 43, 44);
+    sc_candle(4, 44, now), sc_candle(52, 44, now);
     sc_head_out(hd);
 }
 /* GRAIN: the great hourglass; she flips it on each note, the sand pours grain by grain while the note holds */
@@ -987,11 +1152,15 @@ static void esper_scene_frame(uint32_t now)
             sc.ghost = now;
         else if (eng == 2u)
             sc.amp = 256;                         /* PHASE: the wave bent hard */
-        else if (eng == 0u || eng == 3u || eng == 6u || eng == 9u) {   /* the jack, the doll, the string of the note */
+        else if (eng == 0u || eng == 9u) {         /* the jack, the string of the note */
             for (i = 0; i < NVOICE; i++)
                 if (TSEL->v[i].active && TSEL->v[i].gate)
-                    sc.lp = (uint8_t)(TSEL->v[i].note % (eng == 0u ? 15u : eng == 9u ? 7u : 3u));
-        } else if (eng == 8u)
+                    sc.lp = (uint8_t)(TSEL->v[i].note % (eng == 0u ? 15u : 7u));
+            if (eng == 0u)
+                sc.keys[3] = 1;                   /* ANALOG: a plug on its way */
+        } else if (eng == 6u)
+            sc.b = (int32_t)sc_rand();            /* TRIO: the noise reseeded */
+        else if (eng == 8u)
             sc.b ^= 1;                            /* GRAIN: the glass flipped */
     }
     sc.held = (uint8_t)(held > 255u ? 255u : held);
@@ -1061,7 +1230,8 @@ static void esper_scene_frame(uint32_t now)
             if (sc_chance(held ? 1638 : 655))
                 sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt + 256, 0, 0, 24, 0);
             break;
-        case 0u:                                  /* ANALOG */
+        case 0u:                                  /* ANALOG: she walks to the jack, plugs it */
+            sc_analog_plug(now);
             if (sc_chance(1311))
                 sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt, 0, 0, 24, 0);
             break;
@@ -1070,10 +1240,21 @@ static void esper_scene_frame(uint32_t now)
             break;
         case 4u:                                  /* SAMPLE: the wheel turns while she runs */
             if (held)
-                sc.a = (sc.a + Q(9)) % Q(360);
+                sc.a = (sc.a + Q(9)) % Q(360), sc.b = (sc.b + 1) & 255;   /* (sc.b: the tape wound across) */
             if (sc_chance(held ? 1966 : 524))
                 sc_add(sc_drops, sc.c, (int32_t)sc.rt, sc_r(103) - 51, -77, 30, 0);
             break;
+        case 6u: {                                /* TRIO: the waves scroll, she stirs, it bubbles */
+            int32_t res = clamp(TSEL->p[P_E6], 0, 127);
+            if (held)
+                sc.a = (sc.a + 128) % Q(8 * 4096);
+            sc.s = (sc.s + (held ? 14 : 4)) % 360;
+            if (sc_chance((uint32_t)(held ? 1500 + res * 60 : 300)))
+                sc_add(sc_puffs, Q(11 + sc_r(17)), Q(28), 0, -40 - sc_r(40), 10 + (uint32_t)res / 16u, 0);
+            if (sc_chance(held ? 1311 : 400))
+                sc_add(sc_drops, sc.c - 256, (int32_t)sc.rt, sc_r(103) - 51, -77, 30, 0);
+            break;
+        }
         case 8u:                                  /* GRAIN: the sand, grain by grain */
             if (held && sc_chance(19661))
                 sc_add(sc_puffs, Q(36), Q(25), sc_r(64) - 32, 96, 14, 0);
@@ -1100,7 +1281,7 @@ static void esper_scene_frame(uint32_t now)
     case 0u: sc_analog(now); break;
     case 2u: sc_phase(now); break;
     case 4u: sc_sample(now); break;
-    case 3u: case 6u: sc_trio(now); break;
+    case 6u: sc_trio(now); break;
     case 8u: sc_grain(now); break;
     case 9u: sc_phys(now); break;
     default: sc_altar(now); break;
