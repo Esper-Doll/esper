@@ -2497,6 +2497,28 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         run_ms(200);
         result("engines: T3 powers on as TRIO's SYNC LEAD (LOFI's PULSE LD before)", trk[2].eng_req == 6u && trk[2].preset == 2u, 0);
     }
+    {   /* ESPER (2026-11-22): the idle dollhouse (esper_house.c): she lives her day, walks between the bedroom and the
+         * cellar (another floor: the camera follows), the view glides from the whole house in to 2x; it closes */
+        uint32_t t0 = 5000000u, t, last = 0xFFu, moves = 0, bed = 0, cel = 0, ink = 0, i, j;
+        int okv;
+        dh_open(DH_PAGE, t0);
+        dh_frame(t0 + 500u);
+        okv = dh_z == 256;
+        dh_frame(t0 + 4500u);
+        okv &= dh_z == 512;
+        for (j = 0; j < DH_H; j++)
+            for (i = 0; i < DH_W / 2; i++)
+                ink += dh_buf[j][i] != 0;
+        for (t = t0 + 4500u; t < t0 + 1200000u; t += 80u) {
+            dh_frame(t);
+            if (dh.room != last)
+                moves++, last = dh.room, bed += dh.room == DHR_BED, cel += dh.room == DHR_CELLAR;
+        }
+        result("DOLLHOUSE: opens on the whole house (1x), then her floor at 2x; the house drawn", okv && ink > 1500u, 0);
+        result("DOLLHOUSE: 20 minutes: she moves between the bedroom and the cellar", moves >= 10u && bed && cel, 0);
+        dh_close();
+        result("DOLLHOUSE: closes", dh.on == DH_OFF, 0);
+    }
     {   /* ESPER (2026-11-22): ANALOG's LADDER (TYPE, P_FTYPE): its presets set it, the others put it back; steeper than
          * the SVF at the same CUT; bounded at full RES and DRV; its pages (FLT in EDIT 2's place, FILTER) on ANALOG only */
         track_t *t = &trk[0];

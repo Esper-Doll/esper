@@ -1541,6 +1541,11 @@ static void ui_draw_page(uint32_t counting)
         page_entered();
     }
 #if BOARD_SMK37
+    if (dh.on) {                                        /* ESPER: the idle dollhouse (esper_house.c) */
+        esper_house_draw();
+        ui.force = 0;
+        return;
+    }
     if (esper_ring_page()) {                            /* ESPER: the ring has the whole screen */
         esper_draw();
         if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {

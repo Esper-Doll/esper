@@ -1841,8 +1841,21 @@ static void ui_input(void)
     rp_apply();                                         /* (MENU > CLICK, CLICK LEVEL, COUNT-IN: click.c, seq.c) */
     if (!ui.menu)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */
+#if BOARD_SMK37
+    if (dh.on && (pressed | notes | fm1_in.buttons | fm1_in.notes | panel_moved)) {
+        dh_close();                                     /* ESPER: the dollhouse closed; the gesture swallowed as a wake */
+        scrn.eat = 1;
+    }
+#endif
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
+#if BOARD_SMK37
+    if (!dh.on && !scrn.eat && fm1_ms - scrn.idle >= DH_IDLE_MS && !song.playing && !seq_counting() && !chain_busy() &&
+        !ui.menu && !ui.confirm && !ui.uboot && !name_on())
+        dh_open(DH_IDLE, fm1_ms);                       /* ESPER: 3 minutes untouched, stopped: she goes home */
+    else if (dh.on == DH_IDLE && (song.playing || seq_counting()))
+        dh_close();                                     /* (the sequencer started: the ring back) */
+#endif
     if (mom.n && !mom_down()) {                         /* MOMENTARY: LFO let go (or the menu, a layer ..): back */
         mom_restore();
         ui_message("BACK");
@@ -2031,6 +2044,8 @@ static void ui_input(void)
 #if BOARD_SMK37
     if (home == BT_TAP && !ui.home)                     /* ESPER: PATCH is HOME, from anywhere (MIXER, CLOCK: GLOBE's) */
         go_home();
+    else if (home == BT_TAP && !ui.menu && !ui.confirm && !esper_list_on())
+        dh_open(DH_PAGE, fm1_ms);                       /* .. and on HOME, the dollhouse (esper_house.c) */
 #else
     if (home == BT_TAP)                                 /* HOME acts on release: a hold opens the menu */
         home_tap();

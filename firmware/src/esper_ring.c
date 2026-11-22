@@ -893,3 +893,5 @@ static void esper_draw(void)
     esper_strip(0, hot);
     esper_strip(120, hot);
 }
+
+#include "esper_house.c"                        /* the idle dollhouse (after the ring: its strips, E_FPS_MS) */
