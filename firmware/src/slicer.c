@@ -23,7 +23,7 @@
 #define SL_RAMP (1 << SL_RAMP_LOG2)     /* 128 samples, 2.9 ms */
 #define SL_SLOPE (32768 / SL_RAMP)
 enum { SL_OFF, SL_GATE, SL_STUT };      /* P_SLCR (params.c N_SLCR) */
-#if BOARD_SMK37
+#if ESPER
 /* ESPER (2026-11-21): the SLICER page is hidden (ui.c page_visible), so the SLICER is off whatever a sound or a project
  * holds (no knob left to turn it off with); the FX hold layer's repeats (s->gc, s->w) still use the slicer's engine */
 static uint32_t sl_mode(const track_t *t) { (void)t; return SL_OFF; }

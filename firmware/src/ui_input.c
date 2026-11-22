@@ -136,7 +136,7 @@ static uint32_t oct_leds(void)
                (menu_step(ui.menu_sel, 1) != menu_get(ui.menu_sel) ? OCT_BREATH : 0u);         /* way it can go */
     if (ui.confirm || act_cols())
         return 1u | (ui.confirm || act_ready() ? OCT_BREATH : 0u);
-#if BOARD_SMK37
+#if ESPER
     if (eu_page())                                      /* ESPER: EUCLID: OCT- the variation before, OCT+ a new one */
         return 1u | OCT_BREATH;
 #endif
@@ -598,7 +598,7 @@ static void tracks_edit(uint32_t slot, int32_t steps)
     const param_desc_t *d;
     switch (slot) {
     case 3:
-#if BOARD_SMK37
+#if ESPER
         vp = &t->p[P_DLY];
         d = &TP[P_DLY];
         break;
@@ -688,7 +688,7 @@ static int rec_tap(void)                                /* 1: the arming changed
         ui_message("[SEQ] TO RECORD");
         return 0;
     }
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: REC is one switch: on, every track is armed, so what you play records into the track that sounds it (the
      * pads into the drum track, the keys into theirs, a knob's automation into its track); the sequencer's own
      * playback never records. Off, all of them */
@@ -1039,7 +1039,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         fop_knob(slot, steps);
         return;
     }
-#if BOARD_SMK37
+#if ESPER
     if (dxp_page(pg->graph)) {                           /* ESPER: DRUM A / B, the struck lane (ui_drumx.c) */
         dxp_knob(pg->graph, slot, steps);
         return;
@@ -1569,7 +1569,7 @@ static int crank_select(void)
     return 1;
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: 8 knobs a page. A page's KNOB 1..4 are K1..K4 (the top row); KNOB 5..8 (the bottom row) are KNOB 1..4 of its
  * partner, the page that follows it in its family (ENV + ENV DEST, LFO + LFO 2, EDIT 1 + EDIT 2 ...): the two are one
  * page of eight, < / > step over the partner. HOME's KNOB 5..8 are MIXER's (LEVEL PAN REV MUTE of the track); with a
@@ -1624,6 +1624,7 @@ static int esper_crank_live(void)               /* HOME with a cranked GURDY: K8
         ;
     return k < NTRK && ui.home && !ui.menu;
 }
+#if BOARD_SMK37
 static void esper_roles(void)                    /* which of SELECT, ALGORITHM, PRESETS act this pass (panel.c) */
 {
     esper_live = (uint8_t)(ui.menu ? (1u << EN_PRESET | 1u << EN_ALGO) : esper_crank_live() ? 1u << EN_SELECT : 0u);
@@ -1677,6 +1678,36 @@ static void esper_knobs_lo(uint32_t quiet)
         ui.force = 1;
     }
 }
+#else
+static int esper_has_half(uint32_t page)
+{
+    uint32_t p = esper_pair(page);
+    return p != ESPER_NONE && !(p & ESPER_SECOND) && page_visible(p);
+}
+/* the FM-1: KNOB k on the second half (KNOB 5..8): HOME's the track's mix, a page's its partner's KNOB k. Returns
+ * 1 when it took the turn (a page of four keeps K1..K4 its own) */
+static int esper_knob_half(uint32_t k, int32_t s)
+{
+    uint32_t p, saved;
+    if (!esper_half)
+        return 0;
+    if (ui.home) {
+        tracks_edit(k, s);                       /* MIXER's: LEVEL PAN REV DLY of the selected track */
+    } else {
+        if (!esper_has_half(ui.page))
+            return 0;
+        p = esper_pair(ui.page);
+        saved = ui.page;
+        ui.page = (uint8_t)p;                    /* the partner's KNOB k, as if it were up */
+        edit_param(k, s);
+        ui.page = (uint8_t)saved;
+        ui.force = 1;
+    }
+    ui.hot_col = (uint8_t)(4u + k);
+    ui.hot_t = 40;
+    return 1;
+}
+#endif
 
 /* ESPER: the selected track's sound as a hash (its parameters but LEVEL PAN MUTE: the mix is not the sound) */
 static uint32_t esper_sound_hash(const track_t *t)
@@ -1720,6 +1751,7 @@ static void esper_tracks(void)
     esper_pad_mode = (uint8_t)m;
     esper_dk_page = (uint8_t)(ui.home || ui.menu || page_over || !dxp_page(pg->graph) ? 0u : pg->graph <= GR_DXA2 ? 1u : 2u);
 }
+#if BOARD_SMK37
 /* SEQ > STEP on a melodic track: pad p is step p of the page of 16 shown (ui.bank): a tap puts the cursor there (the
  * keys then write it, as on GHOULBOX's STEP page). Returns the note keys the pads pressed (they are no keys here) */
 static uint32_t esper_pad_steps(void)
@@ -1749,7 +1781,9 @@ static uint32_t esper_pad_steps(void)
     }
     return keys;
 }
+#endif
 
+#if BOARD_SMK37
 /* SMK-37 Pro < / >: the previous / next page of the page's family (its button tapped again, both ways); on HOME, >
  * is HOME tapped (MIXER, CLOCK). ESPER: a page's partner is part of it, not a page of its own */
 /* ESPER: on HOME < / > step the selected track's sound (PRESETS' list); on a DRUM track its kits: DRUM's own presets,
@@ -1791,6 +1825,7 @@ static void smk_page_step(int32_t d)
     page_entered();
 }
 #endif
+#endif
 
 static void ui_input(void)
 {
@@ -1802,10 +1837,10 @@ static void ui_input(void)
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
     static uint32_t lock_ms;                            /* BPM LOCK: the last locked SELECT turn (fm1_ms | 1; 0 none) */
-#if BOARD_SMK37
+#if ESPER
     esper_drum_rule();                                  /* ESPER: T4 the drums, T1..T3 everything else (ui.c) */
 #endif
-#if BOARD_SMK37
+#if ESPER
     uint32_t esper_h0;
 #endif
 #if BOARD_SMK37
@@ -1827,11 +1862,13 @@ static void ui_input(void)
         smk_fbank_new = 1;
         ui_say("FADER BANK ", FB[smk_fbank]);
     }
+#elif ESPER
+    esper_tracks();                                     /* ESPER: the drum track, the keys' track */
 #endif
     fm6_poll();                                         /* FM6: PTCH turned -> its patch */
 #if !FELUCCA_FM4
     for (k = 0; k < NTRK; k++)                          /* a DIGITAL sound any other way (the paths convert it */
-        if (!BOARD_SMK37 && trk[k].eng_req == ENGI_DIGITAL)   /* already): FM6 (fm4_convert.c; ESPER: BLADE) */
+        if (!ESPER_BLADE && trk[k].eng_req == ENGI_DIGITAL)   /* already): FM6 (fm4_convert.c; ESPER: BLADE) */
             fm4_track(&trk[k]);
 #endif
     perf_latch_on = fx_latch & 1u;                      /* (MENU > FX LATCH; a settings load sets it too) */
@@ -1841,7 +1878,7 @@ static void ui_input(void)
     rp_apply();                                         /* (MENU > CLICK, CLICK LEVEL, COUNT-IN: click.c, seq.c) */
     if (!ui.menu)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */
-#if BOARD_SMK37
+#if ESPER
     if (dh.on && !dh.bye && (pressed | notes | fm1_in.buttons | fm1_in.notes | panel_moved)) {
         dh.bye = fm1_ms | 1u;                           /* ESPER: the dollhouse: she waves goodbye; the gesture swallowed */
         scrn.eat = 1;
@@ -1852,7 +1889,7 @@ static void ui_input(void)
 #endif
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
-#if BOARD_SMK37
+#if ESPER
     if (!dh.on && !scrn.eat && fm1_ms - scrn.idle >= DH_IDLE_MS && !song.playing && !seq_counting() && !chain_busy() &&
         !ui.menu && !ui.confirm && !ui.uboot && !name_on())
         dh_open(DH_IDLE, fm1_ms);                       /* ESPER: 3 minutes untouched, stopped: she goes home */
@@ -1876,7 +1913,7 @@ static void ui_input(void)
     if (((pressed >> panel.btn[B_REC]) & 1u) && ui.ly == LAYER_REC)
         ui.rec_t0 |= 2u;                                /* (REC is its layer's button now: its tap is layer_tap's) */
     layer_oct_open(pressed);                            /* (OCT± with a SET layer's button down: it opens now) */
-#if BOARD_SMK37
+#if ESPER
     oct = oct_taps(pressed, ui.menu || ui.confirm || act_cols() || name_on() || layer_set_open() || eu_page());
 #else
     oct = oct_taps(pressed, ui.menu || ui.confirm || act_cols() || name_on() || layer_set_open());
@@ -2044,11 +2081,23 @@ static void ui_input(void)
     }
     if (lytap)                                          /* a layer's button acts on release (held: the layer; SEQ's */
         layer_tap(lytap);                               /* on every page since 1.2, its tap the SEQ pages) */
-#if BOARD_SMK37
+#if ESPER
     if (home == BT_TAP && !ui.home)                     /* ESPER: PATCH is HOME, from anywhere (MIXER, CLOCK: GLOBE's) */
         go_home();
+#if !BOARD_SMK37
+    else if (home == BT_TAP && !ui.menu && !ui.confirm && !esper_list_on() && !esper_half) {
+        esper_half = 1;                                 /* (the FM-1: HOME on HOME, the track's mix first) */
+        ui.hot_t = 0;
+        ui.force = 1;
+    }
+#endif
     else if (home == BT_TAP && !ui.menu && !ui.confirm && !esper_list_on())
+    {
         dh_open(DH_PAGE, fm1_ms);                       /* .. and on HOME, the dollhouse (esper_house.c) */
+#if !BOARD_SMK37
+        esper_half = 0;
+#endif
+    }
 #else
     if (home == BT_TAP)                                 /* HOME acts on release: a hold opens the menu */
         home_tap();
@@ -2083,7 +2132,7 @@ static void ui_input(void)
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if (act_cols() || layer_set_open())         /* action pages: enter / back (below); SET layers: OCT- */
                 break;
-#if BOARD_SMK37
+#if ESPER
             if (eu_page())                              /* ESPER: EUCLID's variations (below) */
                 break;
 #endif
@@ -2112,7 +2161,7 @@ static void ui_input(void)
         else
             go_home();
     }
-#if BOARD_SMK37
+#if ESPER
     else if (eu_page() && oct)                          /* ESPER: EUCLID: OCT+ a new variation, OCT- the one before */
         eu_variation(oct & 2u ? 1 : -1);
 #endif
@@ -2156,7 +2205,7 @@ static void ui_input(void)
             lock_ms = fm1_ms | 1u;
         }
     }
-#if BOARD_SMK37
+#if ESPER
     esper_h0 = esper_sound_hash(TSEL);                  /* (ESPER: the sound before the knobs) */
 #endif
     for (k = 0; k < 4u && !kq; k++) {
@@ -2178,10 +2227,14 @@ static void ui_input(void)
             ui.hot_t = 40;
             continue;
         }
+#if ESPER && !BOARD_SMK37
+        if (esper_knob_half(k, s))                      /* (the FM-1: KNOB 5..8, the page's second half) */
+            continue;
+#endif
         if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
             ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_PATS) && k == 0u)
             || pg->graph == GR_SONG || (pg->graph == GR_SLICES && k < 2u) || fop_page(pg->graph)
-#if BOARD_SMK37
+#if ESPER
             || dxp_page(pg->graph) || pg->graph == GR_MUT   /* (ESPER: DRUM A / B, MUTATE, EUCLID's used knobs) */
             || ((pg->graph == GR_EUC || pg->graph == GR_EUC2) && eu_used((k & 3u) + (pg->graph == GR_EUC2 ? 4u : 0u)))
 #endif
@@ -2201,6 +2254,8 @@ static void ui_input(void)
     }
 #if BOARD_SMK37
     esper_knobs_lo(kq);                                 /* ESPER: KNOB 5..8 */
+#endif
+#if ESPER
     esper_mark(esper_h0);                               /* .. a sound turned: modified */
 #endif
     ui_notices();

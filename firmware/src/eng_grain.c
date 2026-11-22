@@ -438,7 +438,7 @@ static const preset_t GRAIN_PRESETS[] = {
     {"GLITCH", {3, 64, 24, 112, 0, 100, 90, 127}, {0, 70, 100, 30}, 0, 0, FX(10, 0, 50, 25), PAT(4)},
     {"FROZEN", {0, 40, 108, 72, 0, 0, 10, 92}, {50, 100, 127, 100}, 0, 0, FX(0, 30, 20, 95), PAT(5)},
     {"SHIMMER", {0, 30, 70, 100, 12, 30, 24, 110}, {30, 90, 110, 90}, 0, 0, FX(0, 50, 40, 90), PAT(7)},
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"ASHFALL", {1, 50, 100, 70, -12, 60, 30, 70}, {80, 90, 120, 100}, 0, 0, FX(0, 50, 30, 110)},

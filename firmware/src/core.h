@@ -14,7 +14,7 @@
 #define NSTEP 64
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FELUCCA_SLICE
-#if BOARD_SMK37
+#if ESPER
 #define FELUCCA_SLICE 0          /* ESPER: no SLICE (GHOULBOX had retired every preset of it): ~36 KB of flash freed */
 #else
 #define FELUCCA_SLICE 1          /* the SLICE engine (eng_slice.c), engine 13; FELUCCA_SLICE=0 builds without it */
@@ -27,7 +27,7 @@
 #ifndef GHOULBOX_VERSION
 #define GHOULBOX_VERSION "2.1"   /* GHOULBOX's own: the ABOUT screen; the editor's version string ends " GB" it */
 #endif
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: GHOULBOX's controls reworked for the SMK-37 Pro (8 knobs a page, fader banks, a drum track on the pads).
  * Its name and version are what the screens and the editor show; the package identity stays the model's
  * (felucca.c FELUCCA_ID: "SMK-37 Pro_900"), so the installer and M-Vave's updater still take the unit */
@@ -40,7 +40,7 @@
 #define ENGI_SLICE 13u
 #define ENGI_GURDY 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - (FELUCCA_FM4 || BOARD_SMK37 ? 0u : 1u) - (BOARD_SMK37 ? 0u : 1u))   /* (ESPER: 1 is BLADE) */   /* (ESPER: 13 is VOICE, 3 SOLMIZED) */   /* the engines one can pick: PRESETS, the EDIT layer, the editor
+#define NENG_SHOWN (NENGINES - (FELUCCA_FM4 || ESPER_BLADE ? 0u : 1u) - (ESPER ? 0u : 1u))   /* (ESPER: 1 is BLADE) */   /* (ESPER: 13 is VOICE, 3 SOLMIZED) */   /* the engines one can pick: PRESETS, the EDIT layer, the editor
                                                 * (GHOULBOX: not SLICE: engines.c ENGINE_ORDER),
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
@@ -90,7 +90,7 @@ enum {                          /* per-track parameters */
     P_ITYPE, P_IA, P_IB, P_IC, P_IMIX,         /* GHOULBOX: Felucca 1.5's ids, reserved (nothing reads them): its INSERT, */
     P_FTYPE, P_ESYNC,                          /* ANALOG's filter TYPE and ENV SYNC, so a merge keeps their stored meaning */
     P_TEMP,                                    /* GHOULBOX: TEMP, the track's temperament from ROOT (dsp.c temper) */
-#if BOARD_SMK37
+#if ESPER
     P_FRATE, P_FDEPTH,                         /* ESPER: FOLD's own motion, its RATE and DEPTH (fx.c track_fold). Not in a
                                                 * project's parameter bytes (they are full): in its FM6 patches' bit 7
                                                 * (project.c proj_fold_put); a project stores P_COUNT - 2 (P_NSTORE) */
@@ -121,7 +121,7 @@ enum {                          /* global parameters */
     G_KMODE, G_KTRK, G_KSPLIT, G_KOCT,   /* GHOULBOX 2.1: HOME > KEYS, what the keys play (seq.c keyboard_block): OFF,
                                  * LAYER (the selected track and KTRK together) or SPLIT (KTRK below key 3 + KSPLIT);
                                  * KOCT KTRK's octave (0..4: -2..+2). Appended: FUN10's tail (project.c PROJ_KEYS_OFF) */
-#if BOARD_SMK37
+#if ESPER
     G_RTUNE,                    /* ESPER: the reverb's TUNE, for its waveguides TUBE and STRING (fx.c rev_wave). Appended */
     G_DWOW, G_DTHIN, G_DGRIT, G_DDUCK,   /* ESPER: DELAY 2 (fx.c fx_buses): the echoes' wow, low cut, grit, ducking */
     G_RPRE, G_RTHIN, G_RGATE, G_RLVL,    /* ESPER: REVERB 2 (fx.c rev_bus): pre-delay, low cut, gate, return level */
@@ -133,7 +133,7 @@ enum {                          /* global parameters */
 #endif
     G_COUNT
 };
-#if BOARD_SMK37
+#if ESPER
 #define P_NSTORE (P_COUNT - 2u)         /* the parameters a project's bytes hold (all but P_FRATE, P_FDEPTH) */
 #else
 #define P_NSTORE P_COUNT
@@ -228,7 +228,7 @@ typedef struct {
     uint8_t pat;                 /* suggested pattern (PATTERNS[pat - 1], 0 = none): only a hint. A sound load
                                   * never touches the steps; SEQ > PATTERNS loads a pattern (ui.c pat_load). The
                                   * arp is the track's too: a preset does not set it */
-#if BOARD_SMK37
+#if ESPER
     const int16_t *xp;           /* ESPER (2026-11-21): the rest of the sound a preset sets past its defaults, as pairs
                                   * (P_* id, value), -1 ending them (XP): FOLD and its motion, the LFO, glide .. (ui.c
                                   * apply_preset_to); 0: none, the defaults */

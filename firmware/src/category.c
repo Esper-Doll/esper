@@ -18,18 +18,23 @@ static uint32_t cat_of_engine(uint32_t e) { return e == 10u || e == 13u ? CAT_DR
  * L LEAD, P PAD, U PLUCK, K KEYS, D DRUM, F FX, O OTHER); a preset past its string (DIGITAL's, FELUCCA_FM4 builds
  * only; SAMPLE's retired PERC, past SMP_NPRESETS): its engine's (cat_of_engine). tests/ui_test.c checks every string
  * against its engine's preset count. A preset's category is a hint for browsing: nothing else reads it */
-#if BOARD_SMK37
+#if ESPER
 #define ESPER_CAT(x) x                   /* ESPER (2026-11-21): its presets' after each engine's */
 #else
 #define ESPER_CAT(x)
 #endif
+#if ESPER_BLADE
+#define ESPER_BLADE_CAT(x) x             /* (BLADE's, where it is built) */
+#else
+#define ESPER_BLADE_CAT(x)
+#endif
 static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felucca's, GURDY at 14 */
     "LPBPBKLBULLP" "PPLB" ESPER_CAT("BLPBB" "BLLPPB" "KKUK"),       /* 0 ANALOG: SAW LEAD, SOFT PAD, SQR BASS, PWM STR, ACID, SINE KEY, RAVE, SUB BASS,
                                   * PLUCK, BRASS, WIND, STRINGS; CRYPT PAD, FROST STR, WAR HORN, DIRGE BASS */
-    ESPER_CAT("ULLLULLULLLLL") "",   /* 1 DIGITAL (retired); ESPER: BLADE: CLEAN NECK, TUBE CHUG, FUZZ HOWL, SHRIEK,
+    ESPER_BLADE_CAT("ULLLULLULLLLL") "",   /* 1 DIGITAL (retired); ESPER: BLADE: CLEAN NECK, TUBE CHUG, FUZZ HOWL, SHRIEK,
                                   * THRUM, DEMON BLADE, SLAKE, RUST, STORMBRINGER, EXCALIBUR, CALIBURN, CALADBOLG, DURENDAL */
     "LKPLUU" "L" ESPER_CAT("PUK" "BP"),                /* 2 PHASE: BRASS, ORGAN, STRING, RESO, BELL, WIRE; GRIM BRASS */
-#if BOARD_SMK37
+#if ESPER
     "LPLLLPPLPP",                /* 3 SOLMIZED (ESPER): SACRED HARP, HARP DRONE, SINGING SCHL, TONIC SOL-FA, CHOIR GIRLS,
                                   * ABBEY, ORGANUM, GRAUN, BYZANTINE, DEEP ISON */
 #else
@@ -49,7 +54,7 @@ static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felu
     "FFFF" "FF" ESPER_CAT("FFF" "F"),                 /* 11 NOISE: WIND, RAIN, ARCADE, METAL; CAVE WIND, TORCH */
     "KUBLPUKU" "LKPPLKB" ESPER_CAT("UKBP"),        /* 12 FM6: TINE EP, BELL, FM BASS, BRASS, PAD, MARIMBA, ORGAN, PLUCK; FRENCH HORN,
                                   * VIRGINAL, GLASS CHOIR, DARK STRINGS, LOFI FLUTE, PIPE ORGAN, TUBA */
-#if BOARD_SMK37
+#if ESPER
     "LPLLLPLLPLPPP" "PL",        /* 13 VOICE (ESPER, speaking): HEX STORY, VESPERS, SUMMONING, SUPPLICANT, BANSHEE CRY, LITANY,
                                   * LAMENT, CONFESSION, BLACK MASS, LITTLE DOLL, THE RITE, TRANCE, MANTRA */
 #else

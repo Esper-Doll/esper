@@ -378,11 +378,11 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
-#if BOARD_SMK37
+#if ESPER
     if (PAGES[i].graph == GR_SLCR)
         return 0;                                /* ESPER: no SLICER (slicer.c sl_mode) */
 #endif
-#if BOARD_SMK37
+#if ESPER
     if (PAGES[i].fam == FAM_EDIT && (PAGES[i].id[3] == P_FTYPE || PAGES[i].id[0] == P_E7))
         return TSEL->eng_req % NENGINES == 0u;   /* ESPER: ANALOG's FLT (TYPE) and FILTER pages */
     if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] == P_E4 && PAGES[i].id[3] == P_E7)
@@ -479,9 +479,15 @@ static uint32_t lock_id(uint32_t k)
 }
 
 static void ev_enter(void);
+#if ESPER && !BOARD_SMK37
+static uint8_t esper_half;                       /* (below: the FM-1's second half) */
+#endif
 static void page_entered(void)
 {
     const page_t *pg = cur_page();
+#if ESPER && !BOARD_SMK37
+    esper_half = 0;                              /* (a page entered: its first four) */
+#endif
     if (!ui.home && pg->graph == GR_EVENTS)      /* AUTOMATION: + ADD on the SEQ cursor's step */
         ev_enter();
     if (!ui.home && lock_page_ok(ui.page))
@@ -611,25 +617,40 @@ static void note_name(char *b, uint32_t n)
  * CLOCK, SYSTEM went to the MENU), SAVE USER -> PHRASES -> PROJECT -> TOOLS -> PRESETS; HOME: home_tap). From another
  * family the family's page shown last (SAVE: USER); one that is not the family's any more (a page that moved, as GLOBAL
  * and SYSTEM in 1.2), or not shown for this track, gives the family's first */
-#if BOARD_SMK37
+#if ESPER
 static int esper_skip_page(uint32_t i);           /* ESPER: a page that is another's KNOB 5..8 (ui_input.c) */
 /* ESPER: PATCH only goes HOME, so HOME's own pages (MIXER, CLOCK + KEYS) join GLOBE's: GLO = SONG, MIXER, CLOCK */
 static uint32_t esper_fam(uint32_t i) { return PAGES[i].fam == FAM_TRK ? (uint32_t)FAM_GLO : PAGES[i].fam; }
 /* ESPER: a track's sound changed by a knob since it was loaded (bit = track; ui_input.c esper_mark): the header's "*".
  * Cleared by a sound load into it (load_end), a project load, a user preset saved from it */
 static uint8_t esper_mod;
+#if !BOARD_SMK37
+/* ESPER on the FM-1: four knobs for a page of eight (a page and its partner; HOME and the track's mix). esper_half 1:
+ * K1..K4 are KNOB 5..8. A page's button again shows its other half, then the next page; HOME on HOME the mix, then
+ * the dollhouse (ui_input.c). Any page entered starts on the first half */
+static uint8_t esper_half;
+static int esper_has_half(uint32_t page);         /* (ui_input.c: the page has a partner shown) */
+#endif
 #endif
 static void open_family(uint32_t fam)
 {
-#if BOARD_SMK37
+#if ESPER
     if (!ui.home && esper_fam(ui.page) == fam) {      /* same button again: next page */
+#if !BOARD_SMK37
+        if (!esper_half && esper_has_half(ui.page)) { /* (the FM-1: first the page's other four) */
+            esper_half = 1;
+            ui.hot_t = 0;
+            ui.force = 1;
+            return;
+        }
+#endif
 #else
     if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
 #endif
         uint32_t n, i = ui.page;
         for (n = 0; n < NPAGES; n++) {
             i = (i + 1u) % NPAGES;
-#if BOARD_SMK37
+#if ESPER
             if (esper_fam(i) == fam && page_visible(i) && !esper_skip_page(i)) break;
 #else
             if (PAGES[i].fam == fam && page_visible(i)) break;
@@ -652,6 +673,9 @@ static void open_family(uint32_t fam)
 
 static void go_home(void)
 {
+#if ESPER && !BOARD_SMK37
+    esper_half = 0;
+#endif
     ui.home = 1;
     ui.plk_src = 0;                              /* (parameter locks: HOME's four) */
     ui.entry_open = 0;
@@ -846,7 +870,7 @@ static void load_end(track_t *t)
     if (--undo_depth)
         return;
     if (load_mo & 1u) {                           /* a sound load: the motion on the common parameters stays */
-#if BOARD_SMK37
+#if ESPER
         esper_mod &= (uint8_t)~(1u << trk_index(t));   /* (ESPER: the sound as loaded) */
 #endif
         (void)motion_sound_loaded(t, load_from, t->eng_req);
@@ -1150,7 +1174,7 @@ static uint32_t preset_rank(const engine_t *e, uint32_t k)
     return n;
 }
 
-#if BOARD_SMK37                                  /* ESPER: none of an engine the selected track may not play */
+#if ESPER                                  /* ESPER: none of an engine the selected track may not play */
 #define preset_shown(e) (esper_eng_allowed(song.sel, (e)) ? preset_rank(ENGINES[e], ENGINES[e]->npresets) : 0u)
 #else
 #define preset_shown(e) preset_rank(ENGINES[e], ENGINES[e]->npresets)
@@ -1214,12 +1238,12 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     uint32_t i;
 #if !FELUCCA_FM4
-    if (!BOARD_SMK37 && t->eng_req % NENGINES == ENGI_DIGITAL) {   /* (ESPER: engine 1 is BLADE) */
+    if (!ESPER_BLADE && t->eng_req % NENGINES == ENGI_DIGITAL) {   /* (ESPER: engine 1 is BLADE) */
         fm4_load_preset(t, pi);
         return;
     }
 #endif
-#if BOARD_SMK37
+#if ESPER
     if (t->eng_req % NENGINES == ENGI_DRUM)              /* ESPER: a drum preset: its kit as the factory has it (the
                                                           * lane edits gone; eng_drumx.c dk_reset) */
         dk_reset();
@@ -1256,7 +1280,7 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         const preset_t *pr = &e->presets[pi];
         for (i = 0; i < 4u; i++)
             t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
-#if BOARD_SMK37
+#if ESPER
         {   /* ESPER: the preset's own settings past the defaults (core.h XP), each fitted to its range */
             const int16_t *q;
             for (q = pr->xp; q && q[0] >= 0 && q[0] < (int16_t)P_COUNT; q += 2)   /* (an engine's own: its range) */
@@ -1277,7 +1301,7 @@ static void set_engine_of(track_t *t, uint32_t ei)
     const engine_t *e = ENGINES[ei % NENGINES];
     uint32_t i;
 #if !FELUCCA_FM4
-    if (!BOARD_SMK37 && ei % NENGINES == ENGI_DIGITAL) {   /* DIGITAL (retired): its first preset, as FM6 */
+    if (!ESPER_BLADE && ei % NENGINES == ENGI_DIGITAL) {   /* DIGITAL (retired): its first preset, as FM6 */
         fm4_load_preset(t, 0);
         return;
     }
@@ -1337,7 +1361,7 @@ static void gb_scene_load(uint32_t s)
     ui.force = 1;
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: no scenes. Power-on is Felucca's own four parts (engines.c TRK_DEF: ANALOG ACID, FM6 PAD, and ESPER's: TRIO
  * SYNC LEAD for LOFI PULSE LD, LOFI not offered; the DRUMX kit on T4, the drum track), empty patterns, every global at
  * its default (main.c felucca_init) */
@@ -1369,7 +1393,7 @@ static void esper_power_on(void)
 /* switch engine (its defaults + first preset) and say so */
 static void select_engine(uint32_t e)
 {
-#if BOARD_SMK37
+#if ESPER
     if (!esper_eng_allowed(song.sel, e)) {       /* ESPER: T4 the drums, T1..T3 everything else */
         ui_message(song.sel % NTRK == ESPER_DRUM_TRK ? "T4 IS THE DRUM TRACK" : "DRUMS ARE ON T4");
         return;
@@ -1380,7 +1404,7 @@ static void select_engine(uint32_t e)
     ui.force = 1;
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: the drum track's rule kept, every UI pass (ui_input): whatever brought a track the wrong engine (a project or
  * a backup from before, a user preset, undo, the editor) is put back at once: T4 not on DRUM gets DRUM's first kit,
  * a DRUM on T1..T3 that track's power-on engine (engines.c TRK_DEF: none of them DRUM). Its pattern is cleared: a
@@ -1530,7 +1554,7 @@ static void preset_go(uint32_t n)                    /* load list index n into t
     if (e == NENGINES) {
         up_load(k);
     } else {
-#if BOARD_SMK37
+#if ESPER
         if (e != TSEL->eng_req) {                    /* ESPER: no ENGINE message over the preset's name (the pop-up
                                                       * list shows the engine: esper_ring.c esper_list) */
             if (!esper_eng_allowed(song.sel, e))

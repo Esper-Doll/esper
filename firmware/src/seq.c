@@ -720,7 +720,7 @@ static void key_off_from(track_t *t, const uint8_t *chord, uint8_t *chn)
     }
 }
 static void key_off(uint32_t k, track_t *t) { key_off_from(t, kb_chord[k], &kb_chn[k]); }
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: the pads and the keys' track. The UI (ui_input.c esper_tracks) sets which track the drums are (esper_drum_t:
  * the first DRUM track, ESPER_NO_DRUM none), which the keys play (esper_play_t: the last melodic track selected) and
  * what the pads are (esper_pad_mode):
@@ -736,6 +736,11 @@ static void key_off(uint32_t k, track_t *t) { key_off_from(t, kb_chord[k], &kb_c
 static volatile uint8_t esper_pad_mode, esper_drum_t = ESPER_NO_DRUM, esper_play_t;
 static volatile uint8_t esper_dk_page;            /* the drum editor shown (the UI's): 1 DRUM LAYER (the pads pick the
                                                    * side too), 2 DRUM PART / MIX; 0 none */
+/* the track key k plays: the edit track on the SEQ pages and in the grids (the keys enter its steps), else the last
+ * melodic track selected */
+static uint32_t esper_key_trk(void) { return song.seq_mode || song.grid ? song.sel : esper_play_t % NTRK; }
+#endif
+#if BOARD_SMK37
 static volatile uint8_t esper_pad_cnt[SMK_NPAD];
 static uint8_t esper_pchord[SMK_NPAD][CHORD_MAX], esper_pchn[SMK_NPAD], esper_ptrk[SMK_NPAD];
 static uint32_t esper_pprev;
@@ -774,9 +779,6 @@ static void esper_pads_block(void)
         }
     }
 }
-/* the track key k plays: the edit track on the SEQ pages and in the grids (the keys enter its steps), else the last
- * melodic track selected */
-static uint32_t esper_key_trk(void) { return song.seq_mode || song.grid ? song.sel : esper_play_t % NTRK; }
 #endif
 
 /* GHOULBOX 2.1: HOME > KEYS. SPLIT: key k below the KSPLIT key plays KTRK instead of the selected track; LAYER: every
@@ -1035,7 +1037,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     uint32_t len = t->p[P_SLEN] ? (uint32_t)t->p[P_SLEN] : 1u;
     uint32_t next_tie = seq_steps(t)[(idx + 1u) % len].time == ST_TIE;
     uint32_t hits = step_ratchet(s);
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: a step slid into: the notes it shares with what is held go on, not struck again (EUCLID's DRONE, held over
      * the loop; a chord lane's tone in the middle of a held note: esper_gen.c) */
     uint32_t tie_in = slide_in && !ENGINES[eng_idx(t->eng_req)]->oneshot;    /* (a slide into the same note: a tie, as a 303's; never a kit) */

@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
  * SMK-37 Pro port: Copyright (C) 2026 M. Geisler (genkigenki/makkuro)
  * ESPER: GPL-3.0-only */
-/* ESPER (SMK-37 Pro): the page as a ring of 8 knobs, red and black, pixel art. Included by ui_draw.c (BOARD_SMK37).
+/* ESPER (SMK-37 Pro): the page as a ring of 8 knobs, red and black, pixel art. Included by ui_draw.c (ESPER).
  *
  *   - the knobs: K1..K8 clockwise round a clock face, K1 at 12 o'clock, K8 at 10:30 (ESPER_POS); each a quiet circle
  *     (no fill: the star and the rings show through) with its name (Jacquard 12, title case) and value (Pixelify Sans),

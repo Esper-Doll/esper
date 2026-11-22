@@ -24,7 +24,7 @@ static const param_desc_t *analog_desc(const track_t *t, uint32_t k)
     return 0;
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* ESPER (2026-11-22): TYPE LADDER (P_FTYPE): a transistor ladder, four one-pole low-passes in a row (24 dB an octave)
  * and the fourth fed back to the first, after Zavalishin's zero-delay feedback (the loop solved each sample: in tune,
  * stable up to self-oscillation, RES 100 % just over k = 4). The input to the ladder saturates (tanh: the transistors'),
@@ -96,7 +96,7 @@ static __attribute__((noinline)) void analog_render_x(track_t *t, voice_t *v, in
     uint32_t ph0 = v->ph[0], ph1 = v->ph[1], inc1 = m->inc, inc2;
     int32_t ic1 = v->s[0], ic2 = v->s[1], nst = v->s[2];
     int32_t jl = v->s[3];                             /* SYNC: 1 + the step of a restart a sample ago (16 bits), 0 none */
-#if BOARD_SMK37
+#if ESPER
     int32_t lad = p[P_FTYPE] == 1, ls[4] = {v->s[0], v->s[1], v->s[4], v->s[5]};
     ladder_t lc;
     if (lad)
@@ -135,7 +135,7 @@ static __attribute__((noinline)) void analog_render_x(track_t *t, voice_t *v, in
         s = mulq15(a, m1) + mulq15(b, m2);
         if (nz)
             s += mulq15((int32_t)(noise32(&nst) >> 17) - 16384, nz);
-#if BOARD_SMK37
+#if ESPER
         if (lad) {                                    /* (the LADDER: DRV inside it) */
             s = soft_knee(ladder_lp(&lc, s >> 1, ls), 16000) << 1;
             out[i] += voice_amp(s, m, i) << 1;
@@ -153,7 +153,7 @@ static __attribute__((noinline)) void analog_render_x(track_t *t, voice_t *v, in
     v->s[1] = ic2;
     v->s[2] = nst;
     v->s[3] = jl;
-#if BOARD_SMK37
+#if ESPER
     if (lad)
         v->s[0] = ls[0], v->s[1] = ls[1], v->s[4] = ls[2], v->s[5] = ls[3];
 #endif
@@ -178,7 +178,7 @@ static void analog_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, cons
     int32_t nz = noise * 200, drv = p[P_E6];
     uint32_t ph0 = v->ph[0], ph1 = v->ph[1];                  /* state in locals: out[] may alias v->s[] */
     int32_t ic1 = v->s[0], ic2 = v->s[1], nst = v->s[2];
-#if BOARD_SMK37
+#if ESPER
     int32_t lad = p[P_FTYPE] == 1, ls[4] = {v->s[0], v->s[1], v->s[4], v->s[5]};
     ladder_t lc;
     if (lad)
@@ -214,7 +214,7 @@ static void analog_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, cons
         s = mulq15(a, m1) + mulq15(b, m2);
         if (nz)
             s += mulq15((int32_t)(noise32(&nst) >> 17) - 16384, nz);
-#if BOARD_SMK37
+#if ESPER
         if (lad) {                                    /* (the LADDER: DRV inside it) */
             int32_t y = ladder_lp(&lc, s >> 1, ls), a = y < 0 ? -y : y;
             if (a > 16000)
@@ -241,7 +241,7 @@ static void analog_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, cons
     v->s[0] = ic1;
     v->s[1] = ic2;
     v->s[2] = nst;
-#if BOARD_SMK37
+#if ESPER
     if (lad)
         v->s[0] = ls[0], v->s[1] = ls[1], v->s[4] = ls[2], v->s[5] = ls[3];
 #endif
@@ -266,7 +266,7 @@ static const preset_t ANALOG_PRESETS[] = {
     {"WAR HORN", {0, 6, 64, 0, 30, 18, 12, 64}, {45, 80, 105, 70}, 40, 0, FX(5, 20, 15, 85), PAT(4)},
     {"DIRGE BASS", {1, 0, 0, 0, 34, 10, 20, 32}, {10, 80, 110, 60}, 15, 1, FX(10, 0, 0, 40), PAT(8)},
     /* GHOULBOX end */
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"COLDWAVE", {1, 0, 0, 0, 40, 60, 50, 64}, {0, 55, 30, 25}, 34, 1, FX(10, 0, 20, 10), PAT(4), XP(P_ITYPE, 55, P_ED_FX, 12, P_IC, 0, P_IMIX, 90)},

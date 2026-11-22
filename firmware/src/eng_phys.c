@@ -232,7 +232,7 @@ static const preset_t PHYS_PRESETS[] = {
     {"DUNGEON HARP", {3, 4, 50, 80, 70, 127, 0, 0}, {0, 100, 127, 90}, 0, 0, FX(0, 20, 20, 95), PAT(3)},
     {"GURDY DRONE", {3, 1, 70, 95, 80, 127, 110, 0}, {30, 100, 127, 90}, 0, 0, FX(5, 10, 0, 90), PAT(5)},
     /* GHOULBOX end */
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"BONE MARIMBA", {0, 116, 44, 62, 24, 90, 0, 30}, {0, 90, 127, 60}, 0, 0, FX(0, 0, 25, 60), XP(P_ITYPE, 40, P_ED_FX, 12, P_IA, -36, P_IB, 45)},

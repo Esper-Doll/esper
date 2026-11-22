@@ -4,7 +4,7 @@
  * ESPER (SMK-37 Pro, phase 2): DRUM is DRUM-X, the drum engine of JIANT FM by juanjiant-bit
  * (https://github.com/juanjiant-bit/JIANT, GPL-3.0-only: drumx_voice.c as written, its factory kits), wrapped the way
  * Skiff (https://github.com/illuminus5/skiff, GPL-3.0-only, eng_drumx.c) wraps it for a plain Felucca tree. The FM-1
- * build keeps Felucca's DRUM (eng_drum.c, drum_voice.c): engines.c picks this file for BOARD_SMK37 only.
+ * build keeps Felucca's DRUM (eng_drum.c, drum_voice.c): engines.c picks this file for ESPER only.
  *
  * DRUM-X (drumx_voice.c, after Sonic Charge's Microtonic): 8 lanes, KICK SNARE CLAP HAT CL HAT OP TOM RIM BELL, each a
  * synthesized sound with two patches A and B and a MORPH between them. A track's KIT (P_E0) picks one of the factory

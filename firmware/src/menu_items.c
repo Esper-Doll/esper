@@ -56,13 +56,13 @@ static const uint8_t MI_TAB[MI_COUNT] = {
 #define TUNE_N 101u
 typedef char mtab_fits_ui[sizeof ui.menu_row >= MTAB_COUNT ? 1 : -1];   /* (ui.c: the row last picked per tab) */
 /* COLOR's values: the palettes (ESPER: its themes, gfx.c ESPER_THEMES) */
-#if BOARD_SMK37
+#if ESPER
 #define MI_NCOLOR ESPER_NTHEME
 #else
 #define MI_NCOLOR NPALETTES
 #endif
 /* ESPER: no SCENE row (no scenes: ui.c esper_power_on). It is SYSTEM's first row, so the tab's others stay together */
-#if BOARD_SMK37
+#if ESPER
 #define MI_SHOWN(i) ((i) != MI_SCENE)
 #else
 #define MI_SHOWN(i) 1
@@ -189,7 +189,7 @@ static const char *menu_vname(uint32_t row, uint32_t v)
     if (f)
         return f->name[v & 1u];
     switch (row) {
-#if BOARD_SMK37
+#if ESPER
     case MI_COLOR: return ESPER_THEMES[v % ESPER_NTHEME].name;
 #else
     case MI_COLOR: return UI_PALETTES[v % NPALETTES].name;

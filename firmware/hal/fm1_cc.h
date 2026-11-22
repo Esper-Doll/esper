@@ -17,6 +17,15 @@
 /* SMK_MODEL: the model name the SMK build reports (its identity, its update loader's): the SMK-37 Pro,
  * SMK-37 Elite and MKE-P37 are the same keyboard under three names, and M-Vave's updater only takes a
  * unit's own factory package. build.py sets it from MODEL=elite / mke. */
+/* ESPER: ESPER's controls, look and sounds (the SMK-37 Pro's, or the FM-1's with ESPER=1: build.py BOARD=esperfm1).
+ * BOARD_SMK37 stays the SMK hardware alone (its panel, pads, faders, wheels, flash map); ESPER_BLADE the BLADE engine
+ * (engine 1; the SMK only for now) */
+#ifndef ESPER
+#define ESPER BOARD_SMK37
+#endif
+#ifndef ESPER_BLADE
+#define ESPER_BLADE BOARD_SMK37
+#endif
 #if BOARD_SMK37 && !defined(SMK_MODEL)
 #define SMK_MODEL "SMK-37 Pro"
 #endif

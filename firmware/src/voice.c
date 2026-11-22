@@ -382,7 +382,7 @@ static void mono_remove(track_t *t, uint32_t note)
     t->nmono = (uint8_t)k;
 }
 
-#if BOARD_SMK37
+#if ESPER
 static volatile uint8_t esper_non[NTRK];                /* ESPER: each track's note-ons, counted (esper_scene.c) */
 #endif
 static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
@@ -390,7 +390,7 @@ static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
     uint32_t any = 0, i, mode = trk_vmode(t);
     if (t->p[P_MUTE])
         return;
-#if BOARD_SMK37
+#if ESPER
     esper_non[(uint32_t)(t - trk) % NTRK]++;
 #endif
     if (t->xf_on || t->eng_req != t->engine) {          /* engine switch under way: after the fade */

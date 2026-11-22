@@ -11,7 +11,7 @@
  * that runs on across notes and switches stays outside (WHEEL's wheels, GRAIN's random numbers).
  * Sized by the largest, PHYS (3 x SYMP's slot); an engine that needs more than ENG_MEM_PART grows it for
  * every part (x NPART of the pool). Zero-initialised pool section: main.c fm1_cstart clears it. */
-#if BOARD_SMK37
+#if ESPER_BLADE
 #define ENG_MEM_PART 14080u                 /* (ESPER: BLADE's four guitars, three strings each) */
 #else
 #define ENG_MEM_PART 12888u
@@ -30,14 +30,14 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #include "eng_lofi.c"
 #include "eng_sample.c"
 #include "eng_formant.c"
-#if BOARD_SMK37
+#if ESPER_BLADE
 #include "eng_blade.c"          /* ESPER: BLADE (engine 1; after FORMANT: its resonator, fmt_ratio) */
 #endif
 #include "eng_trio.c"
 #include "eng_wheel.c"
 #include "eng_grain.c"
 #include "eng_phys.c"           /* PHYS: DaisySP physical models (phys_dsp.c, MIT) */
-#if BOARD_SMK37
+#if ESPER
 #include "eng_drumx.c"          /* ESPER: DRUM is JIANT's DRUM-X (drumx_voice.c) */
 #else
 #include "eng_drum.c"           /* DRUM: the 8-lane kit (drum_voice.c) */
@@ -52,9 +52,9 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #include "eng_slice.c"
 #endif
 #include "eng_gurdy.c"          /* GURDY (GHOULBOX): the hurdy-gurdy */
-#if BOARD_SMK37
+#if ESPER
 #include "eng_speak.c"          /* ESPER: VOICE, it talks (engine 13, SLICE's reserved place) */
-#if BOARD_SMK37
+#if ESPER
 #include "eng_solmi.c"          /* ESPER: SOLMIZED, it sings the notes' names (engine 3, LOFI's place) */
 #endif
 #endif
@@ -64,14 +64,14 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_ANALOG,                 /* 0 */
 #if FELUCCA_FM4
     &ENG_DIGITAL,                /* 1 (ENGI_DIGITAL) */
-#elif BOARD_SMK37
+#elif ESPER_BLADE
     &ENG_BLADE,                  /* 1: ESPER (2026-11-22): BLADE (DIGITAL's place: ESPER never offered it; nothing
                                   * converts an engine-1 sound to FM6 here, eng_blade.c) */
 #else
     &ENG_FM4_GONE,               /* 1: reserved (DIGITAL, retired: its sounds convert to FM6, fm4_convert.c) */
 #endif
     &ENG_PHASE,                  /* 2 */
-#if BOARD_SMK37
+#if ESPER
     &ENG_SOLMI,                  /* 3: ESPER (2026-11-21): SOLMIZED (LOFI's place: ESPER never offered LOFI; a LOFI
                                   * sound a project or a user preset holds sings) */
 #else
@@ -88,7 +88,7 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_FM6,                    /* 12 (ENGI_FM6) */
 #if FELUCCA_SLICE
     &ENG_SLICE,                  /* 13 (ENGI_SLICE) */
-#elif BOARD_SMK37
+#elif ESPER
     &ENG_SPEAK,                  /* 13: ESPER (2026-11-21): VOICE, the speaking one (SLICE's place, never offered here) */
 #else
     &ENG_FM4_GONE,               /* 13: reserved (FELUCCA_SLICE=0: no SLICE; never offered, eng_ok) */
@@ -155,8 +155,11 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_FM4
     1,                           /* DIGITAL */
 #endif
-#if BOARD_SMK37
-    1, 2, 4, 13, 5, 3, 6, 7, 8, 9,   /* BLADE PHASE SAMPLE VOICE CHOIR SOLMIZED TRIO WHEEL GRAIN PHYS (ESPER: SOLMIZED in LOFI's
+#if ESPER
+#if ESPER_BLADE
+    1,                           /* BLADE */
+#endif
+    2, 4, 13, 5, 3, 6, 7, 8, 9,   /* BLADE PHASE SAMPLE VOICE CHOIR SOLMIZED TRIO WHEEL GRAIN PHYS (ESPER: SOLMIZED in LOFI's
                                   * place, TRIO the chip voice) */
 #else
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS (SAMPLE: GHOULBOX 1.1's CC0 sets) */
@@ -173,7 +176,7 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 static const struct { uint8_t e; const char *name; } GB_HIDDEN[] = {
     {0, "SAW LEAD"}, {0, "SQR BASS"}, {0, "ACID"}, {0, "SINE KEY"}, {0, "RAVE"}, {0, "PLUCK"}, {0, "BRASS"},
     {2, "BRASS"}, {2, "ORGAN"}, {2, "RESO"}, {2, "BELL"}, {2, "WIRE"},
-#if !BOARD_SMK37
+#if !ESPER
     {3, "PULSE LD"}, {3, "WAVE BASS"}, {3, "ARP 8BIT"}, {3, "WAVE LEAD"}, {3, "STEP LEAD"},
 #endif
     {4, "PIANO"}, {4, "FLUTE"}, {4, "SAX"},
@@ -183,15 +186,15 @@ static const struct { uint8_t e; const char *name; } GB_HIDDEN[] = {
     {8, "GLITCH"}, {8, "SHIMMER"},
     {9, "BELL TREE"}, {9, "MARIMBA"}, {9, "PLUCK"}, {9, "BOWED METAL"}, {9, "KALIMBA"}, {9, "HAND DRUM"}, {9, "TOMS"},
     {9, "DRONE STRING"}, {9, "HARP"},
-#if !BOARD_SMK37
+#if !ESPER
     {10, "DRUM KIT"},                       /* (ESPER: DRUM-X's first kit is DRUMX, browsed) */
 #endif
     {11, "WIND"}, {11, "RAIN"}, {11, "ARCADE"}, {11, "METAL"},
     {12, "TINE EP"}, {12, "FM BASS"}, {12, "BRASS"}, {12, "MARIMBA"}, {12, "ORGAN"}, {12, "PLUCK"},
-#if !BOARD_SMK37
+#if !ESPER
     {13, "CHOP"}, {13, "STUTTER"},
 #endif
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): the stock names left among the goth ones, for the groovebox's own (each engine's last) */
     {0, "SOFT PAD"}, {0, "PWM STR"}, {0, "STRINGS"}, {0, "WIND"}, {0, "SUB BASS"}, {2, "STRING"},
     {5, "CHOIR AAH"}, {6, "CHIP CHOIR"}, {7, "FULL ORGAN"}, {7, "SOFT FLUTE"}, {8, "CLOUD PAD"},
@@ -201,7 +204,7 @@ static const struct { uint8_t e; const char *name; } GB_HIDDEN[] = {
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
  * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
-static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || BOARD_SMK37 || e != ENGI_DIGITAL) && (FELUCCA_SLICE || BOARD_SMK37 || e != ENGI_SLICE); }
+static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || ESPER_BLADE || e != ENGI_DIGITAL) && (FELUCCA_SLICE || ESPER || e != ENGI_SLICE); }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {
@@ -212,7 +215,7 @@ static uint32_t eng_rank(uint32_t e)
         ;
     return n < NENG_SHOWN ? n : 0u;
 }
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: track 4 is the drum track: DRUM only, and DRUM nowhere else (the engine lists, the presets, the user presets
  * of each; ui.c esper_drum_rule puts back whatever a project, a user preset, undo or the editor brings) */
 #define ESPER_DRUM_TRK 3u
@@ -223,7 +226,7 @@ static int esper_eng_allowed(uint32_t tr, uint32_t e)
 #endif
 static uint32_t eng_step(uint32_t e, int32_t dir)
 {
-#if BOARD_SMK37
+#if ESPER
     uint32_t n;
     for (n = 0; n < NENG_SHOWN; n++) {           /* (the next one the selected track may play) */
         e = eng_vis((eng_rank(e % NENGINES) + (dir > 0 ? 1u : NENG_SHOWN - 1u)) % NENG_SHOWN);
@@ -301,7 +304,7 @@ static const struct {
 #define NPATTERNS (sizeof PATTERNS / sizeof PATTERNS[0])
 
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
-#if BOARD_SMK37                  /* (ESPER: engine 3 is SOLMIZED: TRIO's SYNC LEAD, as ESPER's power-on) */
+#if ESPER                  /* (ESPER: engine 3 is SOLMIZED: TRIO's SYNC LEAD, as ESPER's power-on) */
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {6, 2, 0}, {ENGI_DRUM, 0, 0}};
 #else
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,

@@ -463,7 +463,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         break;
     }
     case ED_INFO:
-#if BOARD_SMK37
+#if ESPER
         ed_str("FELUCCA " FELUCCA_VERSION " ESPER " ESPER_VERSION, 24);   /* (the installer page wants "FELUCCA " first) */
 #else
         ed_str("FELUCCA " FELUCCA_VERSION " GB" GHOULBOX_VERSION, 24);   /* (the installer page wants "FELUCCA " first) */
@@ -562,7 +562,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             return;
         ed_load_before(&b);
 #if !FELUCCA_FM4
-        if (!BOARD_SMK37 && a[0] == ENGI_DIGITAL)          /* a DIGITAL preset (retired): its sound, as FM6 */
+        if (!ESPER_BLADE && a[0] == ENGI_DIGITAL)          /* a DIGITAL preset (retired): its sound, as FM6 */
             fm4_load_preset(TSEL, a[1]);
         else
 #endif

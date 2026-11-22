@@ -425,7 +425,7 @@ static const preset_t FM6_PRESETS[] = {
     {"LOFI FLUTE", {0, 0, 0, 0, 0, 0, 15, 12}, {0, 0, 127, 0}, 0, 1, FX(0, 30, 25, 95), PAT(15)},
     {"PIPE ORGAN", {0, 0, 0, 0, 0, 0, 0, 13}, {0, 0, 127, 0}, 0, 0, FX(0, 10, 0, 110), PAT(14)},
     {"TUBA", {0, 0, 0, 0, 0, 0, 0, 14}, {0, 0, 127, 0}, 0, 1, FX(0, 0, 0, 70), PAT(8)},
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"DEAD BELL", {0, 3, 10, 0, 0, 0, 0, 1}, {0, 0, 127, 0}, 0, 0, FX(0, 10, 40, 100), XP(P_ITYPE, 25, P_IC, 100, P_IA, 26, P_IB, 96)},

@@ -34,13 +34,13 @@ static const char *const N_MIDI_INPUT[] = {"USB", "TRS"};
 static const char *const N_ROUTE[] = {"CH1-4", "SEL", "CH5-8", "CH9-12", "CH13-16"};
 static const char *const N_NOTE[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const N_DASH[] = {"--"};
-#if BOARD_SMK37
+#if ESPER
 static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL", "TUBE", "STRING"};   /* (ESPER: + the waveguides) */
 #else
 static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL"};   /* G_RTYPE: the reverb bus's model (fx.c) */
 #endif   /* G_RTYPE: the reverb bus's model (fx.c) */
 static const char *const N_GO[] = {"--", "GO"};
-#if BOARD_SMK37
+#if ESPER
 static const char *const N_CTYPE[] = {"CHOR", "FLANG", "ENSEM"};   /* ESPER: G_CTYPE (fx.c fx_buses; a value's 5 letters) */
 #endif
 static const char *const N_SLCR[] = {"OFF", "GATE", "STUT"};             /* SL_OFF .. SL_STUT (slicer.c) */
@@ -57,10 +57,10 @@ static const char *const N_KOCT[] = {"-2", "-1", "0", "+1", "+2"};
 static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", "MODW", "AT", "EXPR", "S&H", "SLEW"};
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "DIST", "CHO", "DLY", "REV", "RATE",
                                      "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "DEPTH"};
-#if BOARD_SMK37
+#if ESPER
 static const char *const N_FTYPE[] = {"SVF", "LADDER"};   /* ESPER: ANALOG's filter (P_FTYPE) */
 #endif
-static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : BOARD_SMK37 ? "BLADE" : "-", "PHASE", BOARD_SMK37 ? "SOLMIZED" : "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS",
+static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : ESPER_BLADE ? "BLADE" : "-", "PHASE", ESPER ? "SOLMIZED" : "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS",
                                              "DRUM", "NOISE", "FM6",
                                              FELUCCA_SLICE ? "SLICE" : "-", "GURDY",
 };
@@ -77,7 +77,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ED_FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
     [P_ED_PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
     [P_ED_SHP] = PD("SHP", F_BIPCT, -64, 63, 0),
-#if BOARD_SMK37
+#if ESPER
     [P_ED_FX] = PD("BIAS", F_BIPCT, -64, 63, 0),   /* ESPER: FOLD's BIAS (fx.c track_fold; nothing read P_ED_FX) */
 #else
     [P_ED_FX] = PD("FX", F_BIPCT, -64, 63, 0),
@@ -106,7 +106,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_SDIV] = PE("DIV", N_DIV, 2),
     [P_SSWING] = PD("SWG", F_PCT, 0, 100, 0),
     [P_SGATE] = PD("GATE", F_PCT, 1, 127, 64),
-#if BOARD_SMK37
+#if ESPER
     [P_DIST] = PD("DST", F_PCT, 0, 190, 0),        /* ESPER: past 100 % (fx.c track_dist); a user preset keeps a byte */
 #else
     [P_DIST] = PD("DST", F_PCT, 0, 127, 0),
@@ -152,13 +152,13 @@ static const param_desc_t TP[P_COUNT] = {
     [P_LPOL] = PE("POL", N_LPOL, 0),
     [P_SQNT] = PE("QNTZ", N_ONOFF, 1),            /* ON: every step on its start, as before 1.2 */
     [P_SPRD] = PD("SPRD", F_PCT, 0, 127, 0),      /* #148: 0 = every voice on PAN, as before (fx.c mix_spread) */
-#if BOARD_SMK37
+#if ESPER
     [P_ITYPE] = PD("FOLD", F_PCT, 0, 190, 0),     /* ESPER: the FOLD insert, after DIST (fx.c track_fold): Felucca 1.5's
                                                     * INSERT ids, reserved, their stored defaults FOLD 0 (off), MIX 127 */
 #else
     [P_ITYPE] = PD("-", F_INT, 0, 8, 0),          /* GHOULBOX: Felucca 1.5's, reserved: its ranges and defaults */
 #endif
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: the FOLD ring's (fx.c track_fold); a project stored before them (no mark: project.c proj_fold_get) loads
      * these three at their defaults, whatever Felucca 1.5's reserved defaults left there */
     [P_IA] = PD("BODY", F_BIPCT, -64, 63, 0),      /* a waveguide after the fold: - a TUBE, + a STRING; how long it rings */
@@ -171,12 +171,12 @@ static const param_desc_t TP[P_COUNT] = {
     [P_IB] = PD("-", F_INT, 0, 127, 96),
     [P_IC] = PD("-", F_INT, 0, 127, 96),
 #endif
-#if BOARD_SMK37
+#if ESPER
     [P_IMIX] = PD("MIX", F_PCT, 0, 127, 127),      /* ESPER: FOLD's dry / wet */
 #else
     [P_IMIX] = PD("-", F_INT, 0, 127, 127),
 #endif
-#if BOARD_SMK37
+#if ESPER
     [P_FTYPE] = PE("TYPE", N_FTYPE, 0),           /* ESPER: ANALOG's filter, SVF or LADDER (eng_analog.c ladder_lp) */
 #else
     [P_FTYPE] = PD("-", F_INT, 0, 2, 0),
@@ -190,32 +190,32 @@ static const param_desc_t GP[G_COUNT] = {
     [G_SWING] = PD("SWG", F_PCT, 0, 100, 0),
     [G_CLOCK] = PE("CLK", N_CLOCK, 0),
     [G_TUNE] = PD("TUNE", F_INT, -50, 50, 0),     /* cents; edited on MENU > AUDIO TUNE (1.2: menu_items.c MI_TUNE) */
-#if BOARD_SMK37
+#if ESPER
     [G_DTIME] = PD("TIME", F_DTIME, 0, 127, 40),   /* ESPER (2026-11-21): continuous, 1/16 .. 1/1 and past (dtime_r14);
                                                     * a project from before converts (project.c proj_dtime_old) */
 #else
     [G_DTIME] = PE("TIME", N_DIV, 1),
 #endif
-#if BOARD_SMK37
+#if ESPER
     [G_DFDBK] = PD("FDBK", F_PCT, 0, 160, 60),     /* ESPER: past 100 % (127), runaway (fx.c fx_buses) */
 #else
     [G_DFDBK] = PD("FDBK", F_PCT, 0, 120, 60),
 #endif
-#if BOARD_SMK37
+#if ESPER
     [G_DCOLOR] = PD("COLOR", F_PCT, 0, 127, 70),
     [G_DMIX] = PD("LEVEL", F_PCT, 0, 127, 90),     /* ESPER: what it is, the echoes' return (the dry never goes through) */
 #else
     [G_DCOLOR] = PD("COLR", F_PCT, 0, 127, 70),
     [G_DMIX] = PD("MIX", F_PCT, 0, 127, 90),
 #endif
-#if BOARD_SMK37
+#if ESPER
     [G_RSIZE] = PD("SIZE", F_PCT, 0, 160, 90),     /* ESPER: past 100 %: TUBE / STRING self-oscillate (fx.c rev_wave);
                                                     * ROOM, SPRING and HALL stay at their 127 (REV_SIZE) */
 #else
     [G_RSIZE] = PD("SIZE", F_PCT, 0, 127, 90),
 #endif
     [G_RDAMP] = PD("DAMP", F_PCT, 0, 127, 60),
-#if BOARD_SMK37
+#if ESPER
     [G_CRATE] = PD("RATE", F_LFOHZ, 0, 127, 40),   /* ESPER: CHORUS's own ring: the names in full */
     [G_CDEPTH] = PD("DEPTH", F_PCT, 0, 127, 60),
 #else
@@ -244,12 +244,12 @@ static const param_desc_t GP[G_COUNT] = {
     /* inert: they set the GM drum part (level, reverb send), which is gone (drums are the DRUM engine
      * on any part). On no page; kept so the ids and G_COUNT, which the project format and the
      * editor protocol depend on, do not move */
-#if BOARD_SMK37
+#if ESPER
     [G_TAPE] = PD("TAPE", F_PCT, 0, 190, 0),       /* GHOULBOX: the mix through a worn cassette (tape.c; ESPER: to 150 %) */
 #else
     [G_TAPE] = PD("TAPE", F_PCT, 0, 127, 0),       /* GHOULBOX: the mix through a worn cassette (tape.c) */
 #endif
-#if BOARD_SMK37
+#if ESPER
     [G_CRSH] = PD("CRSH", F_PCT, 0, 190, 0),       /* .. and a cheap sampler's bits and rate (ESPER: to 150 %, tape.c) */
 #else
     [G_CRSH] = PD("CRSH", F_PCT, 0, 127, 0),       /* .. and a cheap sampler's bits and rate */
@@ -260,7 +260,7 @@ static const param_desc_t GP[G_COUNT] = {
     [G_KTRK] = PE("TRK", N_KTRK, 3),               /* (T4: every scene's drone or drums) */
     [G_KSPLIT] = PE("SPLT", N_KSPLIT, 4),          /* (C4: F3..B3 below, seven keys) */
     [G_KOCT] = PE("OCT", N_KOCT, 2),               /* (0) */
-#if BOARD_SMK37
+#if ESPER
     [G_RTUNE] = PD("TUNE", F_INT, 0, 127, 64),     /* ESPER: the waveguides' pitch (fx.c rev_wave; 64: ~190 Hz) */
     [G_DWOW] = PD("WOW", F_PCT, 0, 127, 0),        /* ESPER: DELAY 2: the echoes' pitch wobbling, a worn tape's */
     [G_DTHIN] = PD("THIN", F_PCT, 0, 127, 0),      /* .. a low cut in the loop: each echo thinner */
@@ -381,7 +381,7 @@ static int32_t param_turn(const param_desc_t *d, int32_t v, int32_t steps)
     return enum_step(d, v, clamp(v + steps, d->min, d->max));
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* ESPER (2026-11-21): DELAY's TIME, 0..127 without steps: a quarter x 2^((v - 64) / 24) (24 steps an octave of time:
  * 16 a 1/16, 40 a 1/8, 64 a 1/4, 88 a 1/2, 112 a 1/1; a dotted value 10 steps over its note, a triplet 14 under),
  * the note values exactly (and named), the rest between them as smooth as the knob turns */
@@ -415,7 +415,7 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
     *unit = "";
     fmt_named = d->fmt == F_ENUM;
     switch (d->fmt) {
-#if BOARD_SMK37
+#if ESPER
     case F_DTIME: {                                 /* ESPER: a note value's name, or its length at the tempo */
         int32_t i = dtime_named(v);
         uint32_t q10 = 600000u / (uint32_t)(song.g[G_BPM] > 0 ? song.g[G_BPM] : 120);   /* (a quarter, 0.1 ms: 32 bits,
@@ -563,7 +563,7 @@ static const page_t PAGES[] = {
     {"MOD", FAM_LFO, SC_TRACK, GR_MOD, {0xFF, P_M1SRC, P_M1DST, P_M1AMT}},   /* KNOB 1: the slot (mod_ui_slot) */
     {"FX", FAM_FX, SC_TRACK, GR_FX, {P_DIST, P_CHOR, P_DLY, P_REV}},
     {"SLICER", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLPAT, P_SLRATE, P_SLDEPTH}},
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: the effects a ring each (8 knobs: a page and its partner, ui_input.c ESPER_PAIRS), with their scene in the
      * window (esper_scene.c): FOLD (fx.c track_fold), DELAY and REVERB (fx.c fx_buses, rev_bus). One layout for all
      * (2026-11-21), the top row the effect itself, the bottom row how it moves and sounds, the last knob what is heard:
@@ -593,7 +593,7 @@ static const page_t PAGES[] = {
                                                                               * GHOULBOX: KNOB 3 TEMP */
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-22): ANALOG's own (ui.c page_visible): its FLT page CUT RES DRV TYPE in EDIT 2's place (EDIT 1's
      * partner, ui_input.c esper_pair), and the FILTER page: KTR, ENV and LFO into the filter */
     {"FLT", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_FTYPE}},
@@ -601,7 +601,7 @@ static const page_t PAGES[] = {
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: the drum track's struck lane (the last pad), patch A and B, 8 knobs each on the ring (ui_drumx.c) */
     {"DRUM LAYER", FAM_EDIT, SC_TRACK, GR_DXA, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"DRUM LAYER 2", FAM_EDIT, SC_TRACK, GR_DXA2, {0xFF, 0xFF, 0xFF, 0xFF}},
@@ -620,7 +620,7 @@ static const page_t PAGES[] = {
     {"OP4 ENV", FAM_EDIT, SC_TRACK, GR_ADSR, {P_FM4_ATK, P_FM4_DEC, P_FM4_SUS, P_FM4_REL}},
     {"OP LEVEL", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_LEVEL, P_FM2_LEVEL, P_FM3_LEVEL, P_FM4_LEVEL}},
     {"VOICE", FAM_EDIT, SC_TRACK, GR_NONE, {P_VOICE, P_GLIDE, P_GLMODE, P_PRIO}},
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): one VOICE ring of 8: MUTE was the mixer's again (HOME's K8), so SPREAD (VOICE 3's one knob)
      * takes its place, beside the PAN it spreads the voices round */
     {"VOICE 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_ALLOC, P_DETUNE, P_SPRD, P_PAN}},
@@ -641,7 +641,7 @@ static const page_t PAGES[] = {
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: the generative pages, after JIANT's (esper_gen.c): MUTATE, every track's; EUCLID, the drum track's */
     {"MUTATE", FAM_SEQ, SC_TRACK, GR_MUT, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"EUCLID", FAM_SEQ, SC_TRACK, GR_EUC, {0xFF, 0xFF, 0xFF, 0xFF}},
@@ -674,7 +674,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     if (pg->graph == GR_MOD)                          /* SRC DST AMT of the slot shown */
         id += 3u * mod_ui_slot;
     *valp = &TSEL->p[id];
-#if BOARD_SMK37
+#if ESPER
     if (pg->fam == FAM_EDIT && pg->id[0] == P_E7 && (id == P_ED_FLT || id == P_LD_FLT)) {   /* ESPER: ANALOG's FILTER
                                                   * page: the filter's ENV and LFO (FLT on their own pages) */
         static param_desc_t fd[2];

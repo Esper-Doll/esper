@@ -42,7 +42,7 @@ static void tape_block(int32_t *l, int32_t *r, uint32_t n)
     }
     if (c) {                                            /* CRSH: hold every h-th sample, drop `sh` bits */
         uint32_t h = 1u + (((uint32_t)c * 6u) >> 7), sh = ((uint32_t)c * 10u) >> 7;
-#if BOARD_SMK37
+#if ESPER
         if (c > 127) {                                  /* ESPER: past 100 %: 7 .. 4 bits, 1/6 .. 1/12 of the rate */
             h = 6u + (uint32_t)(c - 127) * 6u / 63u;
             sh = 9u + (uint32_t)(c - 127) * 3u / 63u;
@@ -65,7 +65,7 @@ static void tape_block(int32_t *l, int32_t *r, uint32_t n)
         int32_t dw = t * t * 2, df = t * 3, drv = 4096 + t * 24, mk = (4096 << 12) / drv, kl = 28200 - t * 121;
         int32_t hz = (t * t) >> 6, d1, dd, d;
         uint32_t wow_inc = TP_WOW_INC;
-#if BOARD_SMK37
+#if ESPER
         int32_t dg, dgd, ylim;
         if (t > 127) {                                  /* ESPER: past 100 % (the line's swing is full at 127: the */
             int32_t o = t - 127;                        /* wow's depth stays, its speed and the rest go on) */
@@ -113,7 +113,7 @@ static void tape_block(int32_t *l, int32_t *r, uint32_t n)
                 s0 = b[(tp.w - di) & TP_MASK];
                 s1 = b[(tp.w - di - 1u) & TP_MASK];
                 y = s0 + (((s1 - s0) >> 1) * f >> 7);   /* (>> 1 first: |s| may reach 2^21) */
-#if BOARD_SMK37
+#if ESPER
                 y = ((softclip(((clamp(y, -ylim, ylim) >> 1) * drv) >> 12) * mk) >> 12) << 1;   /* (ESPER: ylim, drv's) */
 #else
                 y = ((softclip(((clamp(y, -(1 << 21), 1 << 21) >> 1) * drv) >> 12) * mk) >> 12) << 1;   /* the saturation */
@@ -121,19 +121,19 @@ static void tape_block(int32_t *l, int32_t *r, uint32_t n)
                 tp.lp1[k] += mulq15(y - tp.lp1[k], kl);     /* the high cut, two poles */
                 tp.lp2[k] += mulq15(tp.lp1[k] - tp.lp2[k], kl);
                 tp.hiss_lp[k] += ((((int32_t)((nz >> (16u * k)) & 0xFFFFu) - 32768) * hz >> 17) - tp.hiss_lp[k]) >> 1;
-#if BOARD_SMK37
+#if ESPER
                 ch[k][i] = mulq16(tp.lp2[k], (uint32_t)dg << 1) + tp.hiss_lp[k];   /* (ESPER: a dropout) */
 #else
                 ch[k][i] = tp.lp2[k] + tp.hiss_lp[k];
 #endif
             }
-#if BOARD_SMK37
+#if ESPER
             dg += dgd;
 #endif
             tp.w++;
         }
         tp.d_prev = d1;
-#if BOARD_SMK37
+#if ESPER
         tp.drop_g = dg;
 #endif
     }

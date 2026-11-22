@@ -564,7 +564,7 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
  * the motion icon in place of its own, in the theme colour; a long label moves it left, up to the card's edge;
  * a label with no room for it at all (or FELUCCA_ICONS=0): the label in the theme colour.
  * vc: the value's colour (T_THEME, T_DIM inactive, T_ACCENT the knob just turned) */
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: the ring (esper_ring.c) takes the cards' texts as draw_columns makes them: esper_cap on, draw_column stores
  * card c in esper_k[esper_base + c] and draws nothing */
 typedef struct { char label[8], val[8], unit[6]; int16_t ratio; uint16_t vc; uint8_t used; } esper_knob_t;
@@ -596,7 +596,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     const aafont_t *vf = &AF_M;
     uint32_t n, kn;
     int32_t kid = kc_tag(val, &kn);
-#if BOARD_SMK37
+#if ESPER
     if (esper_cap) {                                    /* ESPER: the ring's, not drawn here */
         esper_store(c, label, val, unit, vc, ratio);
         fmt_named = 0;
@@ -1034,7 +1034,7 @@ static void draw_columns(void)
         param_format(&TP[P_REV], t->p[P_REV], val, &unit);
         card_mot_of(&TSEL->p[P_REV]);
         draw_column(2, "REV", val, unit, VAL(2u), RATIO(&TP[P_REV], t->p[P_REV]), ICON_AUTO);
-#if BOARD_SMK37                                        /* ESPER: the DLY send in MUTE's place (ui_input.c tracks_edit) */
+#if ESPER                                        /* ESPER: the DLY send in MUTE's place (ui_input.c tracks_edit) */
         param_format(&TP[P_DLY], t->p[P_DLY], val, &unit);
         card_mot_of(&TSEL->p[P_DLY]);
         draw_column(3, "DLY", val, unit, VAL(3u), RATIO(&TP[P_DLY], t->p[P_DLY]), ICON_AUTO);
@@ -1095,7 +1095,7 @@ static void draw_columns(void)
         return;
     }
 #endif
-#if BOARD_SMK37
+#if ESPER
     if (cur_page()->graph == GR_MUT || cur_page()->graph == GR_EUC || cur_page()->graph == GR_EUC2) {   /* ESPER:
                                                           * MUTATE, EUCLID (esper_gen.c) */
         uint32_t g = cur_page()->graph;
@@ -1256,7 +1256,7 @@ static void draw_columns(void)
  * (settings_init before it) */
 static void draw_splash(void)
 {
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: the octagram, the name */
     static const int16_t P[8][2] = {{120, 30}, {184, 56}, {210, 120}, {184, 184}, {120, 210}, {56, 184}, {30, 120},
                                     {56, 56}};
@@ -1447,12 +1447,12 @@ static void draw_confirm(void)
 }
 
 /* the stored STYLE (ui_style: the menu, a settings import, a restore) into gfx.c's copy: the tokens again, all redrawn */
-#if BOARD_SMK37
+#if ESPER
 static uint16_t esper_tcol(uint32_t i);                 /* (esper_ring.c) */
 #endif
 static void style_apply(void)
 {
-#if BOARD_SMK37
+#if ESPER
     uint16_t ea = esper_tcol(song.sel % NTRK);
     if (ea == RGB(255, 32, 32))                         /* (the drums' red is the frame's: their accent a light coral) */
         ea = RGB(255, 150, 140);
@@ -1471,7 +1471,7 @@ static void style_apply(void)
     }
 }
 
-#if BOARD_SMK37
+#if ESPER
 #include "esper_ring.c"                                 /* ESPER: the 8 knobs on a ring */
 #endif
 static void ui_draw_page(uint32_t counting);
@@ -1540,7 +1540,7 @@ static void ui_draw_page(uint32_t counting)
         ui.page = (uint8_t)page_first(FAM_EDIT);
         page_entered();
     }
-#if BOARD_SMK37
+#if ESPER
     if (dh.on) {                                        /* ESPER: the idle dollhouse (esper_house.c) */
         esper_house_draw();
         ui.force = 0;

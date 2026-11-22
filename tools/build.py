@@ -58,9 +58,11 @@ SDK_SHA256 = {
 
 PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_9XY
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
-BOARD_PREFIX = {"fm1": "FM-1_9", "smk37": "SMK-37 Pro_9"}   # identity of a release build: prefix + X + Y
-BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"]}       # the FM-1 build gets no new flag (byte-identical)
-BOARD_STEM = {"fm1": "felucca", "smk37": "esper-smk37"}  # package name: STEM.fwsc, STEM-X.Y.fwsc
+BOARD_PREFIX = {"fm1": "FM-1_9", "smk37": "SMK-37 Pro_9", "esperfm1": "FM-1_9"}   # identity of a release build: prefix + X + Y
+BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"], "esperfm1": ["-DESPER=1"]}       # the FM-1 build gets no new flag (byte-identical)
+BOARD_STEM = {"fm1": "felucca", "smk37": "esper-smk37", "esperfm1": "esper-fm1"}
+ESPER_BOARDS = ("smk37", "esperfm1")   # ESPER (its fonts, samples, no SLICE): on the SMK-37 Pro, or on the FM-1 (esperfm1)
+BOARD_HW = {"fm1": "fm1", "smk37": "smk37", "esperfm1": "fm1"}   # the hardware a build runs on (flash layout, slot)  # package name: STEM.fwsc, STEM-X.Y.fwsc
 # smk37: the keyboard's model name (MODEL env or --model); one hardware, three names. pro adds no flag
 MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37"}
 # SMK store owner tag (storage.c st_owner_check); FELUCCA_DATA_FAMILY overrides. GHOULBX, not FELUCCA: GHOULBOX keeps
@@ -113,13 +115,13 @@ def generate():
     for old in ("felucca_font.h", "felucca_icons.h"):     # headers of the bitmap font and icon atlas
         (GEN / old).unlink(missing_ok=True)
     tools = SRC / "tools"
-    cmds = [[tools / "gen_aa_font.py", GEN / "ui_fonts.h", "--preset", "esper" if BOARD == "smk37" else "ghoulbox"],
+    cmds = [[tools / "gen_aa_font.py", GEN / "ui_fonts.h", "--preset", "esper" if BOARD in ESPER_BOARDS else "ghoulbox"],
             [tools / "gen_aa_icons.py", GEN / "ui_icons.h"],
             [tools / "gen_aa_keycaps.py", GEN / "ui_keycaps.h"],
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],
             [tools / "gen_tables.py", GEN / "felucca_tables.h"],
             [tools / "gen_fm6_patches.py", GEN / "felucca_fm6.h"],
-            [tools / "gen_samples.py", GEN / "felucca_samples.h", *(["--esper"] if BOARD == "smk37" else [])],
+            [tools / "gen_samples.py", GEN / "felucca_samples.h", *(["--esper"] if BOARD in ESPER_BOARDS else [])],
             [tools / "gen_ghoulbox_art.py", GEN / "ghoulbox_art.h"]]
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]
@@ -354,7 +356,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_9XY, version string vX.Y")
     ap.add_argument("--board", choices=sorted(BOARD_PREFIX), default=None,
-                    help="target board: fm1 (default) or smk37 (default: $BOARD, else fm1)")
+                    help="target board: fm1 (default), smk37, or esperfm1 (ESPER on the FM-1) (default: $BOARD, else fm1)")
     ap.add_argument("--model", choices=sorted(MODELS), default=None,
                     help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
@@ -362,17 +364,17 @@ def main():
                     help="GHOULBOX: only the generated headers (build/gen), no toolchain or SDK: the host tests (CI)")
     a = ap.parse_args()
     BOARD = (a.board or os.environ.get("BOARD") or "fm1").lower().replace("-", "")
-    if BOARD == "smk37":                        # ESPER: no SLICE (core.h); the samples without its BREAK (gen_samples.py)
+    if BOARD in ESPER_BOARDS:                   # ESPER: no SLICE (core.h); the samples without its BREAK (gen_samples.py)
         os.environ.setdefault("FELUCCA_SLICE", "0")
     if BOARD not in BOARD_PREFIX:
-        raise SystemExit(f"BOARD={BOARD}: use fm1 or smk37")
+        raise SystemExit(f"BOARD={BOARD}: use fm1, smk37 or esperfm1")
     model = (a.model or (os.environ.get("MODEL") if BOARD == "smk37" else None) or "pro").lower()
     if model not in MODELS or (model != "pro" and BOARD != "smk37"):
         raise SystemExit(f"MODEL={model}: pro, elite or mke, with BOARD=smk37")
-    fm1pkg_make.set_board(BOARD)
+    fm1pkg_make.set_board(BOARD_HW[BOARD])
     APP_SLOT = fm1pkg_make.APP_SLOT
     stem = BOARD_STEM[BOARD]
-    PRODUCT = fm1pkg_make.BOARDS[BOARD][2]
+    PRODUCT = fm1pkg_make.BOARDS[BOARD_HW[BOARD]][2]
     if model != "pro":              # another model name: identity, loader and update record (fm1_cc.h SMK_MODEL)
         BOARD_DEFS[BOARD] = [*BOARD_DEFS[BOARD], f'-DSMK_MODEL="{MODELS[model]}"']
         PRODUCT = PRODUCT.replace(MODELS["pro"], MODELS[model])

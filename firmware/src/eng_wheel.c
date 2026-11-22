@@ -279,7 +279,7 @@ static const preset_t WHEEL_PRESETS[] = {
     {"HARMONIUM", {10, 0, 1, -4, 0, 10, 25, 1}, {15, 64, 127, 50}, 0, 0, FX(5, 20, 0, 85), PAT(6)},
     {"TOWER FLUTE", {0, 0, -3, -6, 0, 0, 30, 1}, {25, 64, 127, 60}, 0, 1, FX(0, 30, 20, 95), PAT(4)},
     /* GHOULBOX end */
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"VESPERS", {12, 2, 0, -3, 0, 5, 15, 1}, {40, 64, 127, 90}, 0, 0, FX(0, 40, 10, 110)},

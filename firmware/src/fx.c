@@ -27,7 +27,7 @@ static struct {
     uint16_t hl_p;                       /* HALL: the ring's pointer (counts down: hl_at) */
     int32_t hl_lpl, hl_lpr;              /* .. the two halves' damping low-passes */
     uint32_t hl_ph;                      /* .. the tank allpasses' slow modulation */
-#if BOARD_SMK37
+#if ESPER
     int32_t wg_len;                      /* TUBE, STRING (ESPER): the loop's length, Q8 (glides; 0: not set yet) */
 #endif
 } fx;
@@ -86,12 +86,12 @@ _Static_assert(sizeof rev_comb / 2u >= SP_LEN && sizeof rev_u.sp / 4u >= 4u * (S
  * (a little bias = even harmonics) -> tone low-pass that closes with drive ->
  * make-up gain (straight into tanh over the full band, it would sound like a
  * broken digital fuzz). State per part (track_t dist_*). */
-#if BOARD_SMK37
+#if ESPER
 #define REV_SIZE() clamp(song.g[G_RSIZE], 0, 127)   /* ESPER: SIZE past 127 is TUBE / STRING's (rev_wave); the others stay at their top */
 #else
 #define REV_SIZE() song.g[G_RSIZE]
 #endif
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: fader bank E's DIST and REV (main.c smk_faders) scale every track's DIST and REV send, 0..127 (127: as set);
  * the tracks' own values stay as they are (projects, presets): full at power-on, not saved */
 static volatile uint8_t esper_dist = 127, esper_rev = 127;
@@ -100,7 +100,7 @@ static volatile uint8_t esper_dist = 127, esper_rev = 127;
 #endif
 static void track_dist(track_t *t, int32_t *b, uint32_t n)
 {
-#if BOARD_SMK37
+#if ESPER
     int32_t d = ESPER_DIST(t->p[P_DIST]), i, g, k, mk, bias = 2400, b0;
 #else
     int32_t d = t->p[P_DIST], i, g, k, mk, bias = 2400, b0;
@@ -110,7 +110,7 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
     g = 4096 + d * d * 2;                                /* Q12: 1x .. ~9x, gentle at first */
     k = 32000 - d * 95;                                  /* tone: transparent at low drive .. ~3 kHz, Q15 */
     mk = 30000 - d * 120;                                /* make-up */
-#if BOARD_SMK37
+#if ESPER
     int32_t xl = 230000;
     if (d > 127) {                                       /* ESPER: past 100 %: ~9x .. ~18x, the tone opening again */
         k = 32000 - 127 * 95 + (d - 127) * 150;          /* (~3 kHz .. ~8 kHz: fizz) and the bias up to ~34000, past */
@@ -125,7 +125,7 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
     for (i = 0; i < (int32_t)n; i++) {
         int32_t x = b[i], y;
         t->dist_hp += (x - t->dist_hp + 64) >> 7;           /* ~55 Hz low cut: keep the bass out of the clipper */
-#if BOARD_SMK37
+#if ESPER
         x = clamp(x - t->dist_hp, -xl, xl);
 #else
         x = clamp(x - t->dist_hp, -230000, 230000);         /* (x >> 2) * g fits 32 bits; the clip is flat out there */
@@ -137,7 +137,7 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
     }
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: FOLD, a track's insert after DIST (Felucca 1.5's reserved INSERT ids, whose stored defaults are FOLD 0: off,
  * every project before plays as it did). Rebuilt 2026-11-21 for the first few folds, heard in space, as the volca's:
  *   FOLD  (P_ITYPE)  a sine folder's drive: 1 a soft round saturation, ~65 % the first fold over, 100 % two, 150 %
@@ -382,7 +382,7 @@ static uint32_t div_samples(uint32_t div)
 #include "ambience.c"                                /* GHOULBOX: the ambience (AMB, CRKL) into the mix */
 #include "click.c"                                   /* the metronome's click (after the master: audio.c) */
 
-#if BOARD_SMK37
+#if ESPER
 static uint32_t delay_samples(void)             /* ESPER: TIME's length (params.c dtime_r14); the line holds it at half
                                                  * rate: twice its slots (HALL: the front half) */
 {
@@ -474,7 +474,7 @@ static __attribute__((noinline)) void rev_spring(const int32_t *rev_in, int32_t 
     }
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* TUBE and STRING (G_RTYPE 3, 4, ESPER: after the Korg volca drum's waveguide resonator): one waveguide, a delay
  * line closed into a loop, mono like the other buses, in the ROOM's own buffers (no RAM of its own: the line in
  * rev_comb, STRING's allpasses in rev_u.sp). What the bus sends excites it; it rings at the loop's pitch.
@@ -655,14 +655,14 @@ static void rev_clear(void)
     for (i = 0; i < 4u; i++)
         fx.comb_lp[i] = 0;
     fx.sp_lp = fx.sp_hp = fx.sp_he = 0;
-#if BOARD_SMK37
+#if ESPER
     fx.wg_len = 0;
 #endif
 }
 
 static void rev_run(uint32_t model, const int32_t *rev_in, int32_t *out, uint32_t n)   /* G_RTYPE's model */
 {
-#if BOARD_SMK37
+#if ESPER
     if (model >= 3u)
         rev_wave(model == 4u, rev_in, out, n);
     else
@@ -677,7 +677,7 @@ static void rev_run(uint32_t model, const int32_t *rev_in, int32_t *out, uint32_
 
 static int32_t part_buf[CTL];                            /* a part's block (mix_part); the fade of a model change */
 
-#if BOARD_SMK37
+#if ESPER
 static int32_t dly_cur, dly_wh, dly_side[CTL];          /* ESPER: the length gliding (Q8), the half-rate write's held
                                                           * sample, the echoes' side (the right ear's tap: L - R) */
 static uint8_t dly_par;
@@ -826,7 +826,7 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
                      uint32_t n)
 {
     uint32_t i, dl = delay_samples(), dm = fx.rtype == 2u ? DLY_LEN / 2u - 1u : DLY_LEN - 1u;   /* HALL: front half */
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: FDBK as before up to 120 (x0.84); 121..127 up to x1 (100 %), 128..160 past it (x1.31): a runaway. From
      * 121 the loop goes through the soft clip instead of the clamp: it grows into a saturated drone, not a hard
      * square, and the master's limiter is after it */
@@ -854,7 +854,7 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
 #endif
     int32_t dmix = song.g[G_DMIX] * 258;
     int32_t cdepth = song.g[G_CDEPTH] * 6, rt;
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): the delay deeper. The length glides to TIME's (~0.2 s: turned, the echoes bend as a tape's);
      * the right ear's tap later by a sixteenth of it (to ~30 ms), WOW the other way: the echoes wide; the loop
      * diffused, the more the more FDBK (each repeat a little more of a cloud), its ~12 ms taken off the read so the
@@ -869,7 +869,7 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
     for (i = 0; i < n; i++) {
         int32_t y = 0, x, r;
         /* chorus: modulated short delay, 5..15 ms */
-#if BOARD_SMK37
+#if ESPER
         if (cx) {                                       /* ESPER: CHORUS's ring past its defaults (cho_ring) */
             y += cho_ring(cho_in[i], cdepth, cinc);
             goto delay;
@@ -885,11 +885,11 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
             y += (c0 + (((c1 - c0) * f) >> 8)) << 1;
         }
         fx.cho_w++;
-#if BOARD_SMK37
+#if ESPER
     delay:
 #endif
         /* delay with a low-passed feedback */
-#if BOARD_SMK37
+#if ESPER
         {
             int32_t wo = off0 + dg * (int32_t)i, xr;
             dly_cur += (dtarget - dly_cur) >> 13;       /* (the glide) */
@@ -939,12 +939,12 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
 #endif
         wet[i] = y;
     }
-    #if BOARD_SMK37
+    #if ESPER
     rt = song.g[G_RTYPE] >= 0 && song.g[G_RTYPE] <= 4 ? song.g[G_RTYPE] : 0;   /* (ESPER: + TUBE, STRING) */
 #else
     rt = song.g[G_RTYPE] >= 0 && song.g[G_RTYPE] <= 2 ? song.g[G_RTYPE] : 0;
 #endif
-#if BOARD_SMK37
+#if ESPER
     rev_in = rev_pre(rev_in, n);                        /* ESPER: REVERB 2's THIN and PRE */
 #endif
     if (rt != fx.rtype) {                               /* the model changed: the old one's block fades out, */
@@ -960,7 +960,7 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         fx.rtype = (uint8_t)rt;
         return;
     }
-#if BOARD_SMK37
+#if ESPER
     for (i = 0; i < n; i++)                             /* ESPER: the model into rv_out, then GATE and LEVEL */
         rv_out[i] = 0;
     rev_run((uint32_t)rt, rev_in, rv_out, n);
@@ -984,7 +984,7 @@ static int32_t send_c[CTL], send_d[CTL], send_r[CTL], wet[CTL], mix_l[CTL], mix_
  * perf_mute_sd) and passes DIST by (the spread of a distorted chord is its voices' clean difference). The sends
  * take b, mono, as before. SPRD 0, MONO or LEGATO: mix_part's own loop, bit for bit as before. The cost: a block's
  * clear and sum of spread_buf, the side and a wider mix loop, per part; per voice none (it picks its buffer) */
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: a track's LEVEL with its sound's trim (esper_trim.h: every factory preset and kit about as loud as the others
  * of its kind; a user preset's sound its engine's median), to +7.5 dB at most (LEVEL 127's: the mix's headroom) */
 #include "esper_trim.h"
@@ -1007,7 +1007,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
     int32_t gla = 4096 - (pa > 0 ? pa * 64 : 0), gra = 4096 + (pa < 0 ? pa * 64 : 0);
     int32_t glb = 4096 - (pb > 0 ? pb * 64 : 0), grb = 4096 + (pb < 0 ? pb * 64 : 0);
     int32_t glm = (gla + glb) >> 1, grm = (gra + grb) >> 1, gld = (gla - glb) >> 1, grd = (gra - grb) >> 1;
-#if BOARD_SMK37
+#if ESPER
     int32_t c = t->p[P_CHOR] * 258, dl = t->p[P_DLY] * 258, r = ESPER_REV(t->p[P_REV]) * 258, pk = t->peak;
 #else
     int32_t c = t->p[P_CHOR] * 258, dl = t->p[P_DLY] * 258, r = t->p[P_REV] * 258, pk = t->peak;
@@ -1017,7 +1017,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
     for (i = 0; i < n; i++)
         d[i] = (d[i] << 1) - b[i];                      /* left - right */
     track_dist(t, b, n);
-#if BOARD_SMK37
+#if ESPER
     track_fold(t, b, n);                                /* ESPER: FOLD after DIST */
 #endif
     slicer_track_sd(t, b, d, n);
@@ -1036,7 +1036,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
             send_r[i] += mulq15(xs, r);
         mix_l[i] += ((x * glm) >> 12) + ((y * gld) >> 12);
         mix_r[i] += ((x * grm) >> 12) + ((y * grd) >> 12);
-#if BOARD_SMK37
+#if ESPER
         if (fold_wide && !((pf.mute >> (t - trk)) & 1u)) {   /* ESPER: FOLD's SPACE, its side (L - R) / 2 */
             int32_t z = ((fold_side[i] >> 2) * lvl) >> 10;
             mix_l[i] += z, mix_r[i] -= z;
@@ -1048,7 +1048,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
 
 /* one synth part into the dry mix and the sends; a part with no voice sounding costs
  * the LFO tick and a cleared buffer only (after the DIST tail has run out) */
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: the drum track with an image (eng_drumx.c dk_img: a lane panned or sending): b is the mid (through DIST, the
  * SLICER, the mute as always), dk_side the side (L = mid + side, R = mid - side), passing DIST by as SPREAD's does;
  * the track's own sends take b as before, and each lane's feeds (dk_frev, dk_fdly) go to REVERB and DELAY at the
@@ -1062,7 +1062,7 @@ static __attribute__((noinline)) void mix_drums(track_t *t, int32_t *b, uint32_t
     int32_t xmax = c > dl ? c : dl;
     xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);
     track_dist(t, b, n);
-#if BOARD_SMK37
+#if ESPER
     track_fold(t, b, n);                                /* ESPER: FOLD after DIST */
 #endif
     slicer_track_sd(t, b, dk_side, n);
@@ -1096,7 +1096,7 @@ static void mix_part(track_t *t, uint32_t n)
     int32_t *b = part_buf;
     uint32_t i;
     mod_begin(t);                                       /* the matrix's per-block values into t->p (mod.c) */
-#if BOARD_SMK37
+#if ESPER
     if (t->eng_req % NENGINES == ENGI_DRUM) {           /* ESPER: the drum lanes' image and feeds, from silence */
         for (i = 0; i < n; i++)
             dk_side[i] = dk_frev[i] = dk_fdly[i] = 0;
@@ -1112,7 +1112,7 @@ static void mix_part(track_t *t, uint32_t n)
             mod_end(t);
         return;
     }
-#if BOARD_SMK37
+#if ESPER
     if (dk_img && t->eng_req % NENGINES == ENGI_DRUM)
         mix_drums(t, b, n);
     else
@@ -1122,7 +1122,7 @@ static void mix_part(track_t *t, uint32_t n)
     else {
         int32_t lvl = trk_lvl(t), pan = t->p[P_PAN];
         int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
-#if BOARD_SMK37
+#if ESPER
         int32_t c = t->p[P_CHOR] * 258, d = t->p[P_DLY] * 258, r = ESPER_REV(t->p[P_REV]) * 258, pk = t->peak;
 #else
         int32_t c = t->p[P_CHOR] * 258, d = t->p[P_DLY] * 258, r = t->p[P_REV] * 258, pk = t->peak;
@@ -1130,7 +1130,7 @@ static void mix_part(track_t *t, uint32_t n)
         int32_t xmax = c > d ? c : d;
         xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);   /* sends: loud chords at a high LEVEL */
         track_dist(t, b, n);
-#if BOARD_SMK37
+#if ESPER
         track_fold(t, b, n);                            /* ESPER: FOLD after DIST */
 #endif
         slicer_track(t, b, n);                          /* slicer.c: before the level, pan and sends */
@@ -1149,7 +1149,7 @@ static void mix_part(track_t *t, uint32_t n)
                 send_r[i] += mulq15(xs, r);
             mix_l[i] += (x * gl) >> 12;
             mix_r[i] += (x * gr) >> 12;
-#if BOARD_SMK37
+#if ESPER
             if (fold_wide && !((pf.mute >> (t - trk)) & 1u)) {   /* ESPER: FOLD's SPACE, its side (L - R) / 2 */
                 int32_t z = ((fold_side[i] >> 2) * lvl) >> 10;
                 mix_l[i] += z, mix_r[i] -= z;
@@ -1183,7 +1183,7 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
     uint32_t i;
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
     for (i = 0; i < n; i++) {
-#if BOARD_SMK37
+#if ESPER
         mix_l[i] += wet[i] + dly_side[i];               /* ESPER: the echoes wide */
         mix_r[i] += wet[i] - dly_side[i];
 #else
@@ -1205,7 +1205,7 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
     }
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: each track's own scope, behind the ring (esper_ring.c): every 4th sample of what the track adds to the mix
  * (left), ESPER_SCN of them per track, written together (esper_sw). The UI reads them unlocked: a torn read is a frame
  * of a wave */
@@ -1223,7 +1223,7 @@ static void mix_block(int32_t *out, uint32_t n)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
     events_block(n);
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
-#if BOARD_SMK37
+#if ESPER
     {
         uint32_t k, m = n / 4u < ESPER_TAPN ? n / 4u : ESPER_TAPN;
         int32_t before[ESPER_TAPN];
@@ -1251,7 +1251,7 @@ static void mix_block(int32_t *out, uint32_t n)
         return;
     }
     for (i = 0; i < n; i++) {
-#if BOARD_SMK37
+#if ESPER
         mix_l[i] += wet[i] + dly_side[i];               /* ESPER: the echoes wide */
         mix_r[i] += wet[i] - dly_side[i];
 #else

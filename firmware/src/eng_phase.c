@@ -181,7 +181,7 @@ static const preset_t PHASE_PRESETS[] = {
     /* GHOULBOX presets (tools/ghoulbox_presets.py) */
     {"GRIM BRASS", {0, 0, 25, 70, 6, 0, 30, 0}, {50, 80, 100, 70}, 0, 0, FX(0, 20, 15, 90), PAT(4)},
     /* GHOULBOX end */
-#if BOARD_SMK37
+#if ESPER
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"WIDOW", {2, 4, 50, 40, 10, 0, 20, 0}, {60, 90, 110, 95}, 0, 0, FX(0, 60, 20, 100), XP(P_LRATE, 30, P_LD_SHP, 20)},

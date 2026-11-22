@@ -36,7 +36,7 @@ static void draw_about_qr(int32_t x, int32_t y)
 enum { MC_TEXT, MC_TITLE, MC_URL };
 typedef struct { const char *text; uint8_t kind; } menu_credit_t;
 static const menu_credit_t MENU_CREDITS[] = {
-#if BOARD_SMK37
+#if ESPER
     {"ESPER", MC_TITLE},                    /* the SMK-37 controls rework, on GHOULBOX and its SMK-37 port: GPL-3.0 */
     {"on GHOULBOX and its SMK-37 port: GPL-3.0", MC_TEXT},
     {"", MC_TEXT},
@@ -77,7 +77,7 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"Emilie Gillet / MIT", MC_TEXT},
     {"https://github.com/pichenettes/eurorack", MC_URL},
     {"", MC_TEXT},
-#if BOARD_SMK37
+#if ESPER
     {"PIXELIFY SANS", MC_TITLE},            /* ESPER's text (tools/gen_aa_font.py --preset esper) */
     {"The Pixelify Sans Project Authors", MC_TEXT},
     {"SIL Open Font License 1.1", MC_TEXT},
@@ -141,9 +141,9 @@ static int32_t menu_document(int32_t y, int draw)
 {
     uint32_t i;
     if (draw) {
-#if BOARD_SMK37
+#if ESPER
         cv_text(6, y + 2, &AF_L, "ESPER", T_THEME);   /* ESPER's name in place of GHOULBOX's wordmark (credited below) */
-        cv_text(6, y + 38, &AF_S, "ESPER for the SMK-37", T_TEXT);   /* ESPER on GHOULBOX (core.h) */
+        cv_text(6, y + 38, &AF_S, BOARD_SMK37 ? "ESPER for the SMK-37" : "ESPER for the FM-1", T_TEXT);   /* ESPER on GHOULBOX (core.h) */
         cv_text(6, y + 58, &AF_M, "ESPER " ESPER_VERSION " GB " GHOULBOX_VERSION, T_THEME);
 #else
         cv_alpha(6, y + 2, GB_LOGO_S_W, GB_LOGO_S_H, GB_LOGO_S, ramp(T_THEME, T_BG));   /* GHOULBOX's wordmark */

@@ -278,7 +278,7 @@ static void up_values(const up_rec_t *r, int16_t *v)   /* mapped and clamped for
     for (i = 0; i < P_COUNT; i++)
         def[i] = param_desc_of(r->engine, i)->def;
     up_params(r, v, def);
-#if BOARD_SMK37
+#if ESPER
     if (r->np < P_COUNT)                         /* ESPER: a preset from before FOLD 2: Felucca 1.5's reserved values in */
         v[P_IA] = def[P_IA], v[P_IB] = def[P_IB], v[P_IC] = def[P_IC];   /* BODY TUNE SPACE's ids, not settings */
 #endif
@@ -469,7 +469,7 @@ static int up_load(uint32_t k)
     load_begin(t, UNDO_SOUND);                          /* (ui.c: the copy for SAVE held = undo) */
     panic_req |= (uint8_t)(1u << song.sel);
 #if !FELUCCA_FM4
-    if (!BOARD_SMK37 && r->engine == ENGI_DIGITAL) {   /* (ESPER: engine 1 is BLADE) */                    /* a DIGITAL sound (kept as it was stored): FM6 */
+    if (!ESPER_BLADE && r->engine == ENGI_DIGITAL) {   /* (ESPER: engine 1 is BLADE) */                    /* a DIGITAL sound (kept as it was stored): FM6 */
         int16_t p[P_COUNT];
         for (i = 0; i < P_COUNT; i++)
             p[i] = param_kept(i) ? t->p[i] : v[i];
@@ -545,7 +545,7 @@ static void up_pat_load(track_t *t, uint32_t k)
 static uint32_t up_engine(uint32_t k) { return eng_ok(up_rec(k)->engine) ? up_rec(k)->engine : ENGI_FM6; }
 
 /* a used slot the PRESETS list shows (ESPER: only those on an engine the selected track may play, engines.c) */
-#if BOARD_SMK37
+#if ESPER
 static int up_listed(uint32_t k) { return up_used(k) && esper_eng_allowed(song.sel, up_engine(k)); }
 #else
 #define up_listed(k) up_used(k)
@@ -605,7 +605,7 @@ static void up_ui_named(uint32_t op, uint32_t k, const char *name, uint32_t cat)
         ui_message(op == 1u ? "ERASE ERROR" : "SAVE ERROR");
     else
         ui_say(op == 1u ? "ERASED " : op == 3u ? "RENAMED " : "SAVED ", l);
-#if BOARD_SMK37
+#if ESPER
     if (op == 2u && (rc == 0 || rc == 3))
         esper_mod &= (uint8_t)~(1u << (song.sel % NTRK));   /* (ESPER: saved as it is) */
 #endif

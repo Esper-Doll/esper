@@ -99,7 +99,7 @@ static int settings_import(persist_t *p, int n)
     memcpy(&favorites, &p->favorites, sizeof favorites);
     favorites.filter = favorites.filter == 1u;
 #if defined(FM4_NPRESETS) && !FELUCCA_FM4
-    if (!BOARD_SMK37) {   /* DIGITAL's starred presets (engine 1, retired; ESPER: BLADE's, kept) -> the FM6 presets that cover them (fm4_convert.c) */
+    if (!ESPER_BLADE) {   /* DIGITAL's starred presets (engine 1, retired; ESPER: BLADE's, kept) -> the FM6 presets that cover them (fm4_convert.c) */
         uint32_t k;
         for (k = 0; k < FM4_NPRESETS; k++)
             if ((favorites.factory[ENGI_DIGITAL][0] >> k) & 1u)

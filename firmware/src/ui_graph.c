@@ -14,7 +14,7 @@ static int32_t panel_x0 = 10, panel_w = 220;         /* GHOULBOX: the graphs' in
 /* the height ADSR and LFO are drawn on: 100 px, or (MENU > LARGE's strip: draw_graph) the strip's ~ 56 */
 static int32_t graph_ht = 100;
 #include "ui_fm6op.c"                                /* EDIT > OPERATOR, OP ENV, OPERATOR 2: FM6's operators (their charts below) */
-#if BOARD_SMK37
+#if ESPER
 #include "ui_drumx.c"                                /* ESPER: EDIT > DRUM A, DRUM B: the struck drum's two patches */
 #include "esper_gen.c"                               /* ESPER: SEQ > MUTATE, EUCLID (after JIANT's) */
 #endif
@@ -2153,7 +2153,7 @@ static void torch_draw(int32_t x, int32_t y, uint32_t f)
  * that shows the scope (draw_graph's default: not WHEEL's drawbars, a sample, FM6's or DIGITAL's charts) */
 static int torch_page(void)
 {
-#if BOARD_SMK37
+#if ESPER
     return 0;                                           /* ESPER: no torches */
 #else
     const page_t *pg = cur_page();

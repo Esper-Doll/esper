@@ -1438,7 +1438,7 @@ static void sc_fx_chorus(uint32_t now)
     sc_head_out(hd);
 }
 
-#if BOARD_SMK37
+#if ESPER_BLADE
 /* BLADE (ESPER, 2026-11-22): the armoury. A crest (a shield, a fleur-de-lis, two swords crossed), racks of swords and
  * an axe, an amp stack; she plays air guitar on an evil sword, one boot up on a horned skull. A note: she strums at the
  * guard and her head whips down, hair flung back, the racks rattle. BLOOM (the engine's, bl_t.vis): the blade glows
@@ -1914,7 +1914,7 @@ static void esper_scene_frame(uint32_t now)
     case ENGI_NOISE: sc_tv(now); break;
     case 0u: sc_analog(now); break;
     case 2u: sc_phase(now); break;
-#if BOARD_SMK37
+#if ESPER_BLADE
     case 1u: sc_blade(now); break;                  /* (ESPER: BLADE) */
 #endif
     case 4u: sc_sample(now); break;

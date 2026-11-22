@@ -23,7 +23,7 @@ typedef struct {
 typedef struct { const char *name; uint16_t bg, surf, text, theme, accent; } ui_pal_t;
 typedef struct { uint16_t off; uint8_t w; const char *label; } kc_t;
 #include "ui_fonts.h"                   /* AF_S 12 px / 400, AF_M 15 px / 500, AF_L 28 px / 600 */
-#if BOARD_SMK37 && !defined(AF_J_CAP_Y)  /* ESPER: AF_J (Jacquard 12, 21 px) is the esper preset's (tools/gen_aa_font.py); */
+#if ESPER && !defined(AF_J_CAP_Y)  /* ESPER: AF_J (Jacquard 12, 21 px) is the esper preset's (tools/gen_aa_font.py); */
 #define AF_J AF_M                       /* a build/gen made for the FM-1 (the host tests): M in its place */
 #endif
 #include "ui_palettes.h"
@@ -139,7 +139,7 @@ static uint32_t ux_luma(uint16_t c)        /* 0..255 */
     return ((c >> 11) * 255u / 31u * 54u + ((c >> 5) & 63u) * 255u / 63u * 183u + (c & 31u) * 255u / 31u * 19u) >> 8;
 }
 
-#if BOARD_SMK37
+#if ESPER
 /* ESPER: its themes, MENU > COLOR's (the setting's palette index, mod ESPER_NTHEME): a background, the frame colour (the
  * ring, its star and rings, the labels, the drum track), the text, and the three melodic tracks' colours (esper_ring.c
  * esper_tcol; the pads' too). Every other shade is the frame's over the background (the ratios of ESPER's red). The
@@ -214,7 +214,7 @@ static void esper_palette(uint32_t i)
 #endif
 static void palette_set(uint32_t i)
 {
-#if BOARD_SMK37
+#if ESPER
     esper_palette(i);                            /* ESPER: its themes (MENU > COLOR) */
 #else
     const ui_pal_t *p = &UI_PALETTES[i % NPALETTES];
@@ -335,7 +335,7 @@ static void cv_frame(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
  * caller's coordinates plus (ox, oy), so a redraw matches and a window drawn as two canvases has no seam */
 static void cv_stone(int32_t x, int32_t y, int32_t w, int32_t h, int32_t ox, int32_t oy)
 {
-#if BOARD_SMK37
+#if ESPER
     (void)ox, (void)oy;
     cv_rect(x, y, w, h, T_SURF);                         /* ESPER: no stone, a flat black panel */
 #else
@@ -363,7 +363,7 @@ static void cv_stone(int32_t x, int32_t y, int32_t w, int32_t h, int32_t ox, int
  * line, then stone. ACCENT studs (border x border) on the corners. Its inner area is a lint cell */
 static void cv_window(int32_t x, int32_t y, int32_t w, int32_t h, int32_t border)
 {
-#if BOARD_SMK37
+#if ESPER
     /* ESPER: a panel of red pixel lines on black, the same insets as the window (the layouts stay): border 3, a THEME
      * line, a gap, a DIM line; border 1, a THEME line; a notch of black at each corner, a red pixel set in it */
     int32_t b = border == 1 ? 1 : 3;
@@ -417,7 +417,7 @@ static void cv_sprite(int32_t x, int32_t y, const char *const *rows, uint32_t h,
 /* GHOULBOX: the sword cursor, 14 x 7, pointing right: pommel and grip (EDGE), guard (THEME), blade (TEXT) */
 static int32_t cv_sword(int32_t x, int32_t y)
 {
-#if BOARD_SMK37
+#if ESPER
     static const char *const E[7] = {"..00..........",       /* ESPER: a red arrowhead, the sword's place and width */
                                      "...000........",
                                      "....0000......",
