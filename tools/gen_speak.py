@@ -152,8 +152,6 @@ tiamat GOD : T IY1 AH0 M AA0 T
 inanna GOD : IH0 N AA1 N AH0
 babalon GOD : B AE1 B AH0 L AA0 N
 hel GOD : HH EH1 L
-medusa GOD : M AH0 D UW1 S AH0
-selene GOD : S AH0 L IY1 N IY0
 aphrodite GOD : AE2 F R AH0 D AY1 T IY0
 # things
 blood N : B L AH1 D
@@ -463,6 +461,38 @@ divine A : D IH0 V AY1 N
 scaled A : S K EY1 L D
 pink A : P IH1 NG K
 porcelain A : P AO1 R S AH0 L AH0 N
+# carrion, war and rot (CROW: the Morrigan's)
+carrion N : K AE1 R IY0 AH0 N
+crow N : K R OW1
+crows NPL : K R OW1 Z
+battle N : B AE1 T AH0 L
+war N : W AO1 R
+spear N : S P IH1 R
+spears NPL : S P IH1 R Z
+sword N : S AO1 R D
+swords NPL : S AO1 R D Z
+shield N : SH IY1 L D
+corpse N : K AO1 R P S
+corpses NPL : K AO1 R P S AH0 Z
+carcass N : K AA1 R K AH0 S
+rot N : R AA1 T
+decay N : D IH0 K EY1
+maggots NPL : M AE1 G AH0 T S
+flies NPL : F L AY1 Z
+field N,PLACE : F IY1 L D
+battlefield N,PLACE : B AE1 T AH0 L F IY2 L D
+mud N : M AH1 D
+rust N : R AH1 S T
+iron N : AY1 ER0 N
+feast N : F IY1 S T
+vultures NPL : V AH1 L CH ER0 Z
+warrior N : W AO1 R IY0 ER0
+warriors NPL : W AO1 R IY0 ER0 Z
+slain A : S L EY1 N
+rotting A : R AA1 T IH0 NG
+torn A : T AO1 R N
+rusted A : R AH1 S T IH0 D
+fallen A : F AO1 L AH0 N
 """
 
 TPL = {
@@ -623,7 +653,7 @@ SLOTS = ["N", "NPL", "A", "VT", "VI", "IMP", "BASE", "BODY", "BODYPL", "PLACE", 
 PREPS = ["under", "beneath", "through", "inside", "behind", "upon", "into"]
 # SEED (2026-11-22): eight topics of sixteen tellings (SEED / 16), each its own nouns, kinds and places (a slot the topic
 # has fewer than three of: every word's), and one goddess a seed (the topic's mothers in turn): every {GOD} of a telling
-TOPICS = ["ALL", "GRAVE", "FLESH", "RITE", "WILD", "DOLL", "WYRM", "GLORY"]
+TOPICS = ["ALL", "GRAVE", "FLESH", "RITE", "CROW", "DOLL", "WYRM", "GLORY"]
 TWORDS = {
     "GRAVE": "bone bones grave graves ash ashes ghost ghosts tomb crypt skull skulls death silence winter snow midnight "
              "shadow shadows cellar earth soul souls raven ravens candle veil widow dust dead pale hollow forgotten "
@@ -632,8 +662,10 @@ TWORDS = {
              "body bone milk needle needles knife feet red wet bleeding naked starving soft sweet rotten burning",
     "RITE": "candle candles altar circle sigil knife chalice salt smoke fire wine name word secret secrets key chapel "
             "church crypt veil temple sacred ancient seventh burning silver black white silent",
-    "WILD": "raven ravens wolf wolves moth moths spider spiders serpent serpents thorn thorns rose roses lily lilies "
-            "forest marsh river sea moon night rain feathers garden cave mountain howling wicked wet black ancient",
+    "CROW": "carrion crow crows battle war spear spears sword swords shield corpse corpses carcass rot decay "
+            "maggots flies field battlefield mud rust iron feast vultures warrior warriors raven ravens wolf "
+            "wolves bone bones skull skulls blood ash smoke death hunger wound wounds teeth eyes flesh grave "
+            "slain rotting torn rusted fallen dead rotten broken black red starving howling hollow",
     "DOLL": "doll dolls lace ribbon ribbons kiss honey milk rose roses lily lilies girl girls sister sisters daughter "
             "mirror mirrors house garden pearl pearls velvet pretty lovely sweet little soft pale pink porcelain broken",
     "WYRM": "dragon dragons scales wing wings venom fire flame flames smoke deep abyss sea cave mountain gold pearl "
@@ -643,10 +675,10 @@ TWORDS = {
              "lightning gold pearl sky radiant golden shining mighty beautiful glorious divine sacred white silver",
 }
 TGODS = {
-    "ALL": "hecate lilith astarte nyx eris persephone morrigan tiamat inanna babalon hel medusa selene aphrodite",
+    "ALL": "hecate lilith astarte nyx eris persephone morrigan tiamat inanna babalon hel aphrodite",
     "GRAVE": "hel persephone hecate nyx", "FLESH": "lilith babalon eris", "RITE": "hecate lilith babalon",
-    "WILD": "morrigan medusa selene", "DOLL": "aphrodite astarte inanna", "WYRM": "tiamat inanna",
-    "GLORY": "inanna selene nyx astarte",
+    "CROW": "morrigan", "DOLL": "aphrodite astarte inanna", "WYRM": "tiamat inanna",
+    "GLORY": "inanna nyx astarte",
 }
 TSLOTS = ["N", "NPL", "A", "BODY", "BODYPL", "PLACE", "P"]
 EXTRA = {"stand": "S T AE1 N D", "close": "K L OW1 Z", "born": "B AO1 R N", "opens": "OW1 P AH0 N Z",

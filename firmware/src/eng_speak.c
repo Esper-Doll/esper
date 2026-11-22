@@ -131,7 +131,7 @@ typedef struct {
 ENG_MEM_FITS("VOICE (speech)", sizeof(spk_t));
 static spk_t *spk_of(const track_t *t) { return (spk_t *)ENG_MEM(t - trk); }
 static uint32_t sp_rnd(spk_t *s) { s->rs ^= s->rs << 13; s->rs ^= s->rs >> 17; s->rs ^= s->rs << 5; return s->rs; }
-/* a word for the slot: the SEED's topic's (SEED / 16: GRAVE FLESH RITE WILD DOLL WYRM GLORY; ALL, or a slot the topic
+/* a word for the slot: the SEED's topic's (SEED / 16: GRAVE FLESH RITE CROW DOLL WYRM GLORY; ALL, or a slot the topic
  * has none of: any) */
 static uint32_t sp_pick(spk_t *s, uint32_t slot)
 {
