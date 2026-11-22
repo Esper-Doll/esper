@@ -2596,6 +2596,68 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         run_ms(100);
         result("ANALOG LADDER: its FLT page (CUT RES DRV TYPE) EDIT 1's partner, its FILTER page; other engines as before", vis, 0);
     }
+    {   /* ESPER (2026-11-22): BLADE (engine 1): it sounds on every preset, bounded; a held note with BLOOM holds on
+         * (feeds back) where without it the string dies away; POWER plays three strings */
+        track_t *T = &trk[0];
+        uint32_t k, i, ok = 1, e0 = TSEL->eng_req;
+        double lv[2][2];
+        char why[96] = "";
+        set_engine_of(T, ENGI_DIGITAL);
+        run_ms(300);
+        for (k = 0; k < ENG_BLADE.npresets && ok; k++) {
+            float pk = 0;
+            apply_preset_to(T, k);
+            run_ms(100);
+            trk_note_on(T, 52, 110);
+            for (i = 0; i < 40u; i++) {
+                web_render(64);
+                for (uint32_t j = 0; j < 64u; j++)
+                    pk = fabsf(out_l[j]) > pk ? fabsf(out_l[j]) : pk;
+            }
+            trk_note_off(T, 52);
+            run_ms(400);
+            if (!(pk > 0.01f && pk < 1.0f))
+                ok = 0, snprintf(why, sizeof why, "%s: peak %.3f", ENG_BLADE.presets[k].name, pk);
+        }
+        result("BLADE: every preset sounds, bounded", ok, why[0] ? why : 0);
+        for (k = 0; k < 2u; k++) {                 /* CLEAN NECK, its BLOOM off, then on (a fuzz sustains on its own) */
+            apply_preset_to(T, 0);
+            T->p[P_E3] = k ? 110 : 0;
+            run_ms(100);
+            trk_note_on(T, 40, 120);
+            for (i = 0; i < 2u; i++) {
+                double e = 0;
+                uint32_t b, j;
+                for (b = 0; b < (i ? 1500u : 60u); b++) {
+                    web_render(64);
+                    if (!i || b >= 1440u)
+                        for (j = 0; j < 64u; j++)
+                            e += out_l[j] * out_l[j];
+                }
+                lv[k][i] = 10 * log10(e / ((i ? 60u : 60u) * 64.0) + 1e-12);
+            }
+            trk_note_off(T, 40);
+            run_ms(500);
+        }
+        snprintf(why, sizeof why, "no BLOOM %.1f -> %.1f dB, BLOOM %.1f -> %.1f dB", lv[0][0], lv[0][1], lv[1][0], lv[1][1]);
+        result("BLADE: BLOOM holds a held note on (it feeds back); without it the string dies away",
+               lv[1][1] > lv[1][0] - 6 && lv[0][1] < lv[0][0] - 10, why);
+        apply_preset_to(T, 1);                     /* TUBE CHUG: POWER */
+        run_ms(100);
+        trk_note_on(T, 40, 120);
+        run_ms(80);
+        {
+            const bl_t *B = bl_of(T);
+            uint32_t n = 0;
+            for (i = 0; i < BL_POLY; i++)
+                n = B->v[i].n > n ? B->v[i].n : n;
+            result("BLADE: POWER plays three strings (root, fifth, octave)", n == 3u, 0);
+        }
+        trk_note_off(T, 40);
+        run_ms(500);
+        set_engine_of(T, e0);
+        run_ms(300);
+    }
     {   /* ESPER (2026-11-22): VOICE: one goddess a SEED, in every text; SEED's topics (its name); PRAISE and SYCOPHANCY;
          * the Goetia's spirits gone */
         static spk_t sp;

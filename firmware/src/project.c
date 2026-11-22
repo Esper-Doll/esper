@@ -405,7 +405,7 @@ static void proj_fm4(project_t *q)
         proj_trk_t *d = &q->t[k];
         uint8_t v[FP_SIZE + 1u];
         uint32_t pr;
-        if (d->engine != ENGI_DIGITAL)
+        if (BOARD_SMK37 || d->engine != ENGI_DIGITAL)   /* (ESPER: engine 1 is BLADE, kept) */
             continue;
         for (i = 0; i < P_COUNT; i++)
             d->p[i] = (int16_t)clamp(d->p[i], param_desc_of(ENGI_DIGITAL, i)->min, param_desc_of(ENGI_DIGITAL, i)->max);

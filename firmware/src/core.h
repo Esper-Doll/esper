@@ -40,7 +40,7 @@
 #define ENGI_SLICE 13u
 #define ENGI_GURDY 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - (BOARD_SMK37 ? 0u : 1u))   /* (ESPER: 13 is VOICE, 3 SOLMIZED) */   /* the engines one can pick: PRESETS, the EDIT layer, the editor
+#define NENG_SHOWN (NENGINES - (FELUCCA_FM4 || BOARD_SMK37 ? 0u : 1u) - (BOARD_SMK37 ? 0u : 1u))   /* (ESPER: 1 is BLADE) */   /* (ESPER: 13 is VOICE, 3 SOLMIZED) */   /* the engines one can pick: PRESETS, the EDIT layer, the editor
                                                 * (GHOULBOX: not SLICE: engines.c ENGINE_ORDER),
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */

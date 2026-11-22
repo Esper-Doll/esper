@@ -1214,7 +1214,7 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     uint32_t i;
 #if !FELUCCA_FM4
-    if (t->eng_req % NENGINES == ENGI_DIGITAL) {
+    if (!BOARD_SMK37 && t->eng_req % NENGINES == ENGI_DIGITAL) {   /* (ESPER: engine 1 is BLADE) */
         fm4_load_preset(t, pi);
         return;
     }
@@ -1277,7 +1277,7 @@ static void set_engine_of(track_t *t, uint32_t ei)
     const engine_t *e = ENGINES[ei % NENGINES];
     uint32_t i;
 #if !FELUCCA_FM4
-    if (ei % NENGINES == ENGI_DIGITAL) {             /* DIGITAL (retired): its first preset, as FM6 */
+    if (!BOARD_SMK37 && ei % NENGINES == ENGI_DIGITAL) {   /* DIGITAL (retired): its first preset, as FM6 */
         fm4_load_preset(t, 0);
         return;
     }

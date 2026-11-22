@@ -11,7 +11,11 @@
  * that runs on across notes and switches stays outside (WHEEL's wheels, GRAIN's random numbers).
  * Sized by the largest, PHYS (3 x SYMP's slot); an engine that needs more than ENG_MEM_PART grows it for
  * every part (x NPART of the pool). Zero-initialised pool section: main.c fm1_cstart clears it. */
+#if BOARD_SMK37
+#define ENG_MEM_PART 14080u                 /* (ESPER: BLADE's four guitars, three strings each) */
+#else
 #define ENG_MEM_PART 12888u
+#endif
 static union {
     uint64_t align;
     uint8_t b[ENG_MEM_PART];
@@ -26,6 +30,9 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #include "eng_lofi.c"
 #include "eng_sample.c"
 #include "eng_formant.c"
+#if BOARD_SMK37
+#include "eng_blade.c"          /* ESPER: BLADE (engine 1; after FORMANT: its resonator, fmt_ratio) */
+#endif
 #include "eng_trio.c"
 #include "eng_wheel.c"
 #include "eng_grain.c"
@@ -57,6 +64,9 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_ANALOG,                 /* 0 */
 #if FELUCCA_FM4
     &ENG_DIGITAL,                /* 1 (ENGI_DIGITAL) */
+#elif BOARD_SMK37
+    &ENG_BLADE,                  /* 1: ESPER (2026-11-22): BLADE (DIGITAL's place: ESPER never offered it; nothing
+                                  * converts an engine-1 sound to FM6 here, eng_blade.c) */
 #else
     &ENG_FM4_GONE,               /* 1: reserved (DIGITAL, retired: its sounds convert to FM6, fm4_convert.c) */
 #endif
@@ -107,6 +117,13 @@ static void eng_mem_claim(const track_t *t)
         w[k] = 0;
     eng_mem_owner[p] = (uint8_t)(e + 1u);
 }
+/* the part's region holds engine e's state (claimed for it): the screen reads an engine's state only then (a track
+ * just switched still holds the old engine's bytes until its fade ends: a pointer read from them crashed) */
+static int eng_mem_is(const track_t *t, uint32_t e)
+{
+    uint32_t p = (uint32_t)(t - trk);
+    return p < NPART && eng_mem_owner[p] == e + 1u;
+}
 
 /* the sample source a track's sound plays that has no data (SAMPLE's SET, GRAIN's SRC, SLICE's SRC: an empty or
  * invalid user slot, a set or PIANO this build lacks): its name (it plays a sine: eng_sample.c smp_sine), 0 = none;
@@ -139,7 +156,7 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     1,                           /* DIGITAL */
 #endif
 #if BOARD_SMK37
-    2, 4, 13, 5, 3, 6, 7, 8, 9,  /* PHASE SAMPLE VOICE CHOIR SOLMIZED TRIO WHEEL GRAIN PHYS (ESPER: SOLMIZED in LOFI's
+    1, 2, 4, 13, 5, 3, 6, 7, 8, 9,   /* BLADE PHASE SAMPLE VOICE CHOIR SOLMIZED TRIO WHEEL GRAIN PHYS (ESPER: SOLMIZED in LOFI's
                                   * place, TRIO the chip voice) */
 #else
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS (SAMPLE: GHOULBOX 1.1's CC0 sets) */
@@ -184,7 +201,7 @@ static const struct { uint8_t e; const char *name; } GB_HIDDEN[] = {
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
  * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
-static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL) && (FELUCCA_SLICE || BOARD_SMK37 || e != ENGI_SLICE); }
+static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || BOARD_SMK37 || e != ENGI_DIGITAL) && (FELUCCA_SLICE || BOARD_SMK37 || e != ENGI_SLICE); }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {

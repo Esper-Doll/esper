@@ -60,7 +60,7 @@ static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN",
 #if BOARD_SMK37
 static const char *const N_FTYPE[] = {"SVF", "LADDER"};   /* ESPER: ANALOG's filter (P_FTYPE) */
 #endif
-static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-", "PHASE", BOARD_SMK37 ? "SOLMIZED" : "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS",
+static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : BOARD_SMK37 ? "BLADE" : "-", "PHASE", BOARD_SMK37 ? "SOLMIZED" : "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS",
                                              "DRUM", "NOISE", "FM6",
                                              FELUCCA_SLICE ? "SLICE" : "-", "GURDY",
 };

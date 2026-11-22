@@ -26,7 +26,8 @@ static uint32_t cat_of_engine(uint32_t e) { return e == 10u || e == 13u ? CAT_DR
 static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felucca's, GURDY at 14 */
     "LPBPBKLBULLP" "PPLB" ESPER_CAT("BLPBB" "BLLPPB" "KKUK"),       /* 0 ANALOG: SAW LEAD, SOFT PAD, SQR BASS, PWM STR, ACID, SINE KEY, RAVE, SUB BASS,
                                   * PLUCK, BRASS, WIND, STRINGS; CRYPT PAD, FROST STR, WAR HORN, DIRGE BASS */
-    "",                          /* 1 DIGITAL (retired) */
+    ESPER_CAT("ULLLULLULLLLL") "",   /* 1 DIGITAL (retired); ESPER: BLADE: CLEAN NECK, TUBE CHUG, FUZZ HOWL, SHRIEK,
+                                  * THRUM, DEMON BLADE, SLAKE, RUST, STORMBRINGER, EXCALIBUR, CALIBURN, CALADBOLG, DURENDAL */
     "LKPLUU" "L" ESPER_CAT("PUK" "BP"),                /* 2 PHASE: BRASS, ORGAN, STRING, RESO, BELL, WIRE; GRIM BRASS */
 #if BOARD_SMK37
     "LPLLLPPLPP",                /* 3 SOLMIZED (ESPER): SACRED HARP, HARP DRONE, SINGING SCHL, TONIC SOL-FA, CHOIR GIRLS,

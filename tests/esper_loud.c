@@ -169,7 +169,7 @@ int main(int argc, char **argv)
     for (pass = 0; pass < (table ? 3u : 1u); pass++)    /* (a trim changes what DIST and the limiter do: measured again) */
         for (e = 0; e < NENGINES; e++) {
             const engine_t *en = ENGINES[e];
-            if (!en->npresets || (e != ENGI_DRUM && !esper_eng_allowed(0, e)) || e == ENGI_DIGITAL)
+            if (!en->npresets || (e != ENGI_DRUM && !esper_eng_allowed(0, e)) || (e == ENGI_DIGITAL && !BOARD_SMK37))
                 continue;
             if (e == ENGI_DRUM)
                 while (song.sel != 3u)

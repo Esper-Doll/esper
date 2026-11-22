@@ -498,9 +498,9 @@ static void esper_window(uint16_t tc, uint32_t hot)
     } else if (ui.home) {
         esper_name_fit(W_RX, W_RY - 20, "HOME", 2 * E_CR + 6, E_RED);
         b[0] = 'T', b[1] = (char)('1' + song.sel % NTRK), b[2] = 0;
-        if (TSEL->eng_req % NENGINES == 13u && spk_of(TSEL)->run && spk_of(TSEL)->word < LX_NW)
+        if (eng_mem_is(TSEL, 13u) && spk_of(TSEL)->run && spk_of(TSEL)->word < LX_NW)
             esper_text_c(W_RX, W_RY + 1, &AF_S, LX_NAME[spk_of(TSEL)->word], 7, tc);   /* (VOICE: the word it says) */
-        else if (TSEL->eng_req % NENGINES == 3u && sm_of(TSEL)->gated && sm_of(TSEL)->name)
+        else if (eng_mem_is(TSEL, 3u) && sm_of(TSEL)->gated && sm_of(TSEL)->name)
             esper_text_c(W_RX, W_RY + 1, &AF_S, sm_of(TSEL)->name, 4, tc);   /* (SOLMIZED: the syllable it sings) */
         else
             esper_text_c(W_RX, W_RY + 1, &AF_S, b, 4, tc);
@@ -518,11 +518,11 @@ static void esper_window(uint16_t tc, uint32_t hot)
             return;
         } else
             esper_name_fit(W_RX, W_RY - 20, cur_page()->title, 2 * E_CR - 4, E_RED);
-        if (TSEL->eng_req % NENGINES == 13u && spk_of(TSEL)->run && spk_of(TSEL)->word < LX_NW) {
+        if (eng_mem_is(TSEL, 13u) && spk_of(TSEL)->run && spk_of(TSEL)->word < LX_NW) {
             esper_text_c(W_RX, W_RY + 1, &AF_S, LX_NAME[spk_of(TSEL)->word], 7, tc);   /* (VOICE: the word it says) */
             return;
         }
-        if (TSEL->eng_req % NENGINES == 3u && sm_of(TSEL)->gated && sm_of(TSEL)->name) {
+        if (eng_mem_is(TSEL, 3u) && sm_of(TSEL)->gated && sm_of(TSEL)->name) {
             esper_text_c(W_RX, W_RY + 1, &AF_S, sm_of(TSEL)->name, 4, tc);   /* (SOLMIZED: the syllable it sings) */
             return;
         }

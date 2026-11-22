@@ -632,7 +632,10 @@ static void sc_solmi(uint32_t now)
 {
     static const uint8_t SPD[3] = {2, 3, 1};
     const sm_t *s = sm_of(TSEL);
-    uint32_t i, j, msk = SM_ISO_M[clamp(TSEL->p[P_E7], 0, SMI_N_ - 1)];
+    uint32_t i, j, msk;
+    if (!eng_mem_is(TSEL, 3u))
+        return;
+    msk = SM_ISO_M[clamp(TSEL->p[P_E7], 0, SMI_N_ - 1)];
     if (msk && s->iamp > 400)
         for (j = 0; j < 3u; j++)
             if ((msk >> j) & 1u) {
@@ -1435,6 +1438,129 @@ static void sc_fx_chorus(uint32_t now)
     sc_head_out(hd);
 }
 
+#if BOARD_SMK37
+/* BLADE (ESPER, 2026-11-22): the armoury. A crest (a shield, a fleur-de-lis, two swords crossed), racks of swords and
+ * an axe, an amp stack; she plays air guitar on an evil sword, one boot up on a horned skull. A note: she strums at the
+ * guard and her head whips down, hair flung back, the racks rattle. BLOOM (the engine's, bl_t.vis): the blade glows
+ * hot and flickers, a haze crawls along it, the eye in its guard opens and burns, her eyes close and she keeps banging
+ * on her own, the amp's light goes hot. SPARK: each hot drop of static the amp spits (bl_t.sparks) falls off the blade */
+typedef struct { int32_t x, y, vx, vy, l; } sc_bsp_t;   /* Q8 */
+static sc_bsp_t sc_bsp[12] __attribute__((section(".pool")));
+static uint32_t sc_bsparks;
+static void sc_bl_emit(int32_t x, int32_t y)
+{
+    uint32_t i;
+    for (i = 0; i < 12u && sc_bsp[i].l; i++)
+        ;
+    if (i < 12u)
+        sc_bsp[i].x = x * 256, sc_bsp[i].y = y * 256, sc_bsp[i].vx = sc_r(400) - 200, sc_bsp[i].vy = -sc_r(300) - 60,
+        sc_bsp[i].l = 10 + sc_r(14);
+}
+static void sc_bl_hung(int32_t x, int32_t len, int kind)   /* a weapon on a rack, point down */
+{
+    if (kind == 2) {                                     /* an axe: its haft, a crescent head */
+        sc_line(x, 8, x, 12 + len, SC_R2);
+        sc_line(x + 1, 10, x + 3, 9, SC_R3), sc_line(x + 3, 9, x + 4, 12, SC_R3), sc_line(x + 4, 12, x + 3, 15, SC_R3);
+        sc_line(x + 3, 15, x + 1, 14, SC_R3);
+        return;
+    }
+    sc_px(x, 8, SC_R3), sc_px(x, 9, SC_R2), sc_line(x - 2, 10, x + 2, 10, SC_R3);
+    if (kind == 1)
+        sc_line(x, 11, x + 1, 11 + len / 2, SC_R2), sc_line(x + 1, 11 + len / 2, x - 1, 11 + len, SC_R2);
+    else
+        sc_line(x, 11, x, 11 + len, SC_R2), sc_px(x, 12 + len, SC_R1);
+    sc_px(x, 12, SC_R4);
+}
+static void sc_bl_shield(int32_t cx)
+{
+    static const char *const F[7] = {"..x..", ".xxx.", "x.x.x", "x.x.x", "xxxxx", "..x..", ".x.x."};
+    int32_t i, j;
+    sc_line(cx - 5, 2, cx + 5, 2, SC_R3), sc_line(cx - 5, 2, cx - 5, 7, SC_R3), sc_line(cx + 5, 2, cx + 5, 7, SC_R3);
+    sc_line(cx - 5, 7, cx, 12, SC_R3), sc_line(cx + 5, 7, cx, 12, SC_R3);
+    sc_line(cx - 8, 0, cx + 8, 14, SC_R2), sc_line(cx + 8, 0, cx - 8, 14, SC_R2);
+    for (j = 0; j < 7; j++)
+        for (i = 0; i < 5; i++)
+            if (F[j][i] == 'x')
+                sc_px(cx - 2 + i, 3 + j, j == 4 ? SC_R5 : SC_R4);
+}
+static void sc_blade(uint32_t now)
+{
+    static const int8_t LX[3] = {4, 10, 16}, LL[3] = {11, 14, 10}, LK[3] = {0, 1, 0};
+    static const int8_t RX[3] = {39, 45, 51}, RL[3] = {10, 13, 9}, RK[3] = {2, 0, 0};
+    const bl_t *B = bl_of(TSEL);
+    int own = eng_mem_is(TSEL, ENGI_DIGITAL);   /* (its state, once claimed) */
+    uint32_t k = now - sc.t, i, ns;
+    int32_t bloom = own ? B->vis >> 7 : 0, gx = 28, gy = 32, tx = 8, ty = 21, j, b, hx, hy;
+    int strum = k < 90u, rattle = k < 260u;
+    uint32_t bc = (bloom > 128 && now / 60u % 2u) || bloom > 200 ? SC_HOT : SC_TC;
+    sc_fig_t f;
+    sc_floor();
+    sc_bl_shield(28);
+    sc_line(1, 7, 19, 7, SC_R2), sc_line(36, 7, 54, 7, SC_R2);
+    for (i = 0; i < 3u; i++) {
+        int32_t s = rattle ? ((int32_t)(i + now / 50u) % 2 ? 1 : -1) : 0;
+        sc_px(LX[i], 6, SC_R3), sc_px(RX[i], 6, SC_R3);
+        sc_bl_hung(LX[i] + s, LL[i], LK[i]);
+        sc_bl_hung(RX[i] - s, RL[i], RK[i]);
+    }
+    sc_line(42, 26, 54, 26, SC_R4), sc_line(42, 26, 42, 44, SC_R4), sc_line(54, 26, 54, 44, SC_R4);   /* the amp */
+    sc_line(42, 29, 54, 29, SC_R4), sc_line(42, 44, 54, 44, SC_R3);
+    sc_px(44, 27, bloom > 100 ? SC_HOT : SC_TC), sc_px(46, 27, SC_R3), sc_px(48, 27, SC_R3), sc_px(50, 27, SC_R3);
+    sc_ring(45, 34, 2, SC_R3), sc_ring(51, 34, 2, SC_R3), sc_ring(45, 40, 2, SC_R3), sc_ring(51, 40, 2, SC_R3);
+    if (strum)
+        sc_ring(45, 34, 1, SC_R5), sc_ring(51, 40, 1, SC_R5);
+    sc_skull(29, 39, SC_R3, 1);                          /* (her boot's) */
+    b = k < 80u ? 4 : k < 160u ? 3 : k < 240u ? 1 : 0;  /* the headbang: down on the note, deep in a bloom on her own */
+    if (bloom > 120) {
+        int32_t ph = (int32_t)(now % 420u), c = ph < 140 ? 4 : ph < 260 ? 2 : 0;
+        b = b > c ? b : c;
+    }
+    hx = 24 + b, hy = 20 + b / 2;                        /* (the head ahead of her neck: the collar under it) */
+    if (b >= 2) {                                        /* her hair flung back (behind her) */
+        sc_line(hx - 3, hy, hx - 7 - b / 2, hy - 1 - b / 4, sc_wh);
+        sc_line(hx - 3, hy - 1, hx - 6 - b / 2, hy - 3 - b / 4, sc_wh);
+        sc_line(hx - 2, hy - 2, hx - 5 - b / 2, hy - 4 - b / 4, sc_wh);
+    }
+    f.h = P(hx, hy), f.n = P(24 + b / 3, 23 + (b + 1) / 2 + 1), f.hip = P(23, 33);
+    f.kl = P(20, 38), f.fl = P(18, 44), f.kr = P(28, 34), f.fr = P(30, 38);
+    f.el = P(19, 27), f.hl = P(15, 25), f.er = P(29, 28), f.hr = strum ? P(30, 35) : P(30, 30);
+    f.eye = bloom > 170 ? 0 : 1;
+    sc_girl(&f, 1);
+    sc_line(gx, gy, tx, ty, bc), sc_line(gx, gy + 1, tx + 1, ty + 1, bloom > 60 ? SC_HOT : SC_R4);   /* the evil sword */
+    sc_px(tx - 1, ty - 1, SC_R5);
+    sc_line(gx, gy, gx + 4, gy + 2, SC_R3), sc_px(gx + 5, gy + 3, SC_R4);
+    sc_line(gx + 2, gy - 3, gx - 2, gy + 3, SC_R5), sc_px(gx + 3, gy - 4, SC_R4), sc_px(gx - 3, gy + 4, SC_R4);
+    if (bloom < 70) {                                    /* its eye: shut, open, burning */
+        sc_px(gx - 1, gy, SC_R3), sc_px(gx, gy, SC_R3), sc_px(gx + 1, gy, SC_R3);
+    } else {
+        sc_px(gx - 1, gy, SC_HOT), sc_px(gx + 1, gy, SC_HOT), sc_px(gx, gy - 1, SC_HOT), sc_px(gx, gy + 1, SC_HOT);
+        sc_px(gx, gy, SC_BK);
+        if (bloom > 200 && now / 90u % 2u)
+            sc_ring(gx, gy, 3, SC_R5);
+    }
+    if (bloom > 60)                                      /* the haze along the blade */
+        for (j = 0; j < 10; j++) {
+            int32_t t = (j * 26 + (int32_t)(now / 40u) * 7) % 256, x = gx + (tx - gx) * t / 256, y = gy + (ty - gy) * t / 256;
+            int32_t o = sc_r(3) - 1 + (j % 2 ? 2 : -2);
+            if (sc_r(256) < bloom)
+                sc_px(x + o / 2, y - o, j % 3 ? SC_R5 : SC_HOT);
+        }
+    ns = own ? B->sparks - sc_bsparks : 0;               /* the static the amp spat since the last frame */
+    sc_bsparks = own ? B->sparks : sc_bsparks;
+    for (i = 0; i < (ns > 3u ? 3u : ns); i++) {
+        int32_t t = sc_r(256);
+        sc_bl_emit(gx + (tx - gx) * t / 256, gy + (ty - gy) * t / 256);
+    }
+    for (i = 0; i < 12u; i++)
+        if (sc_bsp[i].l) {
+            sc_bsp_t *s = &sc_bsp[i];
+            s->x += s->vx, s->y += s->vy, s->vy += 40, s->l--;
+            sc_px(sc_rd(s->x), sc_rd(s->y), SC_HOT);
+            if (s->vy < 0)
+                sc_px(sc_rd(s->x - s->vx), sc_rd(s->y - s->vy), SC_R5);
+        }
+}
+#endif
 static void sc_altar(uint32_t now)               /* any other engine: an empty altar, candles burning */
 {
     sc_floor();
@@ -1621,17 +1747,17 @@ static void esper_scene_frame(uint32_t now)
     sc.held = (uint8_t)(held > 255u ? 255u : held);
     if (eng == ENGI_WHEEL)
         sc.lt = pc;                               /* (the organ's held pitch classes) */
-    if (eng == ENGI_VOICE && TSEL->eng_req % NENGINES == 13u) {   /* (ESPER: VOICE speaking: her mouth its words) */
+    if (eng == ENGI_VOICE && eng_mem_is(TSEL, 13u)) {   /* (ESPER: VOICE speaking: her mouth its words) */
         const spk_t *s = spk_of(TSEL);
         uint32_t f1 = (uint32_t)s->cf[0] >> 4, f2 = (uint32_t)s->cf[1] >> 4;
         sc.lp = (uint8_t)(!held || s->cav < 6000 ? 5u : f1 > 600u ? 0u : f2 > 1950u ? 2u : f2 > 1500u ? 1u : f1 > 450u ? 3u : 4u);
-    } else if (eng == ENGI_VOICE && TSEL->eng_req % NENGINES == 3u) {   /* (SOLMIZED: the syllable's vowel) */
+    } else if (eng == ENGI_VOICE && eng_mem_is(TSEL, 3u)) {   /* (SOLMIZED: the syllable's vowel) */
         sc.lp = (uint8_t)(held && sm_of(TSEL)->gated ? sm_of(TSEL)->vow % 5u : 5u);
     } else if (eng == ENGI_VOICE) {
         uint32_t v = (uint32_t)clamp(TSEL->p[P_E0], 0, 127) * 5u / 128u;
         sc.lp = (uint8_t)(held ? v : 5u);         /* the vowel, or shut */
     }
-    if (eng == ENGI_VOICE && TSEL->eng_req % NENGINES == 3u) {   /* (SOLMIZED: each syllable sung, its shape note rising
+    if (eng == ENGI_VOICE && eng_mem_is(TSEL, 3u)) {   /* (SOLMIZED: each syllable sung, its shape note rising
                                                   * over her head: a chord's, a few at once) */
         const sm_t *s = sm_of(TSEL);
         if (sc_nsync || (uint8_t)(s->nsung - sc_nseen) > 4u)
@@ -1788,6 +1914,9 @@ static void esper_scene_frame(uint32_t now)
     case ENGI_NOISE: sc_tv(now); break;
     case 0u: sc_analog(now); break;
     case 2u: sc_phase(now); break;
+#if BOARD_SMK37
+    case 1u: sc_blade(now); break;                  /* (ESPER: BLADE) */
+#endif
     case 4u: sc_sample(now); break;
     case 6u: sc_trio(now); break;
     case 8u: sc_grain(now); break;
