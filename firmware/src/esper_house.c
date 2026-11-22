@@ -11,8 +11,9 @@
  *
  * The house is drawn into dh_buf (120 x 190, 4 bits a pixel, palette indices as the scenes': the theme frame colour's
  * ramp, hot, the girl in the theme's text colour, two accents from the theme's track colours), then zoomed into the
- * ring's two 240 x 120 strips. The motion steps every 66 ms, as the mockup's did. First pass: the bedroom and the
- * cellar are furnished and lived in; the other four rooms stand empty for now. */
+ * ring's two 240 x 120 strips. The motion steps every 66 ms, as the mockup's did. Six rooms, three things to do in each
+ * and a rare spooky moment (about 1 in 3): the music room, the bedroom / the bathroom, the parlour / the kitchen, the
+ * cellar. */
 
 #define DH_W 120
 #define DH_H 190
@@ -33,12 +34,16 @@ static int16_t dh_hx[240] __attribute__((section(".pool")));
 static uint16_t dh_pal[DH_NPAL];
 typedef struct { uint8_t w, spot; int8_t d; } dh_act_t;
 static const dh_act_t DH_ACTS[DHR_N][3] = {
+    [DHR_MUSIC] = {{3, 6, 1}, {1, 6, 1}, {1, 30, 1}},          /* playing the SMK-37, headbanging, by the amp */
     [DHR_BED] = {{3, 40, -1}, {2, 40, -1}, {2, 35, -1}},       /* asleep, reading in bed, sitting with her dolls */
+    [DHR_BATH] = {{3, 34, 1}, {2, 7, 1}, {2, 25, -1}},         /* a bath, reading on the loo, brushing her hair */
+    [DHR_PARLOUR] = {{3, 38, -1}, {2, 28, 1}, {1, 38, -1}},    /* watching static, dancing to records, dozing */
+    [DHR_KITCHEN] = {{3, 20, -1}, {2, 22, 1}, {1, 38, 1}},     /* stirring the cauldron, soup, raiding the fridge */
     [DHR_CELLAR] = {{3, 7, 1}, {2, 25, 1}, {2, 10, 1}},        /* a seance, sweeping the ash circle, bowing to the skull */
 };
-static const uint8_t DH_NACT[DHR_N] = {0, 3, 0, 0, 0, 3};
+static const uint8_t DH_NACT[DHR_N] = {3, 3, 3, 3, 3, 3};
 typedef struct { uint8_t k, room; int16_t v; } dh_step_t;
-typedef struct { int16_t x, y, vx, vy; uint8_t l, z, c; } dh_part_t;   /* Q8; z: a Z glyph, else a dot */
+typedef struct { int16_t x, y, vx, vy; uint8_t l, k, c; } dh_part_t;   /* Q8; k: 0 a dot, 1 a Z, 2 a note, 3 a bubble */
 static struct {
     uint8_t on, room, ph, act, goal, ns, rare;
     int8_t d;
@@ -118,6 +123,7 @@ static const char *const DG_DOLL[6] = {"xxx.", "xexx", "xxx.", ".x..", "xxx.", "
 static const char *const DG_BUNNY[6] = {"x.x", "x.x", "xxx", "exe", "xxx", "xxx"};
 static const char *const DG_GHOST[7] = {"..xxx..", ".xfffx.", "xfefefx", "xfffffx", "xfffffx", "xfffffx", "x.x.x.x"};
 static const char *const DG_FACE[5] = {".xxx.", "xxxxx", "xexex", "xxxxx", ".xex."};
+static const char *const DG_NOTE[4] = {".xx", ".x.", ".x.", "xx."};
 
 /* sin(ms / div) of the mockup (radians), Q8 (one period: 2 pi div ms; no 64-bit division) */
 static int32_t dh_sin(uint32_t ms, uint32_t div)
@@ -163,12 +169,12 @@ static void dh_chain(int32_t x, int32_t y0, int32_t y1)   /* (straight down) */
         if (i % 3 != 2)
             dh_px(x, y0 + i, i % 3 ? DH_L2 : DH_L4);
 }
-static void dh_star82(int32_t cx, int32_t cy, int32_t r, uint32_t c)   /* the {8/2} star of the HOME ring */
+static void dh_star82(int32_t cx, int32_t cy, int32_t r, uint32_t c)   /* the {8/2} star of the HOME ring (centre Q8) */
 {
     int32_t i, px[8], py[8];
     for (i = 0; i < 8; i++) {
         int32_t a = i * 45 + 22;
-        px[i] = dh_rnd(cx * 256 + r * esper_cos(a)), py[i] = dh_rnd(cy * 256 + r * esper_sin(a));
+        px[i] = dh_rnd(cx + r * esper_cos(a)), py[i] = dh_rnd(cy + r * esper_sin(a));
     }
     for (i = 0; i < 8; i++)
         dh_line(px[i], py[i], px[(i + 2) % 8], py[(i + 2) % 8], c);
@@ -203,7 +209,7 @@ static void dh_girl(const dh_fig_t *f, int32_t d)
 {
     int32_t j, hx = f->p[DF_HIP][0], hy = f->p[DF_HIP][1], nx = f->p[DF_N][0], ny = f->p[DF_N][1];
     dh_fl(f, DF_N, DF_HIP);
-    for (j = 0; j < 3; j++)
+    for (j = 0; j < 3 && f->legs; j++)           /* the skirt (not under the blanket: it showed through the bed) */
         dh_line(hx - j - 1, hy + j, hx + j + 1, hy + j, DH_WH);
     if (f->legs) {
         static const uint8_t K[2] = {DF_KL, DF_KR}, FT[2] = {DF_FL, DF_FR};
@@ -258,7 +264,7 @@ static void dh_kneel(dh_fig_t *f, int32_t x, int32_t d, int32_t s)
 }
 
 /* ------------------------------------------------------------- particles --- */
-static void dh_emit(int32_t x, int32_t y, int32_t vx, int32_t vy, uint32_t l, uint32_t z, uint32_t c)
+static void dh_emit(int32_t x, int32_t y, int32_t vx, int32_t vy, uint32_t l, uint32_t k, uint32_t c)
 {
     uint32_t i;
     for (i = 0; i < DH_NP && dh.p[i].l; i++)
@@ -266,7 +272,7 @@ static void dh_emit(int32_t x, int32_t y, int32_t vx, int32_t vy, uint32_t l, ui
     if (i < DH_NP) {
         dh_part_t *p = &dh.p[i];
         p->x = (int16_t)(x * 256), p->y = (int16_t)(y * 256), p->vx = (int16_t)vx, p->vy = (int16_t)vy;
-        p->l = (uint8_t)l, p->z = (uint8_t)z, p->c = (uint8_t)c;
+        p->l = (uint8_t)l, p->k = (uint8_t)k, p->c = (uint8_t)c;
     }
 }
 static void dh_parts_step(void)
@@ -283,10 +289,15 @@ static void dh_parts_draw(void)
         const dh_part_t *p = &dh.p[i];
         if (!p->l)
             continue;
-        if (p->z)
-            dh_glyph(DG_Z, 4, dh_rnd(p->x), dh_rnd(p->y), p->c, DH_K);
+        int32_t x = dh_rnd(p->x), y = dh_rnd(p->y);
+        if (p->k == 1u)
+            dh_glyph(DG_Z, 4, x, y, p->c, DH_K);
+        else if (p->k == 2u)
+            dh_glyph(DG_NOTE, 4, x, y, p->c, DH_K);
+        else if (p->k == 3u)
+            dh_px(x, y - 1, p->c), dh_px(x - 1, y, p->c), dh_px(x + 1, y, p->c), dh_px(x, y + 1, p->c);
         else
-            dh_px(dh_rnd(p->x), dh_rnd(p->y), p->c);
+            dh_px(x, y, p->c);
     }
 }
 static int dh_every(uint32_t ms, uint32_t t)
@@ -451,6 +462,268 @@ static void dh_cellar_act(uint32_t now, uint32_t t)
         break;
     }
 }
+static const char *const DG_DUCK[5] = {"..xx.", "..xex", "xxxx.", "xxxx.", ".xx.."};
+static const char *const DG_BEAR[5] = {"x.x", "xxx", "exe", "xxx", "xxx"};
+static uint32_t dh_eye(uint32_t now, uint32_t t) { return dh_inrare(t) ? 0u : dh_blink(now); }
+
+/* the music room: the night window, the {8/2} star, a tiny SMK-37 on its stand, the amp with a doll on it, a flying-V */
+static void dh_music(uint32_t now, int a, uint32_t t)
+{
+    int32_t x, beat = a >= 0 && (t / (a == 1 ? 160u : 300u)) % 2u, nod = a == 0 && dh_inrare(t) ? (int32_t)(now / 300u % 2u) : 0;
+    dh_sky(22, 5, 14, 13, now, 0);
+    dh_box(3, 6, 11, 17, DH_L3), dh_star82(7 * 256, 11 * 256 + 128, 3, DH_L4);
+    dh_box(10, 28, 36, 31, DH_L4);
+    for (x = 14; x <= 35; x++)
+        dh_px(x, 30, x % 2 ? DH_L5 : DH_L2);
+    dh_px(12, 29, DH_A), dh_dotl(16, 34, 29, DH_L3, 3), dh_line(13, 32, 31, 44, DH_L3), dh_line(31, 32, 13, 44, DH_L3);
+    dh_box(38, 30, 45, 44, DH_L4), dh_ring(41 * 256 + 128, 37 * 256, beat ? 768 : 614, DH_L3, 20), dh_px(41, 37, DH_L4);
+    dh_line(36, 31, 38, 41, DH_L2);
+    dh_glyph(DG_DOLL, 6, 40, 24 + nod, DH_L5, nod ? DH_A : DH_K);   /* (rare: the doll nods along) */
+    dh_vl(51, 16, 31, DH_L4), dh_px(50, 15, DH_L5), dh_px(52, 15, DH_L5), dh_px(51, 14, DH_L5);
+    dh_line(51, 32, 47, 42, DH_L4), dh_line(51, 32, 54, 42, DH_L4), dh_line(49, 35, 51, 40, DH_L3), dh_line(53, 35, 51, 40, DH_L3);
+    dh_px(47, 43, DH_L3), dh_px(54, 43, DH_L3), dh_hl(46, 55, 44, DH_L3);
+}
+static void dh_music_act(uint32_t now, uint32_t t)
+{
+    static const int8_t HUG[DF_N_][2] = {{3, -11}, {2, -8}, {0, 0}, {5, -4}, {4, -3}, {6, 2}, {5, 3}, {3, -5}, {5, -4},
+                                         {2, -4}, {5, -3}};
+    dh_fig_t f;
+    int32_t k, i;
+    switch (dh.act) {
+    case 0: {                                    /* playing the SMK-37 */
+        int32_t lx, rx;
+        k = (int32_t)(t / 300u), lx = 13 + k % 3, rx = 18 + ((k * 7) % 4) * 2;
+        dh_stand(&f, 6, 0, now);
+        dh_fset(&f, DF_EL, 9, 27), dh_fset(&f, DF_HL, lx, 29), dh_fset(&f, DF_ER, 10, 28), dh_fset(&f, DF_HR, rx, 29);
+        dh_fset(&f, DF_H, 6, 21 + k % 2), f.eye = 1;
+        dh_girl(&f, 1);
+        dh_px(lx, 30, DH_A), dh_px(rx, 30, DH_A);
+        break;
+    }
+    case 1:                                      /* headbanging */
+        k = (int32_t)(t / 160u);
+        dh_stand(&f, 6, 0, now);
+        dh_fset(&f, DF_H, 6 + k % 2, 20 + (k % 2) * 3);
+        dh_fset(&f, DF_EL, 9, 27), dh_fset(&f, DF_HL, 14, 29), dh_fset(&f, DF_ER, 10, 28), dh_fset(&f, DF_HR, 20, 29);
+        f.eye = 0;
+        dh_girl(&f, 1);
+        if (k % 2)
+            dh_px(1, 22, DH_WH);
+        if (dh_inrare(t))                        /* (rare: the amp sparks) */
+            for (i = 0; i < 5; i++)
+                dh_px(37 + sc_r(10), 27 + sc_r(12), DH_A);
+        break;
+    default:                                     /* hugging her knees by the amp */
+        for (k = 0; k < DF_N_; k++)
+            dh_fset(&f, (uint32_t)k, 30 + HUG[k][0], 41 + HUG[k][1]);
+        f.eye = (uint8_t)dh_blink(now), f.legs = 1;
+        if (now / 1400u % 2u)
+            f.p[DF_H][1]++;
+        dh_girl(&f, 1);
+        break;
+    }
+    dh_parts_draw();
+}
+
+static void dh_tub(void)
+{
+    static const int8_t FX[2] = {30, 50};
+    int32_t i;
+    dh_fill(28, 34, 52, 40, DH_K);
+    dh_line(27, 33, 29, 40, DH_L4), dh_line(53, 33, 51, 40, DH_L4), dh_hl(29, 51, 41, DH_L4);
+    for (i = 0; i < 2; i++)
+        dh_px(FX[i], 42, DH_L3), dh_px(FX[i] - 1, 43, DH_L3), dh_px(FX[i] + 1, 43, DH_L3);   /* (claw feet) */
+    dh_hl(27, 53, 33, DH_L5);
+}
+/* the bathroom: tiles, the loo and its roll, the mirror over the sink, a clawfoot tub */
+static void dh_bath(uint32_t now, int a, uint32_t t)
+{
+    int32_t x, y;
+    for (y = 23; y <= 31; y += 4)
+        for (x = 28; x <= 53; x += 4)
+            dh_px(x, y, DH_L1);
+    dh_box(2, 24, 6, 31, DH_L4), dh_px(5, 26, DH_L5), dh_vl(4, 32, 35, DH_L3), dh_hl(3, 11, 36, DH_L5);
+    dh_line(4, 37, 6, 41, DH_L4), dh_line(11, 37, 9, 41, DH_L4), dh_hl(6, 9, 41, DH_L4), dh_vl(6, 42, 44, DH_L3), dh_vl(9, 42, 44, DH_L3);
+    dh_ring(9 * 256 + 128, 27 * 256, 384, DH_L3, 10);
+    dh_hl(15, 19, 8, DH_L4), dh_px(14, 9, DH_L4), dh_px(20, 9, DH_L4), dh_vl(13, 10, 21, DH_L4), dh_vl(21, 10, 21, DH_L4);
+    dh_hl(13, 21, 21, DH_L4);
+    if (a == 1 && dh_inrare(t) && now / 90u % 3u)
+        dh_glyph(DG_FACE, 5, 15, 12, DH_L5, DH_K);   /* (rare: a face in the mirror) */
+    dh_hl(12, 22, 29, DH_L4), dh_hl(14, 20, 31, DH_L3), dh_px(13, 30, DH_L3), dh_px(21, 30, DH_L3), dh_vl(17, 26, 28, DH_L4);
+    dh_px(18, 26, DH_L4), dh_vl(16, 32, 44, DH_L3), dh_vl(18, 32, 44, DH_L3);
+    dh_vl(52, 29, 32, DH_L4), dh_px(51, 29, DH_L4);
+    if (a != 0)
+        dh_tub();
+}
+static void dh_bath_act(uint32_t now, uint32_t t)
+{
+    dh_fig_t f;
+    switch (dh.act) {
+    case 0:                                      /* a bubble bath, the duck bobbing */
+        dh_head(37, 30, 1, t % 6000u < 3000u ? 0u : 1u, DH_WH);
+        dh_px(42, 32, DH_WH), dh_px(43, 32, DH_WH);
+        dh_glyph(DG_DUCK, 5, 45, 29 + dh_sgn1(dh_sin(now, 500u)), DH_L5, dh_inrare(t) ? DH_A : DH_K);
+        dh_tub();
+        break;
+    case 1:                                      /* reading on the loo, feet swinging */
+        dh_sit(&f, 6, 1, 37);
+        dh_fset(&f, DF_HL, 11, 30), dh_fset(&f, DF_HR, 12, 31), dh_fset(&f, DF_EL, 9, 29), dh_fset(&f, DF_ER, 9, 30);
+        dh_fset(&f, DF_FL, 9 + (int32_t)(t / 700u % 2u), 44), f.eye = (uint8_t)dh_eye(now, t);
+        dh_girl(&f, 1);
+        dh_mag(11, 25, t);
+        break;
+    default: {                                   /* brushing her hair at the mirror (rare: her reflection doesn't blink) */
+        int32_t b = (int32_t)(t / 220u % 3u), odd = dh_inrare(t);
+        dh_stand(&f, 25, 0, now);
+        dh_fset(&f, DF_ER, 27, 22), dh_fset(&f, DF_HR, 28, 18 + b * 2), dh_fset(&f, DF_EL, 23, 28), dh_fset(&f, DF_HL, 22, 30);
+        dh_girl(&f, -1);
+        dh_px(29, 18 + b * 2, DH_L5);
+        dh_head(17, 15 + odd, 1, odd ? 2u : f.eye, DH_L5), dh_vl(17, 18, 20, DH_L5);
+        break;
+    }
+    }
+    dh_parts_draw();
+}
+
+static void dh_arm(void) { dh_fill(32, 33, 35, 40, DH_K), dh_box(32, 33, 35, 40, DH_L4); }   /* the wingback's arm */
+/* the parlour: the night window, a bookcase (a doll on top, a bear inside), the haunted TV, the wingback, a gramophone */
+static void dh_parlour(uint32_t now, int a, uint32_t t)
+{
+    static const int8_t BK[3][7] = {{13, 3, 4, 6, 8, 9, 0}, {21, 3, 5, 6, 7, 0, 0}, {37, 3, 4, 5, 7, 8, 9}};
+    int32_t i, j, x, y;
+    dh_sky(30, 5, 14, 13, now, 0);
+    dh_box(2, 12, 10, 44, DH_L4), dh_hl(2, 10, 20, DH_L4), dh_hl(2, 10, 28, DH_L4), dh_hl(2, 10, 36, DH_L4);
+    for (i = 0; i < 3; i++)
+        for (j = 1; j < 7 && BK[i][j]; j++)
+            x = BK[i][j], dh_vl(x, BK[i][0] + (x * 5) % 3, BK[i][0] + 6, x % 2 ? DH_L3 : DH_L2);
+    dh_glyph(DG_BEAR, 5, 4, 31, DH_L4, DH_K), dh_glyph(DG_DOLL, 6, 4, 6, DH_L5, DH_K);
+    dh_box(12, 27, 24, 44, DH_L4), dh_vl(11, 29, 42, DH_L2), dh_box(14, 29, 21, 37, DH_L3), dh_px(23, 31, DH_L5);
+    dh_px(23, 34, DH_L4), dh_dotl(14, 21, 40, DH_L2, 2), dh_dotl(15, 21, 42, DH_L2, 2);
+    dh_line(18, 27, 15, 21, DH_L3), dh_line(18, 27, 21, 21, DH_L3);
+    if (a == 0 || a == 2) {                      /* the static */
+        for (x = 15; x <= 20; x++)
+            for (y = 30; y <= 36; y++) {
+                int32_t r = sc_r(100);
+                dh_px(x, y, r < 22 ? DH_L5 : r < 50 ? DH_L3 : DH_L1);
+            }
+        if (a == 0 && dh_inrare(t) && now / 80u % 3u)
+            dh_glyph(DG_FACE, 5, 16, 31, DH_L5, DH_K);   /* (rare: a face in the static) */
+    } else {
+        dh_px(20, 30, DH_L3);
+    }
+    dh_vl(43, 25, 41, DH_L4), dh_vl(44, 26, 41, DH_L2), dh_px(42, 25, DH_L4), dh_hl(33, 43, 37, DH_L4), dh_hl(33, 43, 41, DH_L3);
+    dh_vl(34, 42, 44, DH_L3), dh_vl(42, 42, 44, DH_L3);
+    dh_hl(46, 54, 36, DH_L4), dh_vl(50, 37, 43, DH_L3), dh_hl(48, 52, 44, DH_L3), dh_box(47, 33, 53, 35, DH_L3), dh_hl(48, 52, 32, DH_L4);
+    if (a == 1)
+        dh_px(48 + (int32_t)(now / 100u % 5u), 32, DH_A);   /* (the record turning) */
+    dh_line(50, 31, 47, 24, DH_L4), dh_line(51, 31, 55, 24, DH_L4), dh_hl(47, 55, 24, DH_L3);
+}
+static void dh_parlour_act(uint32_t now, uint32_t t)
+{
+    dh_fig_t f;
+    int32_t k, d, i;
+    switch (dh.act) {
+    case 0:                                      /* watching the static */
+        dh_sit(&f, 38, -1, 37);
+        f.eye = (uint8_t)dh_eye(now, t);
+        if (dh_inrare(t))
+            f.p[DF_H][0] = (int16_t)(f.p[DF_H][0] + (int32_t)(now / 60u % 2u));
+        dh_girl(&f, -1);
+        if (!dh_inrare(t) && sc_r(10) < 3)
+            dh_px(36, 22, DH_B);                 /* (the TV's glow on her) */
+        dh_arm();
+        break;
+    case 1:                                      /* dancing to the records */
+        k = (int32_t)(t / 450u), d = k % 4 < 2 ? 1 : -1;
+        dh_stand(&f, 28, 0, now);
+        if (k % 2) {
+            dh_fset(&f, DF_EL, 25, 23), dh_fset(&f, DF_HL, 25, 18), dh_fset(&f, DF_ER, 31, 23), dh_fset(&f, DF_HR, 31, 18);
+        } else {
+            dh_fset(&f, DF_EL, 25, 27), dh_fset(&f, DF_HL, 23, 25), dh_fset(&f, DF_ER, 31, 27), dh_fset(&f, DF_HR, 33, 25);
+            for (i = 0; i < DF_N_; i++)
+                f.p[i][1]--;
+        }
+        f.eye = 1;
+        dh_girl(&f, d);
+        break;
+    default:                                     /* dozing in the wingback */
+        dh_sit(&f, 38, -1, 37);
+        dh_fset(&f, DF_H, 37, 23), f.eye = 0;
+        dh_girl(&f, -1);
+        dh_arm();
+        break;
+    }
+    dh_parts_draw();
+}
+
+/* the kitchen: the cauldron on its fire, a shelf of jars and a horned skull, the clock, the table, a stool, the fridge */
+static void dh_kitchen(uint32_t now, int a, uint32_t t)
+{
+    dh_vl(15, 1, 22, DH_L3), dh_box(3, 30, 17, 44, DH_L4), dh_box(6, 34, 14, 41, DH_L3), dh_hl(7, 13, 32, DH_L4);
+    dh_px(5, 31, DH_L5), dh_px(8, 31, DH_L5);
+    dh_hl(5, 13, 23, DH_L5), dh_line(5, 24, 6, 28, DH_L4), dh_line(13, 24, 12, 28, DH_L4), dh_hl(7, 11, 29, DH_L4);
+    dh_hl(21, 40, 12, DH_L3), dh_px(22, 13, DH_L3), dh_px(39, 13, DH_L3), dh_box(23, 8, 25, 11, DH_L3), dh_box(28, 9, 31, 11, DH_L3);
+    dh_skull(33, 7, DH_L4, DH_K);
+    dh_ring(44 * 256, 6 * 256, 768, DH_L4, 20), dh_px(44, 4, DH_L5);
+    dh_line(44, 6, dh_rnd(44 * 256 + 2 * dh_cos(now, 3000u)), dh_rnd(6 * 256 + 2 * dh_sin(now, 3000u)), DH_L3);
+    dh_hl(26, 38, 35, DH_L4), dh_vl(27, 36, 44, DH_L3), dh_vl(37, 36, 44, DH_L3), dh_hl(30, 33, 34, DH_L5);
+    dh_px(29, 33, DH_L5), dh_px(34, 33, DH_L5);
+    dh_hl(20, 24, 38, DH_L4), dh_vl(21, 39, 44, DH_L3), dh_vl(23, 39, 44, DH_L3);
+    dh_hl(46, 53, 14, DH_L4), dh_vl(45, 15, 44, DH_L4), dh_vl(54, 15, 44, DH_L4), dh_hl(45, 54, 24, DH_L3), dh_vl(47, 17, 21, DH_L5);
+    if (a == 2) {                                /* the fridge open, lit */
+        dh_fill(46, 25, 53, 44, DH_L1), dh_hl(46, 53, 31, DH_L3), dh_hl(46, 53, 37, DH_L3);
+        dh_box(47, 28, 48, 30, DH_L4), dh_box(50, 34, 52, 36, DH_L4), dh_px(52, 26, DH_B), dh_px(51, 26, DH_B);
+        if (dh_inrare(t) && now / 200u % 4u)     /* (rare: a jar looking back) */
+            dh_box(48, 39, 50, 41, DH_L5), dh_px(49, 40, DH_A);
+        dh_line(45, 25, 41, 27, DH_L4), dh_line(45, 44, 41, 44, DH_L4), dh_vl(41, 27, 44, DH_L4), dh_px(42, 34, DH_L5);
+    } else {
+        dh_vl(47, 27, 33, DH_L5);
+    }
+}
+static void dh_kitchen_act(uint32_t now, uint32_t t)
+{
+    dh_fig_t f;
+    int32_t c, hx, i;
+    switch (dh.act) {
+    case 0:                                      /* stirring the cauldron (rare: eyes in the pot) */
+        c = dh_cos(t, 380u), hx = dh_rnd(11 * 256 + 3 * c / 2);
+        dh_stand(&f, 20, 0, now);
+        dh_fset(&f, DF_EL, 16, 26), dh_fset(&f, DF_HL, hx + 1, 21), dh_fset(&f, DF_ER, 17, 27), dh_fset(&f, DF_HR, hx + 2, 22);
+        f.eye = (uint8_t)dh_eye(now, t);
+        dh_girl(&f, -1);
+        dh_line(hx, 21, dh_rnd(9 * 256 + 2 * c), 26, DH_L5);
+        if (dh_inrare(t) && now / 200u % 4u)
+            dh_px(8, 25, DH_A), dh_px(11, 25, DH_A);
+        for (i = 7; i <= 13; i += 2)
+            if (sc_r(2))
+                dh_px(i, 40, DH_A);              /* (the fire) */
+        break;
+    case 1: {                                    /* having soup (rare: something reaches out of the pot) */
+        uint32_t cc = t % 1800u;
+        int32_t u = cc < 900u ? 0 : esper_sin((int32_t)(cc - 900u) / 5), sx = dh_rnd(30 * 256 - 5 * u), sy = dh_rnd(32 * 256 - 7 * u);
+        dh_sit(&f, 22, 1, 38);
+        dh_fset(&f, DF_HL, sx, sy), dh_fset(&f, DF_EL, dh_rnd(26 * 256 - u), dh_rnd(32 * 256 - 3 * u));
+        dh_fset(&f, DF_HR, 28, 34), dh_fset(&f, DF_ER, 25, 31), f.eye = (uint8_t)dh_eye(now, t);
+        dh_girl(&f, 1);
+        dh_px(sx + 1, sy, DH_L5);
+        if (dh_inrare(t)) {
+            uint32_t m = t - dh.rare_t < 450u ? t - dh.rare_t : 450u, n = (9u * m + 449u) / 450u, per = 754u;
+            int32_t d0 = (int32_t)((now % per) * 360u / per);
+            for (i = 0; i < (int32_t)n; i++)
+                dh_px(dh_rnd(9 * 256 + 3 * esper_sin(d0 + i * 46) / 2), 22 - i, i ? DH_HT : DH_L4);
+        }
+        break;
+    }
+    default:                                     /* raiding the fridge */
+        dh_stand(&f, 38, 0, now);
+        dh_fset(&f, DF_EL, 41, 27), dh_fset(&f, DF_HL, 44, 28), dh_fset(&f, DF_H, 39, 22);
+        f.eye = dh_inrare(t) ? 0 : 1;
+        dh_girl(&f, 1);
+        break;
+    }
+    dh_parts_draw();
+}
+
 static void dh_room_frame(void)
 {
     dh_dotl(0, 55, 1, DH_L2, 2);
@@ -498,7 +771,7 @@ static void dh_roof(uint32_t now)
     dh_vl(60, T - 3, T + 3, DH_L4), dh_px(59, T - 1, DH_L5), dh_px(61, T - 1, DH_L5);   /* the finial */
     dh_px(60, T - 4, now / 2200u % 2u ? DH_A : DH_L5);
     dh_hl(0, 119, T + 33, DH_L4), dh_dotl(1, 118, T + 32, DH_L2, 3);
-    dh_ring(60 * 256, (T + 21) * 256, 6 * 256, DH_L4, 36), dh_star82(60, T + 21, 5, DH_L3);
+    dh_ring(60 * 256, (T + 21) * 256, 6 * 256, DH_L4, 36), dh_star82(60 * 256, (T + 21) * 256, 5, DH_L3);
     dh_px(60, T + 13, sb), dh_px(52, T + 21, sb), dh_px(68, T + 21, sb);
     dh_ring(30 * 256, (T + 26) * 256, 512, DH_L3, 12), dh_ring(89 * 256, (T + 26) * 256, 512, DH_L3, 12);   /* vents */
 }
@@ -603,6 +876,22 @@ static void dh_step(uint32_t now)                /* every DH_STEP ms */
     if (dh.ph == DHP_ACT) {
         if (dh.room == DHR_BED && dh.act == 0u && dh_every(1500u, t))
             dh_emit(43, 24, -31, -46, 45, 1, DH_B);   /* (Z's) */
+        if (dh.room == DHR_MUSIC && dh.act == 0u && dh_every(600u, t))
+            dh_emit(43, 21, sc_r(51) - 25, -56, 36, 2, sc_r(10) < 7 ? DH_A : DH_B);   /* (notes from the amp) */
+        if (dh.room == DHR_MUSIC && dh.act == 1u && dh_every(300u, t))
+            dh_emit(43, 21, sc_r(103) - 51, -77, 30, 2, DH_A);
+        if (dh.room == DHR_MUSIC && dh.act == 2u && dh_every(1300u, t))
+            dh_emit(43, 21, -13, -31, 50, 2, DH_B);
+        if (dh.room == DHR_BATH && dh.act == 0u && sc_r(100) < 15)
+            dh_emit(30 + sc_r(20), 32, sc_r(27) - 13, -31, 18u + (uint32_t)sc_r(12), 3, DH_B);   /* (bubbles) */
+        if (dh.room == DHR_PARLOUR && dh.act == 1u && dh_every(650u, t))
+            dh_emit(49, 20, -64, -31, 40, 2, DH_A);   /* (the gramophone's notes) */
+        if (dh.room == DHR_PARLOUR && dh.act == 2u && dh_every(1700u, t))
+            dh_emit(34, 15, -26, -38, 40, 1, DH_B);
+        if (dh.room == DHR_KITCHEN && dh.act == 0u && sc_r(100) < 25)
+            dh_emit(6 + sc_r(8), 23, 0, -64, 10u + (uint32_t)sc_r(8), 0, sc_r(2) ? DH_HT : DH_L3);   /* (steam) */
+        if (dh.room == DHR_KITCHEN && dh.act == 1u && dh_every(900u, t))
+            dh_emit(31 + sc_r(3), 31, 0, -51, 14, 0, DH_L2);   /* (the soup's steam) */
         if (dh.room == DHR_CELLAR && dh.act == 1u && sc_chance(19661u)) {
             int32_t x = dh_sweep_x(t), d = dh_cos(t, 1800u) >= 0 ? 1 : -1;
             dh_emit(x + 8 * d + sc_r(3) - 1, 43, sc_r(77) - 38, -38, 12, 0, DH_L2);   /* (ash) */
@@ -672,14 +961,13 @@ static void dh_draw(uint32_t now)                /* the whole house into dh_buf 
         dh_ox = 3 + (int32_t)(i % 2u) * 58, dh_oy = dh_rowy(i / 2u);
         dh_clip(dh_ox, dh_oy, dh_ox + 55, dh_oy + 47);
         dh_room_frame();
-        if (i == DHR_BED) {
-            dh_bed(now, a, t);
-            if (a >= 0)
-                dh_bed_act(now, t);
-        } else if (i == DHR_CELLAR) {
-            dh_cellar(now, a, t);
-            if (a >= 0)
-                dh_cellar_act(now, t);
+        switch (i) {
+        case DHR_MUSIC: dh_music(now, a, t); if (a >= 0) dh_music_act(now, t); break;
+        case DHR_BED: dh_bed(now, a, t); if (a >= 0) dh_bed_act(now, t); break;
+        case DHR_BATH: dh_bath(now, a, t); if (a >= 0) dh_bath_act(now, t); break;
+        case DHR_PARLOUR: dh_parlour(now, a, t); if (a >= 0) dh_parlour_act(now, t); break;
+        case DHR_KITCHEN: dh_kitchen(now, a, t); if (a >= 0) dh_kitchen_act(now, t); break;
+        default: dh_cellar(now, a, t); if (a >= 0) dh_cellar_act(now, t); break;
         }
     }
     dh_noclip();
@@ -699,10 +987,10 @@ static void dh_view(uint32_t now)
 {
     uint32_t e = now - dh.open;
     int32_t sx, home = 95 * 256, cam = dh.cam + 60 * 256;
-    if (e < 2500u) {
+    if (e < 1000u) {
         dh_z = 256, dh_cy = home;
-    } else if (e < 4000u) {
-        int32_t k = (int32_t)((e - 2500u) * 256u / 1500u), k2 = (k * k >> 8) * (768 - 2 * k) >> 8;
+    } else if (e < 2500u) {
+        int32_t k = (int32_t)((e - 1000u) * 256u / 1500u), k2 = (k * k >> 8) * (768 - 2 * k) >> 8;
         dh_z = 256 + k2, dh_cy = home + (cam - home) * k2 / 256;
     } else {
         dh_z = 512, dh_cy = cam;
