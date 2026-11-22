@@ -1629,13 +1629,15 @@ static void esper_scene_frame(uint32_t now)
         }
         case ENGI_VOICE: {
             const uint8_t *V = SC_VOW[sc.lp];
-            int32_t tgt = since < 160u && TSEL->eng_req % NENGINES == 13u ? 256 : 0;   /* (CHOIR: no bow) */
+            int32_t tgt = held && TSEL->eng_req % NENGINES == 13u ? 256 : 0;   /* VOICE: she bows while it speaks, slowly
+                                                   * into it, and stays; up again slowly when it stops (CHOIR: no bow) */
             sc.a += (Q(V[0]) - sc.a) * 90 / 256, sc.b += (Q(V[1]) - sc.b) * 90 / 256;
-            sc.s += (tgt - sc.s) * (tgt ? 115 : 13) / 256;
+            if (tgt != sc.s)                      /* (~0.5 s into the bow, ~0.6 s back up; a step at least: all the way) */
+                sc.s += ((tgt - sc.s) * (tgt ? 9 : 7) + (tgt > sc.s ? 255 : -255)) / 256;
             if (held && sc_chance(22938))
                 sc_add(sc_puffs, Q(SC_MX) + (sc_r(sc.a * 6 / 10 / 256 + 1) - sc.a * 3 / 10 / 256) * 256, Q(SC_MY) + sc.b / 2,
                        sc_r(128) - 64, -64 - sc_r(77), 14, 0);
-            if ((sc.s > Q(0.6) && sc_chance(2621)) || (sc.s < Q(0.2) && !held && sc_chance(524)))
+            if ((sc.s > Q(0.6) && sc_chance(1310)) || (sc.s < Q(0.2) && !held && sc_chance(524)))   /* (bowed a while: fewer) */
                 sc_add(sc_drops, sc.c + 512, (int32_t)sc.rt + 512, 0, 0, 20, 0);
             break;
         }
