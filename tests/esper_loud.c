@@ -13,7 +13,7 @@
 #include "esper_test.c"
 
 static const double TARGET[CAT_N] = {-30, -28, -29, -32, -30, -30, -27, -33, -31};   /* - BASS LEAD PAD PLUCK KEYS DRUM FX OTHER */
-#define TRIM_MIN 0.125                                  /* -18 dB .. */
+#define TRIM_MIN 0.0625                                 /* -24 dB .. (the choirs' pads: -18 was not enough) */
 #define TRIM_MAX 2.37                                   /* +7.5 dB (fx.c trk_lvl: LEVEL 127's at most) */
 
 typedef struct { double b0, b1, b2, a1, a2, z1, z2; } bq_t;

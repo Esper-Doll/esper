@@ -280,7 +280,12 @@ static const preset_t ANALOG_PRESETS[] = {
     {"BRASS IDOL", {0, 10, 64, 0, 34, 25, 30, 64}, {30, 75, 95, 50}, 45, 0, FX(0, 20, 20, 45), PAT(6), XP(P_FTYPE, 1)},
     {"VESPER PAD", {4, 10, 50, 2, 45, 30, 20, 48}, {85, 90, 115, 100}, 15, 0, FX(0, 55, 15, 90), PAT(5), XP(P_FTYPE, 1, P_LRATE, 30, P_LD_FLT, 20)},
     {"WAX DRONE", {6, 0, 64, 0, 30, 70, 60, 30}, {40, 80, 120, 80}, 10, 1, FX(10, 0, 0, 60), PAT(8), XP(P_FTYPE, 1)},
-    {"SQUELCH", {0, 0, 0, 0, 48, 100, 75, 64}, {0, 50, 30, 25}, 50, 1, FX(10, 0, 35, 15), PAT(1), XP(P_FTYPE, 1)},
+    {"SQUELCH", {0, 0, 0, 0, 48, 100, 90, 64}, {0, 50, 40, 25}, 50, 1, FX(10, 0, 35, 15), PAT(1), XP(P_FTYPE, 1)},
+    /* ESPER (2026-11-22): organs and keys through the LADDER (the organ engine has none), a ladder pluck */
+    {"CHAPEL ORGAN", {1, 6, 64, 0, 70, 15, 20, 64}, {2, 60, 127, 30}, 0, 0, FX(0, 40, 0, 70), PAT(6), XP(P_FTYPE, 1, P_LRATE, 90, P_LD_AMP, 6)},
+    {"FUNERAL ORGAN", {1, 3, 64, 0, 45, 25, 45, 48}, {50, 80, 120, 70}, 10, 0, FX(10, 30, 0, 100), PAT(5), XP(P_FTYPE, 1)},
+    {"WAX PLUCK", {0, 8, 64, 0, 34, 50, 50, 64}, {0, 70, 25, 40}, 50, 0, FX(0, 10, 45, 35), PAT(3), XP(P_FTYPE, 1)},
+    {"CANDLE KEYS", {2, 6, 64, 0, 50, 20, 15, 64}, {1, 75, 50, 45}, 25, 0, FX(0, 30, 15, 50), PAT(6), XP(P_FTYPE, 1)},
 #endif
 };
 

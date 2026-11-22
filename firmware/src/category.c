@@ -24,10 +24,10 @@ static uint32_t cat_of_engine(uint32_t e) { return e == 10u || e == 13u ? CAT_DR
 #define ESPER_CAT(x)
 #endif
 static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felucca's, GURDY at 14 */
-    "LPBPBKLBULLP" "PPLB" ESPER_CAT("BLPBB" "BLLPPB"),       /* 0 ANALOG: SAW LEAD, SOFT PAD, SQR BASS, PWM STR, ACID, SINE KEY, RAVE, SUB BASS,
+    "LPBPBKLBULLP" "PPLB" ESPER_CAT("BLPBB" "BLLPPB" "KKUK"),       /* 0 ANALOG: SAW LEAD, SOFT PAD, SQR BASS, PWM STR, ACID, SINE KEY, RAVE, SUB BASS,
                                   * PLUCK, BRASS, WIND, STRINGS; CRYPT PAD, FROST STR, WAR HORN, DIRGE BASS */
     "",                          /* 1 DIGITAL (retired) */
-    "LKPLUU" "L" ESPER_CAT("PUK"),                /* 2 PHASE: BRASS, ORGAN, STRING, RESO, BELL, WIRE; GRIM BRASS */
+    "LKPLUU" "L" ESPER_CAT("PUK" "BP"),                /* 2 PHASE: BRASS, ORGAN, STRING, RESO, BELL, WIRE; GRIM BRASS */
 #if BOARD_SMK37
     "LPLLLPPLPP",                /* 3 SOLMIZED (ESPER): SACRED HARP, HARP DRONE, SINGING SCHL, TONIC SOL-FA, CHOIR GIRLS,
                                   * ABBEY, ORGANUM, GRAUN, BYZANTINE, DEEP ISON */
@@ -38,14 +38,14 @@ static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felu
     "KKLL" "K" "PKLU",           /* 4 SAMPLE: PIANO, (PIANO: the retired TRANH's alias), FLUTE, SAX, (PIANO: the retired
                                   * PERC's alias); BOWED PSALT, REN ORGAN, TENOR RECORD, FOLK HARP */
     "PLBF" "PPFP" ESPER_CAT("LB" "PLLBPLP"),               /* 5 VOICE: CHOIR AAH, VOX LEAD, WOW BASS, WHISPER; MONKS, CRYPT CHOIR, WRAITH, LOW DRONE */
-    "BLLUP" "PLPL" ESPER_CAT("LBU"),              /* 6 TRIO: FAT BASS, ARP LEAD, SYNC LEAD, RING BELL, CHIP CHOIR; FANTASY PAD, MOURN HORN,
+    "BLLUP" "PLPL" ESPER_CAT("LBU" "BU"),              /* 6 TRIO: FAT BASS, ARP LEAD, SYNC LEAD, RING BELL, CHIP CHOIR; FANTASY PAD, MOURN HORN,
                                   * STRING MACH, SHAWM */
     "KKKKK" "KKKK" ESPER_CAT("KK"),              /* 7 WHEEL: the organs; CRYPT ORGAN, CATHEDRAL, HARMONIUM, TOWER FLUTE */
-    "PFPP" ESPER_CAT("PF"),                      /* 8 GRAIN: CLOUD PAD, GLITCH, FROZEN, SHIMMER */
-    "UUUPUDDPU" "UKUP" ESPER_CAT("UUUP"),          /* 9 PHYS: BELL TREE, MARIMBA, PLUCK, BOWED METAL, KALIMBA, HAND DRUM, TOMS, DRONE
+    "PFPP" ESPER_CAT("PF" "PF"),                      /* 8 GRAIN: CLOUD PAD, GLITCH, FROZEN, SHIMMER */
+    "UUUPUDDPU" "UKUP" ESPER_CAT("UUUP" "F"),          /* 9 PHYS: BELL TREE, MARIMBA, PLUCK, BOWED METAL, KALIMBA, HAND DRUM, TOMS, DRONE
                                   * STRING, HARP; LUTE, HARPSICHORD, DUNGEON HARP, GURDY DRONE */
     "D" "DD",                    /* 10 DRUM: DRUM KIT; CRYPT KIT, TOMB DRUMS */
-    "FFFF" "FF" ESPER_CAT("FFF"),                 /* 11 NOISE: WIND, RAIN, ARCADE, METAL; CAVE WIND, TORCH */
+    "FFFF" "FF" ESPER_CAT("FFF" "F"),                 /* 11 NOISE: WIND, RAIN, ARCADE, METAL; CAVE WIND, TORCH */
     "KUBLPUKU" "LKPPLKB" ESPER_CAT("UKBP"),        /* 12 FM6: TINE EP, BELL, FM BASS, BRASS, PAD, MARIMBA, ORGAN, PLUCK; FRENCH HORN,
                                   * VIRGINAL, GLASS CHOIR, DARK STRINGS, LOFI FLUTE, PIPE ORGAN, TUBA */
 #if BOARD_SMK37

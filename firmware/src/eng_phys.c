@@ -227,18 +227,20 @@ static const preset_t PHYS_PRESETS[] = {
     {"DRONE STRING", {PM_SYMP, 127, 80, 88, 64, 100, 92, 0}, {0, 100, 127, 90}, 0, 0, FX(0, 10, 20, 50), PAT(3)},
     {"HARP", {PM_SYMP, 8, 62, 74, 60, 90, 0, 0}, {0, 100, 127, 80}, 0, 0, FX(0, 20, 20, 60), PAT(3)},
     /* GHOULBOX presets (tools/ghoulbox_presets.py) */
-    {"LUTE", {1, 48, 55, 70, 30, 127, 0, 0}, {0, 100, 127, 70}, 0, 0, FX(0, 15, 20, 80), PAT(3)},
-    {"HARPSICHORD", {1, 80, 110, 78, 12, 127, 0, 0}, {0, 100, 127, 50}, 0, 0, FX(0, 10, 10, 75), PAT(3)},
+    {"LUTE", {1, 48, 62, 100, 30, 110, 0, 0}, {0, 100, 127, 75}, 0, 0, FX(18, 15, 20, 80), PAT(3)},
+    {"HARPSICHORD", {1, 80, 110, 96, 12, 115, 0, 0}, {0, 100, 127, 55}, 0, 0, FX(12, 10, 10, 75), PAT(3)},
     {"DUNGEON HARP", {3, 4, 50, 80, 70, 127, 0, 0}, {0, 100, 127, 90}, 0, 0, FX(0, 20, 20, 95), PAT(3)},
     {"GURDY DRONE", {3, 1, 70, 95, 80, 127, 110, 0}, {30, 100, 127, 90}, 0, 0, FX(5, 10, 0, 90), PAT(5)},
     /* GHOULBOX end */
 #if BOARD_SMK37
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
-    {"BONE MARIMBA", {0, 116, 38, 40, 24, 90, 0, 30}, {0, 90, 127, 52}, 0, 0, FX(0, 0, 25, 60), XP(P_ITYPE, 40, P_ED_FX, 12, P_IA, -36, P_IB, 45)},
+    {"BONE MARIMBA", {0, 116, 44, 62, 24, 90, 0, 30}, {0, 90, 127, 60}, 0, 0, FX(0, 0, 25, 60), XP(P_ITYPE, 40, P_ED_FX, 12, P_IA, -36, P_IB, 45)},
     {"CHAIN HARP", {3, 8, 90, 60, 80, 127, 0, 48}, {0, 100, 127, 80}, 0, 0, FX(0, 20, 30, 80)},
     {"BELL OF ASH", {0, 70, 100, 106, 12, 100, 0, 6}, {0, 100, 127, 96}, 0, 0, FX(0, 20, 40, 100), XP(P_ITYPE, 30, P_IC, 110)},
     {"BOWED IRON", {0, 98, 70, 112, 10, 80, 90, 0}, {60, 90, 127, 90}, 0, 0, FX(0, 40, 20, 100), XP(P_LRATE, 40, P_LD_AMP, 15)},
+    /* ESPER (2026-11-22): a muffled heartbeat: a soft, dark membrane, a thump a note */
+    {"HEARTBEAT", {PM_MEMB, 0, 20, 50, 30, 100, 0, 10}, {0, 100, 127, 60}, 0, 0, FX(0, 0, 0, 40)},
 #endif
 };
 

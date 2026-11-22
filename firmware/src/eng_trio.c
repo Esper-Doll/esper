@@ -362,6 +362,9 @@ static const preset_t TRIO_PRESETS[] = {
     {"BAT WINGS", {9, 9, 0, 0, 0, 82, 30, 64}, {2, 70, 100, 40}, 18, 1, FX(10, 10, 40, 40), XP(P_LRATE, 50, P_LD_SHP, 25, P_ITYPE, 30)},
     {"CATACOMB", {0, 0, -12, 9, 0, 50, 45, 64}, {0, 62, 60, 25}, 40, 1, FX(20, 0, 10, 10), XP(P_ITYPE, 40, P_IC, 0, P_IA, -28, P_IB, 70)},
     {"GHOST CHIME", {13, 0, 18, 6, 0, 92, 34, 64}, {0, 102, 30, 90}, 0, 0, FX(0, 20, 45, 80)},
+    /* ESPER (2026-11-22): a hollow square bass, a fragile music box */
+    {"CRYPT SQUARE", {1, -12, 0, 5, 0, 55, 30, 50}, {0, 65, 70, 25}, 30, 1, FX(10, 0, 0, 10), PAT(8)},
+    {"MUSIC BOX", {2, 12, 19, 3, 0, 100, 15, 32}, {0, 70, 0, 60}, 0, 0, FX(0, 20, 40, 75), PAT(7)},
 #endif
 };
 

@@ -443,6 +443,9 @@ static const preset_t GRAIN_PRESETS[] = {
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"ASHFALL", {1, 50, 100, 70, -12, 60, 30, 70}, {80, 90, 120, 100}, 0, 0, FX(0, 50, 30, 110)},
     {"SWARM", {3, 64, 30, 120, 12, 110, 100, 110}, {20, 80, 110, 60}, 0, 0, FX(10, 0, 40, 60)},
+    /* ESPER (2026-11-22): a breathing shimmer, a glitter of dust */
+    {"CATHEDRAL AIR", {0, 70, 110, 95, 12, 50, 20, 120}, {90, 90, 120, 110}, 0, 0, FX(0, 60, 20, 120), PAT(5)},
+    {"DUST MOTES", {2, 40, 40, 60, 24, 100, 110, 115}, {10, 80, 100, 80}, 0, 0, FX(0, 20, 50, 90)},
 #endif
 };
 

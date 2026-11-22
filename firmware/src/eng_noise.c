@@ -248,14 +248,16 @@ static const preset_t NOISE_PRESETS[] = {
     {"METAL", {NZ_META, 0, 100, 40, 100, 32, 0, 0}, {0, 75, 40, 60}, 10, 0, FX(0, 20, 30, 45), PAT(7)},
     /* GHOULBOX presets (tools/ghoulbox_presets.py) */
     {"CAVE WIND", {0, 40, 50, 90, 0, 0, 90, 0}, {110, 90, 120, 120}, 0, 0, FX(0, 40, 20, 120), PAT(5)},
-    {"TORCH", {1, 30, 100, 60, 0, 60, 30, 0}, {20, 90, 127, 80}, 0, 0, FX(0, 0, 0, 70), PAT(5)},
+    {"TORCH", {1, 30, 100, 60, 0, 80, 30, 0}, {20, 90, 127, 80}, 0, 0, FX(12, 0, 0, 70), PAT(5)},
     /* GHOULBOX end */
 #if BOARD_SMK37
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"STATIC SEA", {0, 40, 40, 60, 0, 0, 80, 0}, {80, 90, 120, 110}, 0, 0, FX(0, 40, 20, 110), XP(P_LRATE, 15, P_LD_FLT, 20)},
-    {"GEIGER", {1, 0, 100, 0, 100, 72, 0, 60}, {0, 70, 40, 40}, 0, 0, FX(0, 0, 30, 40)},
+    {"GEIGER", {1, 0, 100, 0, 100, 100, 0, 60}, {0, 70, 60, 40}, 0, 0, FX(15, 0, 30, 40)},
     {"FURNACE ROAR", {0, 80, 30, 40, 0, 0, 60, 40}, {30, 90, 110, 80}, 0, 0, FX(40, 0, 0, 60), XP(P_ITYPE, 60)},
+    /* ESPER (2026-11-22): distant thunder */
+    {"THUNDER", {0, 10, 35, 20, 0, 0, 90, 0}, {20, 110, 60, 120}, 0, 0, FX(15, 0, 10, 120), XP(P_LRATE, 8, P_LD_FLT, 40)},
 #endif
 };
 

@@ -187,6 +187,9 @@ static const preset_t PHASE_PRESETS[] = {
     {"WIDOW", {2, 4, 50, 40, 10, 0, 20, 0}, {60, 90, 110, 95}, 0, 0, FX(0, 60, 20, 100), XP(P_LRATE, 30, P_LD_SHP, 20)},
     {"RITUAL BELL", {6, 0, 80, 50, 0, 0, 0, 0}, {0, 95, 0, 90}, 0, 0, FX(0, 0, 30, 90), XP(P_ITYPE, 35, P_IC, 120, P_IA, -30, P_IB, 50)},
     {"OBSIDIAN", {3, 0, 40, 0, 0, 0, 30, 0}, {0, 127, 127, 40}, 0, 0, FX(0, 40, 10, 70), XP(P_LRATE, 75, P_LD_AMP, 20)},
+    /* ESPER (2026-11-22): a bass and a slow veil */
+    {"VOID BASS", {0, 2, 70, 80, 4, 0, 60, 0}, {0, 60, 70, 25}, 0, 1, FX(15, 0, 0, 10), PAT(2)},
+    {"MOURNING VEIL", {4, 6, 45, 30, 14, 0, 15, 0}, {100, 90, 120, 110}, 0, 0, FX(0, 70, 25, 110), PAT(5), XP(P_LRATE, 20, P_LD_SHP, 30)},
 #endif
 };
 
