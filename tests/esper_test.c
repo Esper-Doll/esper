@@ -2451,6 +2451,30 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             snprintf(why, sizeof why, "low band %.4f off, %.4f FULL; after: %d; sings %u", lo[0], lo[1], sm->iamp, isy);
             result("SOLMIZED: ISON holds a drone under the note (the low band 3x), each drone its syllable (fa, sol), gone with the voices",
                    lo[1] > 3 * lo[0] && sm->iamp < 64 && isy, why);
+            {   /* EUCLID DRONE: HITS one past STEPS writes one note tied to the end, held over the loop: struck once */
+                eu_t *e = eu_of(t);
+                uint32_t non0, okd = 1, gated = 0;
+                e->steps[0] = 16, e->hits[0] = 17, e->rot[0] = 0, e->mode[EU_HARM] = 0;
+                eu_write(t);
+                okd = t->p[P_SLEN] == 16 && t->step[0].time == ST_NOTE && t->step[0].n == 1u &&
+                      t->step[15].time == ST_TIE && (t->step[15].flags & SF_SLIDE);
+                for (i = 1; i < 16u; i++)
+                    okd &= t->step[i].time == ST_TIE;
+                non0 = esper_non[0];
+                if (!song.playing)
+                    tap(16);
+                run_ms(4700);                                       /* (two loops and more at 120: 2 s each) */
+                for (i = 0; i < NVOICE; i++)
+                    gated |= t->v[i].active && t->v[i].gate;
+                snprintf(why, sizeof why, "written %u, struck %u times, held %u", okd, esper_non[0] - non0, gated);
+                okd &= esper_non[0] - non0 == 1u && gated;
+                tap(16);
+                run_ms(300);
+                e->hits[0] = 0;
+                eu_write(t);
+                run_ms(200);
+                result("EUCLID DRONE: HITS past STEPS holds one note over the whole pattern, the loop too (struck once)", okd, why);
+            }
         }
         esper_power_on();
         run_ms(200);

@@ -225,7 +225,8 @@ static void mu_knob(uint32_t slot, int32_t steps)
  * GHOST soft snare hits between, RATCHET some hat hits x2 / x4. Melodic: HITS is exactly the notes that sound; the notes
  * in the track's SCL when it is set, else the key the other tracks fit (FROM Tn), else a NEW KEY; the track's own notes
  * when it had a sequence (YOUR NOTES); MOTION how far the melody moves (0 a pedal note), HARMONY chords on the strong
- * beats, OCTAVE octave jumps, SLIDE slides. VARY: 1..50 moves some hits one to three steps (more in the second half;
+ * beats, OCTAVE octave jumps, SLIDE slides. HITS one past STEPS: DRONE, one note (HARMONY: a chord) held the whole
+ * pattern, tied over the loop (seq.c: never struck again). VARY: 1..50 moves some hits one to three steps (more in the second half;
  * melodic: notes held over the gap), each value its own; 51..100 four turns A A' A'' B, further apart the higher (B's end
  * rolls on DRUM-X). OCT+ a new variation, OCT- the one before. Reversible: the sequence EUCLID took (each track's)
  * comes back when HITS / DENSITY go to 0; a hand edit since EUCLID wrote is taken again. Each write an UNDO point (SAVE
@@ -521,6 +522,30 @@ static void eu_melody(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
         for (i = 0; i < NSTEP; i++)
             if (bk[i].time == ST_NOTE && bk[i].n)
                 pool[np++] = bk[i];
+    if (e->hits[0] > n) {                                /* DRONE: the note (the chord) at the first step, tied to the
+                                                          * last, which slides into it: held over the loop */
+        step_t *st = &o[0];
+        memset(o, 0, n * sizeof o[0]);
+        for (i = 1; i < n; i++)
+            o[i].time = ST_TIE;
+        o[n - 1u].flags |= SF_SLIDE;
+        if (np) {                                        /* (YOUR NOTES: the first) */
+            *st = pool[0];
+            st->flags &= (uint8_t)~(SF_SLIDE | SF_RATCH), st->hit = st->acc = 0, st->probability = 0;
+        } else {
+            st->n = 1, st->note[0] = (uint8_t)clamp(base, 12, 115);
+            if (e->mode[EU_HARM]) {
+                st->n = 3;
+                st->note[1] = (uint8_t)clamp(eu_deg(base, 2, e->root, mask), 12, 115);
+                st->note[2] = (uint8_t)clamp(eu_deg(base, 4, e->root, mask), 12, 115);
+            }
+        }
+        st->time = ST_NOTE;
+        if (!st->vel)
+            st->vel = 100;
+        *plen = n;
+        return;
+    }
     for (j = 0; j < NSTEP; j++) {                        /* the first turn's motif: a walk of the scale */
         uint32_t m = e->mode[EU_MOTION];
         if (m && eu_hc(s, 'M', j, 30u + m * 7u / 10u)) {
@@ -664,6 +689,8 @@ static void eu_card(uint32_t f, const char **lb, char *s, int32_t *ratio)
     case 0:
         if (drum && !e->lane)
             fmt_int(s, e->dens), *ratio = e->dens * 125;
+        else if (!drum && e->hits[0] > e->steps[0])
+            str_cpy(s, "DRONE", 6), *ratio = 1000;
         else
             fmt_int(s, e->hits[l]), *ratio = (int32_t)(e->hits[l] * 1000u / (e->steps[l] ? e->steps[l] : 16u));
         break;
@@ -701,11 +728,14 @@ static void eu_knob(uint32_t f, int32_t steps)
         eu_density(e, n, e->rot[EU_LBD]);
     } else {                                             /* one lane, or the melody: HITS, STEPS, ROTATE */
         n = e->steps[l];
-        if (f == 0u)
-            e->hits[l] = (uint8_t)clamp((int32_t)e->hits[l] + steps, 0, (int32_t)n);
+        if (f == 0u)                                     /* (melodic: one past STEPS, DRONE) */
+            e->hits[l] = (uint8_t)clamp((int32_t)e->hits[l] + steps, 0, (int32_t)n + !drum);
         else if (f == 1u) {
+            int drone = !drum && e->hits[l] > n;
             e->steps[l] = (uint8_t)clamp((int32_t)n + steps, 2, NSTEP);
             if (e->hits[l] > e->steps[l]) e->hits[l] = e->steps[l];
+            if (drone)
+                e->hits[l] = (uint8_t)(e->steps[l] + 1u);   /* (a DRONE stays one) */
             if (e->rot[l] >= e->steps[l]) e->rot[l] = 0;
         } else
             e->rot[l] = (uint8_t)(((int32_t)e->rot[l] + steps % (int32_t)n + (int32_t)n) % (int32_t)n);

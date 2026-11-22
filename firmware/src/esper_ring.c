@@ -694,6 +694,8 @@ static void esper_euclid(uint16_t tc, uint32_t hot)
         fmt_int(b + 5, e->hits[0]);
         str_cpy(b + str_len(b), "/", 2);
         fmt_int(b + str_len(b), e->steps[0]);
+        if (e->hits[0] > e->steps[0])
+            str_cpy(b, "DRONE", 8);
         cv_text(2, 16, &AF_S, b, e->on ? E_RED : E_DARK);
     }
     {   /* under the rings: the variation, VARY's turns */

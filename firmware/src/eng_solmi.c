@@ -103,6 +103,8 @@ typedef struct {
     uint32_t quiet;                              /* samples since a key was held (GUIDO starts again: natural) */
     const char *name;                            /* the syllable last sung (the screen) */
     uint8_t vow;                                 /* .. its vowel */
+    uint8_t nsung, shp[8];                       /* the syllables sung so far (wraps), the last ones' shapes (the screen:
+                                                  * esper_scene.c, each a shape note from her lips) */
     /* the ison: its two singers (the root's, the fifth's), its pulses' phases, its level, the wheel's wander */
     smv_t is[2];
     uint8_t igate;
@@ -202,6 +204,24 @@ static void sm_begin(smv_t *w, const smsyl_t *y, int fresh, uint32_t seed)
     w->tot = w->left = (int32_t)(w->ms[0] * 441u / 10u);
     w->scoop = -(6 << 8);                        /* (from a little under the note) */
 }
+/* the shape note of a syllable (the screen): FASOLA's four (fa a right triangle, sol round, la square, mi a diamond) and
+ * GUIDO's by their names; the others by the degree, Aikin's seven (do a triangle up, re a bowl, ti a cone) */
+enum { SH_DO, SH_RE, SH_MI, SH_FA, SH_SOL, SH_LA, SH_TI };
+static uint32_t sm_shape(const track_t *t, const smsyl_t *y, uint32_t note)
+{
+    static const uint8_t D7[12] = {SH_DO, SH_DO, SH_RE, SH_RE, SH_MI, SH_FA, SH_FA, SH_SOL, SH_SOL, SH_LA, SH_LA, SH_TI};
+    uint32_t sys = (uint32_t)clamp(t->p[P_E4], 0, SM_N_ - 1);
+    if (sys == SM_FASOLA || sys == SM_GUIDO)
+        switch (y->name[0]) {
+        case 'F': return SH_FA;
+        case 'S': return SH_SOL;
+        case 'L': return SH_LA;
+        case 'M': return SH_MI;
+        case 'R': return SH_RE;
+        default: return SH_DO;
+        }
+    return D7[(note + 120u - sm_doh(t)) % 12u];
+}
 static void sm_note_on(track_t *t, voice_t *v)
 {
     sm_t *s = sm_of(t);
@@ -211,6 +231,7 @@ static void sm_note_on(track_t *t, voice_t *v)
     sm_begin(w, y, !v->env && !v->env_out, vi);
     w->tune = sm_tune(t, v->note);
     s->name = y->name, s->vow = y->v;
+    s->shp[s->nsung & 7u] = (uint8_t)sm_shape(t, y, v->note), s->nsung++;
 }
 
 /* the element's targets; the syllable's vowel is the one coming */
@@ -338,15 +359,16 @@ static void sm_block(track_t *t)
     s->iwand = clamp(s->iwand, -6000, 6000);
 }
 
+static const uint8_t SM_ISO_M[SMI_N_] = {0, 1, 3, 5, 7};   /* each ISON's pitches: 1 the root, 2 the fifth, 4 the octave
+                                                           * under (the screen too) */
 /* the ison, into the first voice's out (its level: the voices' loudest): the root's singer its root (and the octave
  * under: DEEP FULL), the fifth's its fifth (FIFTH FULL), each through its own tract (its syllable) */
 static void sm_ison(track_t *t, sm_t *s, int32_t *out, uint32_t n, int32_t ratio)
 {
     static const int8_t ISO_OFS[3] = {0, 7, -12};                     /* the pitches: root, fifth, the octave under */
     static const uint8_t ISO_SING[3] = {0, 1, 0};                     /* .. their singer */
-    static const uint8_t ISO_M[SMI_N_] = {0, 1, 3, 5, 7};             /* each mode's pitches */
     static const int32_t ISO_G[SMI_N_] = {0, 64000, 34000, 54000, 51000};   /* (Q15: the drone a little under a voice) */
-    uint32_t mode = (uint32_t)clamp(t->p[P_E7], 0, SMI_N_ - 1), msk = ISO_M[mode];
+    uint32_t mode = (uint32_t)clamp(t->p[P_E7], 0, SMI_N_ - 1), msk = SM_ISO_M[mode];
     uint32_t i, k, j, g, inc[3], te, tp, rp, rn, root = 48u + (uint32_t)clamp(t->p[P_ROOT], 0, 11);
     int32_t a0 = s->iamp, gain, tilt = 6000 + t->p[P_E1] * 70, frc0 = 40 + t->p[P_E1] / 2;
     if (!mode || a0 < 8)

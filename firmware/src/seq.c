@@ -1035,6 +1035,13 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     uint32_t len = t->p[P_SLEN] ? (uint32_t)t->p[P_SLEN] : 1u;
     uint32_t next_tie = seq_steps(t)[(idx + 1u) % len].time == ST_TIE;
     uint32_t hits = step_ratchet(s);
+#if BOARD_SMK37
+    /* ESPER: a tie chain sliding into a step of its own notes: they go on, not struck again (EUCLID's DRONE, held over
+     * the loop: esper_gen.c) */
+    uint32_t tie_in = slide_in && seq_steps(t)[(idx + len - 1u) % len].time == ST_TIE;
+#else
+    uint32_t tie_in = 0;
+#endif
     uint8_t nn[4 + NLANE], vv[4 + NLANE];           /* the notes it plays: its notes, then its hits */
     uint32_t m = 0, sk = 0;
     /* QNT SEQ: the step's notes (not the lane hits) snap to the scale as they play; never on a drum kit, the slices
@@ -1090,8 +1097,12 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     if (!slide_in)
         seq_release(t);
     for (i = 0; i < m; i++)
-        if (!((sk >> i) & 1u))
-            trk_note_on(t, nn[i], vv[i]);
+        if (!((sk >> i) & 1u)) {
+            for (j = 0; tie_in && j < t->seq_n && t->seq_notes[j] != nn[i]; j++)
+                ;
+            if (!tie_in || j == t->seq_n)
+                trk_note_on(t, nn[i], vv[i]);
+        }
     if (slide_in)                                   /* release what is not held over */
         for (i = 0; i < t->seq_n; i++) {
             for (j = 0; j < m && nn[j] != t->seq_notes[i]; j++)

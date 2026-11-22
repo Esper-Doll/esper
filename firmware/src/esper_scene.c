@@ -269,6 +269,9 @@ static sc_pt sc_crank_girl(sc_pt hub, int32_t R, int32_t ang, sc_pt hip0, sc_pt 
 typedef struct { int16_t x, y, vx, vy; uint8_t l, k; } sc_part_t;
 #define SC_NP 16
 static sc_part_t sc_drops[SC_NP], sc_puffs[SC_NP];
+static sc_part_t sc_notes[SC_NP] __attribute__((section(".pool")));   /* (SOLMIZED: the shape notes she sings, k the
+                                                  * shape; the pool: cleared as its scene begins) */
+static uint8_t sc_nseen, sc_nsync;               /* (.. the syllables seen; 1: catch up, none drawn) */
 static void sc_add(sc_part_t *a, int32_t x, int32_t y, int32_t vx, int32_t vy, uint32_t l, uint32_t k)
 {
     uint32_t i;
@@ -618,6 +621,41 @@ static void sc_mouth(int32_t w, int32_t h, int teeth, int glow)   /* w, h Q8 */
         sc_px(SC_MX + x, SC_MY + sc_rd(ry) + 1, x ? SC_HOT : edge);
     sc_px(SC_MX - 1, SC_MY - sc_rd(ry) - 1, SC_HOT), sc_px(SC_MX + 2, SC_MY - sc_rd(ry) - 1, SC_HOT);
 }
+/* SOLMIZED: the shape notes (5 x 5: do a triangle up, re a bowl, mi a diamond, fa a right triangle, sol round, la
+ * square, ti a cone), rising over her head and fading; the ison a light going round the mandorla for each drone, the
+ * fifth's 3:2 the root's, the octave under's 1:2 (they turn as the drones' pitches do) */
+static const char *const SC_SHAPE[7] = {
+    "..#.. .###. .###. ##### #####", "##### ##### ##### .###. .....", "..#.. .###. ##### .###. ..#..",
+    "#.... ##... ###.. ####. #####", ".###. ##### ##### ##### .###.", "####. ####. ####. ####. .....",
+    ".###. ##### ##### .###. ..#.."};
+static void sc_solmi(uint32_t now)
+{
+    static const uint8_t SPD[3] = {2, 3, 1};
+    const sm_t *s = sm_of(TSEL);
+    uint32_t i, j, msk = SM_ISO_M[clamp(TSEL->p[P_E7], 0, SMI_N_ - 1)];
+    if (msk && s->iamp > 400)
+        for (j = 0; j < 3u; j++)
+            if ((msk >> j) & 1u) {
+                int32_t a = (int32_t)((now * SPD[j] / 22u + j * 120u) % 360u);
+                for (i = 4u; i-- > 0u;) {         /* (its tail, then the light: 2 x 2) */
+                    int32_t b = (a + 360 - (int32_t)i * 7) % 360, x = SC_MX + sc_rd(16 * esper_cos(b)), y = SC_MY + 1 + sc_rd(16 * esper_sin(b));
+                    if (i)
+                        sc_px(x, y, i == 1u ? SC_TC : SC_R3);
+                    else
+                        sc_rect(x - 1, y - 1, 2, 2, SC_HOT);
+                }
+            }
+    for (i = 0; i < SC_NP; i++)
+        if (sc_notes[i].l) {
+            const char *m = SC_SHAPE[sc_notes[i].k % 7u];
+            uint32_t l = sc_notes[i].l, c = l > 56u ? SC_HOT : l > 30u ? SC_TC : l > 12u ? SC_R3 : SC_R2;
+            int32_t x = sc_rd(sc_notes[i].x) - 2, y = sc_rd(sc_notes[i].y) - 2, r, k;
+            for (r = 0; r < 5; r++)
+                for (k = 0; k < 5; k++)
+                    if (m[r * 6 + k] == '#')
+                        sc_px(x + k, y + r, c);
+        }
+}
 static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, int wince);   /* (below) */
 static void sc_head_out(sc_pt h);
 static uint8_t sc_vox_stand, sc_mirror;          /* (ESPER: CHOIR: she stands and sways; the window mirrored) */
@@ -644,6 +682,8 @@ static void sc_vox(uint32_t now)
     for (i = 0; i < SC_NP; i++)
         if (sc_puffs[i].l)
             sc_px(sc_rd(sc_puffs[i].x), sc_rd(sc_puffs[i].y), sc_puffs[i].l > 8 ? SC_HOT : SC_TC);
+    if (TSEL->eng_req % NENGINES == 3u)
+        sc_solmi(now);
     sc_rect(27, 37, 27, 8, SC_R2), sc_line(26, 37, 54, 37, SC_R3);
     sc_rect(33, 38, 15, 7, SC_R1);
     for (a = 33; a < 48; a += 2)
@@ -1519,6 +1559,7 @@ static void esper_scene_frame(uint32_t now)
             sc_pose[i][0] = 40, sc_pose[i][1] = 50, sc_pose[i][2] = 2;
         memset(&sc, 0, sizeof sc);
         memset(sc_drops, 0, sizeof sc_drops), memset(sc_puffs, 0, sizeof sc_puffs);
+        memset(sc_notes, 0, sizeof sc_notes), sc_nsync = 1;
         sc.eng = (uint8_t)eng, sc.tr = (uint8_t)tr, sc.last = now, sc.t = now - 10000u;
         sc.seen = esper_non[tr];
         for (i = 0; i < NLANE; i++)
@@ -1590,6 +1631,17 @@ static void esper_scene_frame(uint32_t now)
         uint32_t v = (uint32_t)clamp(TSEL->p[P_E0], 0, 127) * 5u / 128u;
         sc.lp = (uint8_t)(held ? v : 5u);         /* the vowel, or shut */
     }
+    if (eng == ENGI_VOICE && TSEL->eng_req % NENGINES == 3u) {   /* (SOLMIZED: each syllable sung, its shape note rising
+                                                  * over her head: a chord's, a few at once) */
+        const sm_t *s = sm_of(TSEL);
+        if (sc_nsync || (uint8_t)(s->nsung - sc_nseen) > 4u)
+            sc_nseen = (uint8_t)(s->nsung - (sc_nsync ? 0u : 4u)), sc_nsync = 0;
+        while (sc_nseen != s->nsung) {
+            sc_add(sc_notes, Q(16) + sc_r(Q(6)) - Q(3), Q(14), sc_r(140) - 70, -50 - sc_r(20), 84,
+                   s->shp[sc_nseen & 7u]);
+            sc_nseen++;
+        }
+    }
     n = (now - sc.last) / SC_STEP_MS;
     if (n > 12u)
         n = 12u, sc.last = now;
@@ -1602,6 +1654,13 @@ static void esper_scene_frame(uint32_t now)
                 sc_puffs[i].x += sc_puffs[i].vx, sc_puffs[i].y += sc_puffs[i].vy;
                 if (--sc_puffs[i].l == 0 || sc_puffs[i].y < 0 || sc_puffs[i].y > Q(40))
                     sc_puffs[i].l = 0;
+            }
+        for (i = 0; i < SC_NP; i++)               /* (SOLMIZED: the shape notes rise, slowing, and fade) */
+            if (sc_notes[i].l) {
+                sc_notes[i].x += sc_notes[i].vx, sc_notes[i].y += sc_notes[i].vy;
+                sc_notes[i].vx = (int16_t)(sc_notes[i].vx * 31 / 32), sc_notes[i].vy = (int16_t)(sc_notes[i].vy * 127 / 128);
+                if (--sc_notes[i].l == 0 || sc_notes[i].y < -Q(3))
+                    sc_notes[i].l = 0;
             }
         switch (eng) {
         case ENGI_FM6:
