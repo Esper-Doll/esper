@@ -257,7 +257,7 @@ static void esper_selector(uint16_t tc)          /* the whole strip (cv_oy set):
     cv_text_r(228, 9, &AF_S, ub, ec.rose1, E_BLACK);
     if (TSEL->eng_req % NENGINES == ENGI_DRUM) {
         cv_text(12, 218, &AF_S, "KITS", ec.rose1);
-        cv_text_r(228, 218, &AF_S, "<> KIT", ec.rose1, E_BLACK);
+        cv_text_r(228, 218, &AF_S, BOARD_SMK37 ? "<> KIT" : "PRESETS", ec.rose1, E_BLACK);
         return;
     }
     cv_text(12, 218, &AF_S, list_name(list_mode()), ec.rose1);
@@ -266,7 +266,7 @@ static void esper_selector(uint16_t tc)          /* the whole strip (cv_oy set):
     cat = sound_cat(e, k);
     if (cat < CAT_N)
         esper_text_c(E_CX, 218, &AF_S, CAT_NAME[cat], 8, tc);
-    cv_text_r(228, 218, &AF_S, "<> SOUND", ec.rose1, E_BLACK);
+    cv_text_r(228, 218, &AF_S, BOARD_SMK37 ? "<> SOUND" : "PRESETS", ec.rose1, E_BLACK);
 }
 
 /* ---------------------------------------------------------- the knobs' texts --- */
@@ -559,12 +559,19 @@ static void eu_at(uint32_t i, uint32_t len, int32_t r, int32_t *x, int32_t *y)  
     int32_t a = (int32_t)(i * 360u / len) - 90;
     *x = E_CX + esper_cos(a) * r / 256, *y = EU_CY + esper_sin(a) * r / 256;
 }
-static void eu_cards(uint16_t tc, uint32_t hot)  /* the knobs: K1..K4 over K5..K8 */
+#if BOARD_SMK37
+#define EU_NCARD 8u                              /* (K1..K4 over K5..K8) */
+#define EU_CARD_Y0 EU_CARD_Y
+#else
+#define EU_NCARD 4u                              /* (the FM-1: the page's four, one row; EUCLID 2 a page of its own) */
+#define EU_CARD_Y0 (EU_CARD_Y + 13)
+#endif
+static void eu_cards(uint16_t tc, uint32_t hot)  /* the knobs: K1..K4 over K5..K8 (the FM-1: K1..K4) */
 {
     uint32_t i;
-    for (i = 0; i < 8u; i++) {
+    for (i = 0; i < EU_NCARD; i++) {
         const esper_knob_t *k = &esper_k[i];
-        int32_t x = (int32_t)(i % 4u) * 60, y = EU_CARD_Y + (int32_t)(i / 4u) * 27, cx = x + 30, w;
+        int32_t x = (int32_t)(i % 4u) * 60, y = EU_CARD_Y0 + (int32_t)(i / 4u) * 27, cx = x + 30, w;
         int on = i == hot && k->used;
         if (on)
             cv_rect(x + 1, y, 58, 26, tc);
@@ -788,7 +795,7 @@ static void esper_strip(int32_t y0, uint32_t hot)
     char b[24];
     cv_begin(240, 120, E_BLACK);
     cv_oy = -y0;
-    if (ui.home && esper_list_on()) {            /* HOME's < / >: the presets' selector, the whole screen */
+    if ((ui.home || !BOARD_SMK37) && esper_list_on()) {   /* HOME's < / > (the FM-1: PRESETS): the selector, the whole screen */
         esper_selector(tc);
         cv_oy = 0;
         cv_blit(0, (uint32_t)y0);
@@ -1149,7 +1156,7 @@ static void esper_draw(void)
     static uint32_t last;
     static uint8_t was_sel;
     uint32_t hot = ui.hot_t && ui.hot_col < 8u ? ui.hot_col : 8u;
-    int sel = ui.home && esper_list_on();
+    int sel = (ui.home || !BOARD_SMK37) && esper_list_on();   /* (the FM-1: PRESETS opens it on any page drawn here) */
     if (sel != was_sel)                          /* (the selector opened or closed: at once) */
         ui.force = 1, was_sel = (uint8_t)sel;
     if (sel && esper_sel_moving() && fm1_ms - last >= 30u)

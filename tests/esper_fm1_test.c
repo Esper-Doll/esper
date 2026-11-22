@@ -134,6 +134,46 @@ int main(int argc, char **argv)
     ef_press(B_ENV);
     CHECK(ui.page == page_of("ENV DEST"), "ENV again: ENV DEST");
 
+    /* PRESETS: ESPER's list of the sounds (the SMK's < / >), on HOME and on a page the Rose draws; the kits on T4 */
+    boot();
+    song.sel = 0;
+    {
+        uint32_t p0 = TSEL->preset;
+        ef_turn(EN_PRESET, 1);
+        CHECK(esper_list_on() && TSEL->preset != p0, "PRESETS on HOME: the next sound, the list shown");
+        ef_frames(6);
+        write_ppm(dir, "ESPER", "presets_list");
+        ef_frames(150);
+        CHECK(!esper_list_on(), "the list goes after ~1.8 s");
+        ef_press(B_EDIT);
+        p0 = TSEL->preset;
+        ef_turn(EN_PRESET, -1);
+        CHECK(esper_list_on() && TSEL->preset != p0 && !ui.home, "PRESETS on EDIT: the sound before, the list, the page kept");
+        ef_frames(150);
+        song.sel = 3;
+        ef_press(B_HOME);
+        p0 = TSEL->preset;
+        ef_turn(EN_PRESET, 1);
+        CHECK(TSEL->eng_req % NENGINES == ENGI_DRUM && TSEL->preset != p0 && esper_list_on(), "PRESETS on T4: the next kit");
+        ef_frames(6);
+        write_ppm(dir, "ESPER", "presets_kits");
+        ef_frames(150);
+    }
+
+    /* EUCLID (the drum track): one row of four cards, EUCLID 2 a page of its own */
+    boot();
+    song.sel = 3;
+    song.playing = 1;
+    go_page(GR_EUC);
+    ef_frames(20);
+    CHECK(cur_page()->graph == GR_EUC && esper_k[0].used && !esper_k[4].used, "EUCLID: its four knobs, no K5..K8");
+    write_ppm(dir, "ESPER", "euclid");
+    go_page(GR_EUC2);
+    ef_frames(20);
+    CHECK(cur_page()->graph == GR_EUC2 && esper_k[0].used, "EUCLID 2: a page of its own, its four");
+    write_ppm(dir, "ESPER", "euclid2");
+    song.playing = 0;
+
     /* the Rose on each engine's HOME (its scene), the drums on T4, the themes */
     {
         static const uint32_t SHOW[] = {0u, 1u, 2u, 3u, 5u, 6u, 7u, 9u, 11u, 12u, 13u, 14u};

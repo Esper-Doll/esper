@@ -1267,6 +1267,9 @@ static void seq_entry(uint32_t pressed)
  *   HOME, PRESETS and every other page (EDIT, ENV, LFO, FX, SCL, ARP, MIXER, CLOCK, ...): the selected track's
  *     sound, one list over every engine, then the used user presets (preset_step). A sound load keeps the steps
  *     (SAVE held undoes it). Up to 1.0.3 it did that on HOME and PRESETS only */
+#if ESPER
+static void esper_preset_step(int32_t d);
+#endif
 static void presets_turn(int32_t s)
 {
     const page_t *pg = cur_page();
@@ -1276,6 +1279,13 @@ static void presets_turn(int32_t s)
         nudge_turn(held, s);
         return;
     }
+#if ESPER && !BOARD_SMK37
+    if (ui.home || esper_ring_page()) {                   /* ESPER on the FM-1: the sounds' list (esper_ring.c), the kits on
+                                                          * the drum track: esper_preset_step, the SMK's < / > */
+        esper_preset_step(s);
+        return;
+    }
+#endif
     if (ui.home || g == GR_BROWSE) {
         preset_step(s);
     } else if (g == GR_ROLL || g == GR_USER || g == GR_SLOTS || g == GR_PATS || g == GR_SONG || g == GR_EVENTS) {
@@ -1762,7 +1772,6 @@ static uint32_t esper_pad_steps(void)
 }
 #endif
 
-#if BOARD_SMK37
 /* SMK-37 Pro < / >: the previous / next page of the page's family (its button tapped again, both ways); on HOME, >
  * is HOME tapped (MIXER, CLOCK). ESPER: a page's partner is part of it, not a page of its own */
 /* ESPER: on HOME < / > step the selected track's sound (PRESETS' list); on a DRUM track its kits: DRUM's own presets,
@@ -1782,6 +1791,7 @@ static void esper_preset_step(int32_t d)
         ui_message("EDITS GONE  SAVE: UNDO");
     esper_list_show();                           /* the presets' pop-up (esper_ring.c) */
 }
+#if BOARD_SMK37
 static void smk_page_step(int32_t d)
 {
     uint32_t n, i = ui.page, fam;
