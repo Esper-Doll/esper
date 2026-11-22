@@ -582,7 +582,8 @@ static const uint8_t SC_VOW[6][3] = {{14, 9, 0}, {18, 4, 1}, {17, 2, 1}, {10, 10
 #define SC_MY 21
 static void sc_mouth(int32_t w, int32_t h, int teeth, int glow)   /* w, h Q8 */
 {
-    int32_t rx = w / 2, ry = h / 2, up = ry + Q(3), dn = ry + Q(4), orx = rx + Q(2), y, x, hx;   /* (lips fuller) */
+    int32_t rx = w / 2, ry = h / 2, up = ry + Q(3), dn = ry + Q(2), orx = rx + Q(2), y, x, hx;   /* (the upper lip full,
+                                                   * the lower one two rows slimmer) */
     uint32_t lip = glow ? SC_R3 : SC_R2, edge = glow ? SC_R2 : SC_R1;
     for (y = -sc_ceil(up); y <= sc_ceil(dn); y++) {   /* (pointed at the corners: the width falls straight off the
                                                        * middle line, then rounds; its ends a shade darker) */
@@ -614,8 +615,7 @@ static void sc_mouth(int32_t w, int32_t h, int teeth, int glow)   /* w, h Q8 */
                 sc_px(SC_MX + x, SC_MY + ry / 256 - 1, SC_R2);
     }
     for (x = -2; x <= 2; x++)                     /* the bottom lip's shine, its crevice in the middle */
-        sc_px(SC_MX + x, SC_MY + sc_rd(ry) + 2, x ? SC_HOT : edge);
-    sc_px(SC_MX, SC_MY + sc_rd(ry) + 3, edge);
+        sc_px(SC_MX + x, SC_MY + sc_rd(ry) + 1, x ? SC_HOT : edge);
     sc_px(SC_MX - 1, SC_MY - sc_rd(ry) - 1, SC_HOT), sc_px(SC_MX + 2, SC_MY - sc_rd(ry) - 1, SC_HOT);
 }
 static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, int wince);   /* (below) */
