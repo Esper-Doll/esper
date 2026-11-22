@@ -286,6 +286,7 @@ static void esper_collect(void)                 /* esper_k[0..7] from draw_colum
     esper_base = 0;
     draw_columns();
     esper_base = 4;
+#if BOARD_SMK37                                 /* (the FM-1: four knobs, the page's own: no partner, no MIXER) */
     if (home) {
         if ((p = esper_mixer()) < NPAGES) {
             ui.home = 0;
@@ -301,6 +302,7 @@ static void esper_collect(void)                 /* esper_k[0..7] from draw_colum
         ui.page = (uint8_t)p;
         draw_columns();
     }
+#endif
     ui.page = (uint8_t)page;
     ui.home = (uint8_t)home;
     esper_cap = 0;
@@ -868,6 +870,280 @@ static void esper_strip(int32_t y0, uint32_t hot)
     cv_blit(0, (uint32_t)y0);
 }
 
+#if !BOARD_SMK37
+/* ---------------------------------------------------------------- the Rose --- */
+/* ESPER on the FM-1 (ESPER, not BOARD_SMK37): four knobs a page, so the page is a church front, not a ring:
+ *   - the header: the four tracks as diamonds (the selected one larger, lit; a playing one brighter), the sound's name
+ *     (Jacquard) in the track's colour (a message in its place while there is one); the octave when moved; the tempo;
+ *   - behind it all the {8/2} star (two squares) of the SMK's ring, flashing with the scene's action;
+ *   - in the middle a round-headed window (R_L..R_R, its head a half circle over the transom R_TR, its sill R_SILL):
+ *     the selected track's scene (esper_scene.c) at 2x under the transom; in its head the rose (as the ring's): the
+ *     page's name and the track or PAGE n/m, or, while a knob turns, lit in the track's colour with that knob's name
+ *     and value;
+ *   - the left aisle: a rosary of 16 beads, the selected track's steps on the page of 16 it plays (the playhead the lit
+ *     bead, every fourth larger), the page and beat over it, a cross under it;
+ *   - the right aisle: the chord the keys play (NOTE NAMES' names, ui_input.c names_of), fading once they are up; under
+ *     it the track's scope, falling down a colonnette;
+ *   - the four knobs along the bottom: each its name (Jacquard), a dotted value arc (lit to the value in the track's
+ *     colour), a needle and the value (Pixelify); the knob turned filled with the track's colour;
+ *   - the footer: ESPER (or the keys' track), the engine, PAGE n/m.
+ * EUCLID and the presets' list keep the ring's screens (esper_strip). Mockup: the "ESPER FM-1 Layouts" artifact. */
+#define R_L 63
+#define R_R 177
+#define R_TR 73                     /* the transom (the head's springline); the scene from R_TR + 1 */
+#define R_SILL 170
+#define R_CX 120
+#define R_HR 56                     /* the head's radius: its crown at y 17 */
+#define R_RY 46                     /* the rose */
+#define R_KY 206                    /* the knobs' centres */
+#define R_KR 16
+static uint32_t names_mask(uint32_t *bass);         /* (ui_input.c: NOTE NAMES) */
+static void names_of(uint32_t m, uint32_t bass, char *out);
+static char rose_chord[12];
+static uint32_t rose_chord_t;
+static int32_t rose_head(int32_t y, int32_t e)   /* the head's left edge at y, e px out (999: above it) */
+{
+    int32_t dy = R_TR - y, r = R_HR + e;
+    if (dy <= 0)
+        return R_L - e;
+    if (dy >= r)
+        return 999;
+    return R_CX - (int32_t)sc_isqrt((uint32_t)(r * r - dy * dy));
+}
+static void rose_diamond(int32_t x, int32_t y, int32_t r, uint16_t c, int fill)
+{
+    int32_t i;
+    for (i = 0; i <= r; i++) {
+        if (fill)
+            cv_rect(x - (r - i), y - i, 2 * (r - i) + 1, 1, c), cv_rect(x - (r - i), y + i, 2 * (r - i) + 1, 1, c);
+        else {
+            cv_pset(x - (r - i), y - i, c), cv_pset(x + (r - i), y - i, c);
+            cv_pset(x - (r - i), y + i, c), cv_pset(x + (r - i), y + i, c);
+        }
+    }
+}
+static void rose_window(uint16_t tc, uint32_t hot)
+{
+    int32_t y, x, a;
+    uint16_t st = sc_pulse ? E_WHITE : ec.rose1;
+    uint32_t n, m;
+    char b[24];
+    for (y = R_TR - R_HR; y <= R_TR; y++) {      /* the head's panel */
+        x = rose_head(y, 0);
+        if (x <= R_CX)
+            cv_rect(x, y, 2 * R_CX - 2 * x + 1, 1, E_BLACK);
+    }
+    for (y = R_TR - R_HR - 2; y <= R_SILL + 2; y++) {   /* the echo, dotted, 2 px out */
+        x = rose_head(y, 2);
+        if (x <= R_CX && !(y % 3))
+            cv_pset(x, y, E_DARK), cv_pset(2 * R_CX - x, y, E_DARK);
+    }
+    for (y = R_TR - R_HR; y < R_TR; y++) {       /* the head's line */
+        int32_t x0 = rose_head(y, 0), x1 = rose_head(y + 1, 0);
+        if (x1 > R_CX)
+            continue;
+        if (x0 > R_CX)
+            x0 = R_CX;
+        cv_line(x0, y, x1, y + 1, E_RED), cv_line(2 * R_CX - x0, y, 2 * R_CX - x1, y + 1, E_RED);
+    }
+    cv_line(R_L, R_TR, R_L, R_SILL, E_RED);      /* the jambs, the transom, the sill */
+    cv_line(R_R, R_TR, R_R, R_SILL, E_RED);
+    cv_line(R_L - 2, R_TR, R_R + 2, R_TR, E_RED);
+    cv_line(R_L - 2, R_SILL, R_R + 2, R_SILL, E_RED);
+    for (x = R_L; x <= R_R; x += 3)
+        cv_pset(x, R_TR - 2, E_DARK);
+    esper_scene_blit2(R_L + 1, R_TR + 1);   /* the scene, 2x: 112 x 96 */
+    for (a = 0; a < 6; a++)                      /* the studs */
+        cv_pset(a % 3 == 0 ? R_L : a % 3 == 1 ? R_R : R_CX, a < 3 ? R_TR : R_SILL, st);
+    cv_pset(R_CX, R_TR - R_HR - 1, st), cv_pset(R_CX - 1, R_TR - R_HR - 2, st), cv_pset(R_CX + 1, R_TR - R_HR - 2, st);
+    cv_rect(R_CX - 1, R_TR - 6, 3, 3, tc);       /* the keystone over the transom */
+    /* the rose */
+    if (hot < 4u && esper_k[hot].used)
+        esper_disc(R_CX, R_RY, E_CR - 1, tc);
+    esper_circ(R_CX, R_RY, E_CR, hot < 4u ? tc : E_RED, 1);
+    esper_circ(R_CX, R_RY, E_CR - 1, hot < 4u ? E_WHITE : E_DARK, 1);
+    for (a = 0; a < 360; a += 45)
+        cv_pset(R_CX + esper_cos(a - 90) * (E_CR + 3) / 256, R_RY + esper_sin(a - 90) * (E_CR + 3) / 256, st);
+    if (hot < 4u && esper_k[hot].used) {         /* the knob turning: its name, its value */
+        const esper_knob_t *k = &esper_k[hot];
+        esper_name_fit(R_CX, R_RY - 21, k->label, 2 * E_CR - 4, E_BLACK);
+        esper_text_c(R_CX, R_RY - 1, &AF_M, k->val, 6, E_BLACK);
+        return;
+    }
+    if (ui.home)
+        esper_name_fit(R_CX, R_RY - 20, "HOME", 2 * E_CR + 6, E_RED);
+    else if (dxp_page(cur_page()->graph)) {      /* the drum editor: the struck drum */
+        dxp_title(b, cur_page()->graph);
+        esper_name_fit(R_CX, R_RY - 20, b, 2 * E_CR - 4, tc);
+    } else
+        esper_name_fit(R_CX, R_RY - 20, cur_page()->title, 2 * E_CR - 4, E_RED);
+    if (eng_mem_is(TSEL, 13u) && spk_of(TSEL)->run && spk_of(TSEL)->word < LX_NW)
+        esper_text_c(R_CX, R_RY + 1, &AF_S, LX_NAME[spk_of(TSEL)->word], 7, tc);   /* (VOICE: the word it says) */
+    else if (eng_mem_is(TSEL, 3u) && sm_of(TSEL)->gated && sm_of(TSEL)->name)
+        esper_text_c(R_CX, R_RY + 1, &AF_S, sm_of(TSEL)->name, 4, tc);   /* (SOLMIZED: the syllable it sings) */
+    else if (ui.home) {
+        b[0] = 'T', b[1] = (char)('1' + song.sel % NTRK), b[2] = 0;
+        esper_text_c(R_CX, R_RY + 1, &AF_S, b, 4, tc);
+    } else {
+        esper_page_of(&n, &m);
+        fmt_int(b, (int32_t)n);
+        str_cpy(b + str_len(b), "/", 2);
+        fmt_int(b + str_len(b), (int32_t)m);
+        esper_text_c(R_CX, R_RY + 1, &AF_S, b, 5, E_MID);
+    }
+}
+static void rose_rosary(uint16_t tc)             /* the left aisle */
+{
+    const track_t *t = TSEL;
+    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, 64), i = t->seq_idx % len, k;
+    int on = song.playing != 0;
+    char b[8];
+    if (on) {
+        fmt_int(b, (int32_t)(i / 16u) + 1);
+        str_cpy(b + str_len(b), ".", 2);
+        fmt_int(b + str_len(b), (int32_t)(i % 16u / 4u) + 1);
+        esper_text_c(40, 58, &AF_S, b, 5, ec.rose1);
+    }
+    for (k = 0; k < 16u; k++) {
+        int32_t y = 82 + (int32_t)k * 5, x = 40 + esper_sin((int32_t)k * 180 / 15) * 2 / 256;
+        uint32_t step = i / 16u * 16u + k;
+        uint16_t c = !on || step >= len ? E_DARK : step == i ? tc : step < i ? esper_dim(tc, 110u) : E_MID;
+        cv_rect(x, y - 3, 1, 3, E_RIP1);          /* the chain */
+        if (k % 4u == 0u) {
+            cv_rect(x - 1, y - 1, 3, 3, c);
+            if (on && step == i)
+                cv_pset(x, y, E_WHITE);
+        } else
+            cv_rect(x, y, 2, 2, c);
+    }
+    cv_rect(40, 161, 1, 9, E_RED);               /* the cross */
+    cv_rect(38, 164, 5, 1, E_RED);
+}
+static void rose_scope(uint16_t tc)              /* the right aisle */
+{
+    uint32_t sel = song.sel % NTRK, bass, mk, y, w0 = esper_sw;
+    int32_t pk = esper_pk[sel], sc = pk > 4000 ? pk : 4000;
+    if ((mk = names_mask(&bass)) != 0) {         /* the keys' chord, while held; fading after */
+        names_of(mk, bass, rose_chord);
+        rose_chord_t = fm1_ms | 1u;
+    }
+    if (rose_chord_t && fm1_ms - rose_chord_t < 2500u && rose_chord[0]) {
+        uint32_t f = fm1_ms - rose_chord_t < 400u ? 256u : 256u - (fm1_ms - rose_chord_t - 400u) * 200u / 2100u;
+        esper_name_fit(200, 52, rose_chord, 40, esper_dim(mk ? tc : ec.rose1, f));
+    }
+    cv_rect(197, 80, 7, 1, E_MID), cv_rect(198, 81, 5, 1, E_MID), cv_rect(199, 82, 3, 1, E_MID);   /* the colonnette */
+    cv_rect(199, 166, 3, 1, E_MID), cv_rect(198, 167, 5, 1, E_MID), cv_rect(197, 168, 7, 1, E_MID);
+    cv_rect(200, 84, 1, 81, E_RIP1);
+    if (pk <= 16)
+        return;
+    for (y = 0; y < 80u; y++) {
+        int32_t v = esper_scope[sel][(w0 + y * ESPER_SCN / 80u) & (ESPER_SCN - 1u)];
+        cv_pset(200 + v * 9 / sc, 85 + (int32_t)y, esper_dim(tc, 235u));
+    }
+}
+static void rose_knob(uint32_t i, uint16_t tc, int hot)
+{
+    const esper_knob_t *k = &esper_k[i];
+    int32_t x = 30 + (int32_t)i * 60, a;
+    int dim = k->vc == T_DIM;
+    if (!k->used) {
+        esper_circ(x, R_KY, R_KR, E_DARK, 1);
+        esper_text_c(x, R_KY - 8, &AF_S, "--", 2, E_DARK);
+        return;
+    }
+    esper_name_fit(x, R_SILL + 1, k->label, 58, hot ? tc : dim ? E_MID : E_RED);
+    for (a = 0; a <= 20; a++) {                   /* the value arc: 135 .. 405 degrees, 21 dots */
+        int32_t th = 135 + a * 270 / 20, px = x + esper_cos(th) * R_KR / 256, py = R_KY + esper_sin(th) * R_KR / 256;
+        int lit = k->ratio >= 0 && a * 1000 / 20 <= k->ratio;
+        if (lit)
+            cv_rect(px - 1, py - 1, 2, 2, hot ? tc : dim ? E_MID : esper_dim(tc, 200u));
+        else
+            cv_pset(px, py, E_RIP1);
+    }
+    if (hot)
+        esper_disc(x, R_KY, R_KR - 5, tc);
+    else
+        esper_circ(x, R_KY, R_KR - 5, E_DARK, 0);
+    if (k->ratio >= 0) {                          /* the value's bead, on the arc (a needle crossed the value) */
+        int32_t th = 135 + k->ratio * 270 / 1000;
+        cv_rect(x + esper_cos(th) * R_KR / 256 - 1, R_KY + esper_sin(th) * R_KR / 256 - 1, 3, 3, E_WHITE);
+    }
+    esper_text_c(x, R_KY - 8, &AF_S, k->val, 6, hot ? E_BLACK : dim ? E_MID : ec.rose1);
+}
+static void rose_strip(int32_t y0, uint32_t hot)
+{
+    uint32_t i, sel = song.sel % NTRK, n, m;
+    uint16_t tc = esper_tcol(sel);
+    char b[24];
+    cv_begin(240, 120, E_BLACK);
+    cv_oy = -y0;
+    for (i = 0; i < 8u; i++) {                   /* the star, {8/2}: two squares; brighter on the scene's action */
+        int32_t a0 = (int32_t)i * 45 - 90, a1 = a0 + 90;
+        cv_line(R_CX + esper_cos(a0) * 104 / 256, 112 + esper_sin(a0) * 104 / 256,
+                R_CX + esper_cos(a1) * 104 / 256, 112 + esper_sin(a1) * 104 / 256, sc_pulse ? E_WHITE : E_STAR1);
+    }
+    rose_window(tc, hot);
+    rose_rosary(tc);
+    rose_scope(tc);
+    for (i = 0; i < 4u; i++)
+        rose_knob(i, tc, i == hot);
+    /* the header: the tracks' diamonds, the sound's name (a message in its place), the octave, the tempo */
+    cv_rect(0, 0, 240, 17, E_BLACK);
+    for (i = 0; i < NTRK; i++) {
+        uint16_t c = esper_tcol(i);
+        if (i == sel)
+            rose_diamond(6 + (int32_t)i * 8, 8, 3, c, 1);
+        else
+            rose_diamond(6 + (int32_t)i * 8, 8, 1, esper_pk[i] > 16 ? esper_dim(c, 200u) : esper_dim(c, 110u), 0);
+    }
+    if (ui.msg_t && ui.msg[0]) {
+        const char *q = ui.msg;
+        for (n = 0; *q && n + 1u < sizeof b; q++)       /* (its [KEY] marks: the key's name plain) */
+            if (*q != '[' && *q != ']')
+                b[n++] = *q;
+        b[n] = 0;
+        cv_text(38, 1, &AF_S, b, tc);
+    } else {
+        char nm[20], tn[20];
+        sound_name(TSEL, nm);
+        esper_tcase(tn, nm, sizeof tn);
+        if ((esper_mod >> sel) & 1u)
+            str_cpy(tn + str_len(tn), "*", 2);
+        cv_text(38, -3, &AF_J, tn, tc);
+    }
+    fmt_int(b, song.g[G_BPM]);
+    cv_text_r(236, 1, &AF_S, b, E_RED, E_BLACK);
+    if (song.octave) {
+        b[0] = song.octave > 0 ? '+' : '-';
+        fmt_int(b + 1, song.octave > 0 ? song.octave : -song.octave);
+        cv_text_r(236 - text_w(&AF_S, "000") - 6, 1, &AF_S, b, tc, E_BLACK);
+    }
+    cv_rect(0, 17, 240, 1, E_DARK);
+    /* the footer */
+    {
+        uint32_t kt = esper_key_trk() % NTRK;
+        if (kt != sel) {
+            str_cpy(b, "KEYS T", sizeof b);
+            fmt_int(b + 6, (int32_t)kt + 1);
+            cv_text(4, 224, &AF_S, b, esper_tcol(kt));
+        } else
+            cv_text(4, 224, &AF_S, "ESPER", E_DARK);
+    }
+    esper_text_c(R_CX, 224, &AF_S, ENGINES[TSEL->eng_req % NENGINES]->name, 9, E_MID);
+    if (ui.home)
+        cv_text_r(236, 224, &AF_S, "HOME", E_MID, E_BLACK);
+    else {
+        esper_page_of(&n, &m);
+        fmt_int(b, (int32_t)n);
+        str_cpy(b + str_len(b), "/", 2);
+        fmt_int(b + str_len(b), (int32_t)m);
+        cv_text_r(236, 224, &AF_S, b, E_MID, E_BLACK);
+    }
+    cv_oy = 0;
+    cv_blit(0, (uint32_t)y0);
+}
+#endif
+
 static void esper_draw(void)
 {
     static uint32_t last;
@@ -890,6 +1166,13 @@ static void esper_draw(void)
     esper_collect();
     if (!sel)
         esper_scene_frame(fm1_ms);               /* (both strips blit the same scene) */
+#if !BOARD_SMK37
+    if (!sel && !eu_page()) {                    /* (the FM-1: the Rose; EUCLID and the list keep the ring's) */
+        rose_strip(0, hot < 4u ? hot : 8u);
+        rose_strip(120, hot < 4u ? hot : 8u);
+        return;
+    }
+#endif
     esper_strip(0, hot);
     esper_strip(120, hot);
 }

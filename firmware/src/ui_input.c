@@ -1614,8 +1614,13 @@ static uint32_t esper_pair(uint32_t page)       /* the partner of a first page, 
 }
 static int esper_skip_page(uint32_t i)
 {
+#if BOARD_SMK37
     uint32_t p = esper_pair(i);
     return p != ESPER_NONE && (p & ESPER_SECOND) != 0u;
+#else
+    (void)i;
+    return 0;                                    /* (the FM-1: a partner is a page of its own) */
+#endif
 }
 static int esper_crank_live(void)               /* HOME with a cranked GURDY: K8 is the crank */
 {
@@ -1679,34 +1684,8 @@ static void esper_knobs_lo(uint32_t quiet)
     }
 }
 #else
-static int esper_has_half(uint32_t page)
-{
-    uint32_t p = esper_pair(page);
-    return p != ESPER_NONE && !(p & ESPER_SECOND) && page_visible(p);
-}
-/* the FM-1: KNOB k on the second half (KNOB 5..8): HOME's the track's mix, a page's its partner's KNOB k. Returns
- * 1 when it took the turn (a page of four keeps K1..K4 its own) */
-static int esper_knob_half(uint32_t k, int32_t s)
-{
-    uint32_t p, saved;
-    if (!esper_half)
-        return 0;
-    if (ui.home) {
-        tracks_edit(k, s);                       /* MIXER's: LEVEL PAN REV DLY of the selected track */
-    } else {
-        if (!esper_has_half(ui.page))
-            return 0;
-        p = esper_pair(ui.page);
-        saved = ui.page;
-        ui.page = (uint8_t)p;                    /* the partner's KNOB k, as if it were up */
-        edit_param(k, s);
-        ui.page = (uint8_t)saved;
-        ui.force = 1;
-    }
-    ui.hot_col = (uint8_t)(4u + k);
-    ui.hot_t = 40;
-    return 1;
-}
+/* ESPER on the FM-1: four knobs, a page each: a page's partner (ESPER_PAIRS) is a page of its own there, the next one
+ * its button shows (as GHOULBOX's) */
 #endif
 
 /* ESPER: the selected track's sound as a hash (its parameters but LEVEL PAN MUTE: the mix is not the sound) */
@@ -2084,20 +2063,8 @@ static void ui_input(void)
 #if ESPER
     if (home == BT_TAP && !ui.home)                     /* ESPER: PATCH is HOME, from anywhere (MIXER, CLOCK: GLOBE's) */
         go_home();
-#if !BOARD_SMK37
-    else if (home == BT_TAP && !ui.menu && !ui.confirm && !esper_list_on() && !esper_half) {
-        esper_half = 1;                                 /* (the FM-1: HOME on HOME, the track's mix first) */
-        ui.hot_t = 0;
-        ui.force = 1;
-    }
-#endif
     else if (home == BT_TAP && !ui.menu && !ui.confirm && !esper_list_on())
-    {
         dh_open(DH_PAGE, fm1_ms);                       /* .. and on HOME, the dollhouse (esper_house.c) */
-#if !BOARD_SMK37
-        esper_half = 0;
-#endif
-    }
 #else
     if (home == BT_TAP)                                 /* HOME acts on release: a hold opens the menu */
         home_tap();
@@ -2227,10 +2194,6 @@ static void ui_input(void)
             ui.hot_t = 40;
             continue;
         }
-#if ESPER && !BOARD_SMK37
-        if (esper_knob_half(k, s))                      /* (the FM-1: KNOB 5..8, the page's second half) */
-            continue;
-#endif
         if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
             ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_PATS) && k == 0u)
             || pg->graph == GR_SONG || (pg->graph == GR_SLICES && k < 2u) || fop_page(pg->graph)

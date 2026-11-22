@@ -82,50 +82,90 @@ int main(int argc, char **argv)
     CHECK(sizeof ENGINE_ORDER / sizeof ENGINE_ORDER[0] == NENG_SHOWN, "ENGINE_ORDER has NENG_SHOWN engines");
     CHECK(SMP_NSETS == 9u && smp_set_missing(0) && smp_set_missing(7) && smp_set_missing(8), "the sets kept, every one empty");
 
-    /* HOME: K1 the page's first knob; HOME on HOME the track's mix (K1 LEVEL); again: the dollhouse, first half again */
+    /* HOME: K1..K4 the page's four; HOME on HOME: the dollhouse (no halves: four knobs, a page each) */
     boot();
     write_ppm(dir, "ESPER", "home");
-    CHECK(ui.home && !esper_half, "power-on: HOME, first half");
+    {
+        int16_t *vp;
+        (void)home_param(0, &vp);
+        v0 = *vp;
+        ef_turn(EN_K1, 3);
+        CHECK(*vp != v0, "HOME: K1 turns HOME's first knob");
+    }
+    write_ppm(dir, "ESPER", "home_turned");
+    ef_frames(120);
     ef_press(B_HOME);
-    CHECK(ui.home && esper_half == 1u, "HOME on HOME: the second half");
-    write_ppm(dir, "ESPER", "home_half2");
-    v0 = TSEL->p[P_LEVEL];
-    ef_turn(EN_K1, 3);
-    CHECK(TSEL->p[P_LEVEL] != v0, "second half: K1 is LEVEL");
-    ef_press(B_HOME);
-    CHECK(dh.on && !esper_half, "HOME again: the dollhouse, the first half");
+    CHECK(dh.on, "HOME on HOME: the dollhouse");
     ef_press(B_PLAY);                                     /* (any input closes it: the first is swallowed) */
     ef_frames(80);
     ef_press(B_PLAY);
     ef_frames(4);
     transport_req = 0; song.playing = 0;
 
-    /* EDIT on ANALOG (T1): EDIT 1, then its partner FLT (K1 CUT = P_E4), then the next page */
+    /* EDIT on ANALOG (T1): EDIT 1, then the page that was its partner (FLT), a page of its own */
     boot();
     song.sel = 0;
     ef_press(B_EDIT);
-    CHECK(!ui.home && ui.page == page_of("EDIT 1") && !esper_half, "EDIT: EDIT 1, first half");
+    CHECK(!ui.home && ui.page == page_of("EDIT 1"), "EDIT: EDIT 1");
     v0 = TSEL->p[P_E0];
     ef_turn(EN_K1, 1);
     CHECK(TSEL->p[P_E0] != v0, "EDIT 1: K1 its first knob");
+    ef_frames(120);
     write_ppm(dir, "ESPER", "edit1");
     ef_press(B_EDIT);
-    CHECK(ui.page == page_of("EDIT 1") && esper_half == 1u, "EDIT again: the same page, second half");
-    v0 = TSEL->p[P_E4];
-    ef_turn(EN_K1, 4);
-    CHECK(TSEL->p[P_E4] != v0, "second half: K1 the partner's first knob (FLT CUT)");
-    write_ppm(dir, "ESPER", "edit1_half2");
-    ef_press(B_EDIT);
-    CHECK(ui.page != page_of("EDIT 1") && ui.page != page_of("FLT") && !esper_half, "EDIT a third time: the next page");
-    write_ppm(dir, "ESPER", "edit_next");
+    CHECK(ui.page != page_of("EDIT 1") && PAGES[ui.page].fam == FAM_EDIT, "EDIT again: the next EDIT page");
+    {
+        uint32_t seen = 0, k;
+        for (k = 0; k < 8u && !seen; k++) {
+            seen = ui.page == page_of("FLT");
+            if (!seen) ef_press(B_EDIT);
+        }
+        CHECK(seen, "FLT (EDIT 1's partner on the SMK) is a page of its own");
+        v0 = TSEL->p[P_E4];
+        ef_turn(EN_K1, 4);
+        CHECK(TSEL->p[P_E4] != v0, "FLT: K1 is CUT");
+        ef_frames(120);
+        write_ppm(dir, "ESPER", "edit_flt");
+    }
 
-    /* ENV: ENV, then ENV DEST (a page of four with a partner); another family resets the half */
+    /* ENV, then ENV DEST: its own page */
     ef_press(B_ENV);
-    CHECK(ui.page == page_of("ENV") && !esper_half, "ENV: first half");
+    CHECK(ui.page == page_of("ENV"), "ENV");
     ef_press(B_ENV);
-    CHECK(ui.page == page_of("ENV") && esper_half == 1u, "ENV again: ENV DEST's four");
-    ef_press(B_LFO);
-    CHECK(!esper_half, "another page: the first half");
+    CHECK(ui.page == page_of("ENV DEST"), "ENV again: ENV DEST");
+
+    /* the Rose on each engine's HOME (its scene), the drums on T4, the themes */
+    {
+        static const uint32_t SHOW[] = {0u, 1u, 2u, 3u, 5u, 6u, 7u, 9u, 11u, 12u, 13u, 14u};
+        uint32_t k;
+        for (k = 0; k < sizeof SHOW / sizeof SHOW[0]; k++) {
+            char nm[24];
+            boot();
+            song.sel = 0;
+            set_engine_of(TSEL, SHOW[k]);
+            apply_preset_to(TSEL, 0);
+            TSEL->engine = TSEL->eng_req;
+            song.playing = 1;
+            ef_frames(40);
+            snprintf(nm, sizeof nm, "eng_%02u", SHOW[k]);
+            write_ppm(dir, "ESPER", nm);
+        }
+        boot();
+        song.sel = 3;
+        song.playing = 1;
+        ef_frames(40);
+        write_ppm(dir, "ESPER", "drums_t4");
+        for (k = 0; k < ESPER_NTHEME; k++) {
+            char nm[24];
+            boot();
+            settings.palette = k; palette_set(k);
+            song.playing = 1;
+            ef_frames(30);
+            snprintf(nm, sizeof nm, "theme_%s", ESPER_THEMES[k].name);
+            write_ppm(dir, "ESPER", nm);
+        }
+        settings.palette = 0; palette_set(0);
+    }
 
     /* BLADE plays; a SAMPLE and a GRAIN sound from before play their sine, no crash */
     boot();

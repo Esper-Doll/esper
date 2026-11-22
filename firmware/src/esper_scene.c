@@ -1943,6 +1943,19 @@ static void esper_scene_frame(uint32_t now)
     }
 }
 /* the sprite into the strip being drawn, its rows y0 .. y1 (screen) only: the window's panel */
+#if !BOARD_SMK37
+static void esper_scene_blit2(int32_t x0, int32_t y0)   /* the FM-1's Rose: the scene at 2x, its top left at x0, y0 */
+{
+    int32_t y, x;
+    for (y = 0; y < SC_H; y++)
+        for (x = 0; x < SC_W;) {
+            uint32_t c = (sc_buf[y][x >> 1] >> ((x & 1) * 4)) & 15u, xs = (uint32_t)x;
+            while (++x < SC_W && ((sc_buf[y][x >> 1] >> ((x & 1) * 4)) & 15u) == c)
+                ;
+            cv_rect(x0 + 2 * (int32_t)xs, y0 + 2 * y, 2 * (x - (int32_t)xs), 2, sc_pal[c]);
+        }
+}
+#endif
 static void esper_scene_blit(int32_t y0, int32_t y1)
 {
     int32_t y, x;

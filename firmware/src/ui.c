@@ -479,15 +479,9 @@ static uint32_t lock_id(uint32_t k)
 }
 
 static void ev_enter(void);
-#if ESPER && !BOARD_SMK37
-static uint8_t esper_half;                       /* (below: the FM-1's second half) */
-#endif
 static void page_entered(void)
 {
     const page_t *pg = cur_page();
-#if ESPER && !BOARD_SMK37
-    esper_half = 0;                              /* (a page entered: its first four) */
-#endif
     if (!ui.home && pg->graph == GR_EVENTS)      /* AUTOMATION: + ADD on the SEQ cursor's step */
         ev_enter();
     if (!ui.home && lock_page_ok(ui.page))
@@ -624,26 +618,11 @@ static uint32_t esper_fam(uint32_t i) { return PAGES[i].fam == FAM_TRK ? (uint32
 /* ESPER: a track's sound changed by a knob since it was loaded (bit = track; ui_input.c esper_mark): the header's "*".
  * Cleared by a sound load into it (load_end), a project load, a user preset saved from it */
 static uint8_t esper_mod;
-#if !BOARD_SMK37
-/* ESPER on the FM-1: four knobs for a page of eight (a page and its partner; HOME and the track's mix). esper_half 1:
- * K1..K4 are KNOB 5..8. A page's button again shows its other half, then the next page; HOME on HOME the mix, then
- * the dollhouse (ui_input.c). Any page entered starts on the first half */
-static uint8_t esper_half;
-static int esper_has_half(uint32_t page);         /* (ui_input.c: the page has a partner shown) */
-#endif
 #endif
 static void open_family(uint32_t fam)
 {
 #if ESPER
     if (!ui.home && esper_fam(ui.page) == fam) {      /* same button again: next page */
-#if !BOARD_SMK37
-        if (!esper_half && esper_has_half(ui.page)) { /* (the FM-1: first the page's other four) */
-            esper_half = 1;
-            ui.hot_t = 0;
-            ui.force = 1;
-            return;
-        }
-#endif
 #else
     if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
 #endif
@@ -673,9 +652,6 @@ static void open_family(uint32_t fam)
 
 static void go_home(void)
 {
-#if ESPER && !BOARD_SMK37
-    esper_half = 0;
-#endif
     ui.home = 1;
     ui.plk_src = 0;                              /* (parameter locks: HOME's four) */
     ui.entry_open = 0;
