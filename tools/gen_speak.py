@@ -616,7 +616,7 @@ TPL = {
         "she is the {A} one and the {A} one .",
         "like a dragon she {VT} the {NPL} .",
         "her scales are {A} , her {N} is {A} , glory , glory .",
-        "hail {GOD} , mother of dragons , mother of the deep .",
+        "hail {GOD} , mother of {KIN} , mother of the {PLACE} .",
         "the {NPL} kneel , the {NPL} sing , glory be to {GOD} .",
         "great is {GOD} , great is her {N} .",
         "{GOD} roars in the {PLACE} , and the {NPL} fall silent .",
@@ -649,14 +649,14 @@ TPL = {
 }
 TEXTS = ["STORY", "PRAYER", "INVOKE", "BEG", "LITANY", "CRY", "INITIATION", "TRANCE", "MANTRA", "PRAISE", "SYCOPHANCY"]
 SLOTS = ["N", "NPL", "A", "VT", "VI", "IMP", "BASE", "BODY", "BODYPL", "PLACE", "GOD", "C", "P", "CP",
-         "ADV", "PREP", "R1", "R2", "R3"]   # (R1..R3: the sentence's first .. third slot word again: a mantra's call-back)
+         "ADV", "PREP", "KIN", "R1", "R2", "R3"]   # (R1..R3: the sentence's first .. third slot word again: a mantra's call-back)
 PREPS = ["under", "beneath", "through", "inside", "behind", "upon", "into"]
 # SEED (2026-11-22): eight topics of sixteen tellings (SEED / 16), each its own nouns, kinds and places (a slot the topic
 # has fewer than three of: every word's), and one goddess a seed (the topic's mothers in turn): every {GOD} of a telling
 TOPICS = ["ALL", "GRAVE", "FLESH", "RITE", "CROW", "DOLL", "WYRM", "GLORY"]
 TWORDS = {
     "GRAVE": "bone bones grave graves ash ashes ghost ghosts tomb crypt skull skulls death silence winter snow midnight "
-             "shadow shadows cellar earth soul souls raven ravens candle veil widow dust dead pale hollow forgotten "
+             "shadow shadows cellar earth soul souls raven ravens candle veil widow dust deep dead pale hollow forgotten "
              "silent sleeping rotten weeping drowned endless ancient lonely",
     "FLESH": "blood flesh teeth tongue heart hearts eye eyes hand hands skin hair throat mouth womb wound wounds tears "
              "body bone milk needle needles knife feet red wet bleeding naked starving soft sweet rotten burning",
@@ -681,6 +681,9 @@ TGODS = {
     "GLORY": "inanna nyx astarte",
 }
 TSLOTS = ["N", "NPL", "A", "BODY", "BODYPL", "PLACE", "P"]
+# {KIN}: what a goddess is mother of ("mother of {KIN}"), the topic's own (WYRM's dragons alone); ALL: any plural
+TKIN = {"GRAVE": "ghosts graves bones", "FLESH": "wounds teeth tears", "RITE": "witches candles secrets",
+        "CROW": "crows ravens corpses", "DOLL": "dolls girls ribbons", "WYRM": "dragons", "GLORY": "stars angels saints"}
 EXTRA = {"stand": "S T AE1 N D", "close": "K L OW1 Z", "born": "B AO1 R N", "opens": "OW1 P AH0 N Z",
          "first": "F ER1 S T", "gate": "G EY1 T", "second": "S EH1 K AH0 N D", "third": "TH ER1 D",
          "speak": "S P IY1 K", "welcome": "W EH1 L K AH0 M", "what": "W AH1 T", "own": "OW1 N",
@@ -728,6 +731,7 @@ def main():
     cats["P"] = list(cats["PLACE"])
     cats["CP"] = ["she"]
     cats["PREP"] = PREPS
+    cats["KIN"] = [w for w in cats["NPL"] if w != "dragons"]
     for s in SLOTS:
         if not cats[s] and s[0] != "R":
             raise SystemExit("no words for {%s}" % s)
@@ -774,7 +778,12 @@ def main():
                 raise SystemExit("topic %s: not in the lexicon: %s" % (t, w))
         for sl in SLOTS:
             row.append(len(tall))
-            if t != "ALL" and sl in TSLOTS:
+            if t != "ALL" and sl == "KIN":
+                for w in TKIN[t].split():
+                    if w not in idx:
+                        raise SystemExit("kin %s: %s" % (t, w))
+                tall += [idx[w] for w in TKIN[t].split()]
+            elif t != "ALL" and sl in TSLOTS:
                 pick = [w for w in cats[sl] if w in tw]
                 if len(pick) >= 3:
                     tall += [idx[w] for w in pick]
