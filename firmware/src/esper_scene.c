@@ -613,6 +613,9 @@ static void sc_mouth(int32_t w, int32_t h, int teeth, int glow)   /* w, h Q8 */
         sc_px(SC_MX + x, SC_MY + sc_rd(ry) + 2, SC_HOT);
     sc_px(SC_MX - 1, SC_MY - sc_rd(ry) - 1, SC_HOT), sc_px(SC_MX + 2, SC_MY - sc_rd(ry) - 1, SC_HOT);
 }
+static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, int wince);   /* (below) */
+static void sc_head_out(sc_pt h);
+static uint8_t sc_vox_stand, sc_mirror;          /* (ESPER: CHOIR: she stands and sways; the window mirrored) */
 static void sc_vox(uint32_t now)
 {
     uint32_t singing = sc.held != 0, since = now - sc.t, i;
@@ -642,6 +645,13 @@ static void sc_vox(uint32_t now)
         sc_px(a, 44, SC_R2);
     sc_skull(38, 39, SC_R5, 0);
     sc_candle(29, 36, now), sc_candle(51, 36, now), sc_candle(3, 44, now);
+    if (sc_vox_stand) {                           /* CHOIR: she stands before it and sways while it sings, a hand
+                                                   * lifted to the mouth */
+        int32_t sw = singing ? esper_sin((int32_t)(now * 9u / 50u % 360u)) : 0, hx = 15 + sw / 200;
+        sc_pt h1 = P(hx + 3, 27), h2 = singing ? P(hx + 6 + sw / 128, 20 + sw / 256) : P(hx + 3, 28);
+        sc_head_out(sc_stand(hx, 1, h1, h2, 3 + sw * 5 / 256, 0));
+        return;
+    }
     tr = sc.s < Q(0.1) ? (int32_t)((now / 90u) & 1u) : 0;
     for (i = 0; i < 11u; i++) {                   /* the pose: kneeling .. bowed, by sc.s */
         jp[2 * i] = Q(SC_VUP[2 * i]) + (Q(SC_VDN[2 * i]) - Q(SC_VUP[2 * i])) * sc.s / 256;
@@ -1606,7 +1616,7 @@ static void esper_scene_frame(uint32_t now)
         }
         case ENGI_VOICE: {
             const uint8_t *V = SC_VOW[sc.lp];
-            int32_t tgt = since < 160u ? 256 : 0;
+            int32_t tgt = since < 160u && TSEL->eng_req % NENGINES == 13u ? 256 : 0;   /* (CHOIR: no bow) */
             sc.a += (Q(V[0]) - sc.a) * 90 / 256, sc.b += (Q(V[1]) - sc.b) * 90 / 256;
             sc.s += (tgt - sc.s) * (tgt ? 115 : 13) / 256;
             if (held && sc_chance(22938))
@@ -1692,7 +1702,12 @@ static void esper_scene_frame(uint32_t now)
     case ENGI_FM6: sc_fm(now); break;
     case ENGI_GURDY: sc_gurdy(now); break;
     case ENGI_WHEEL: sc_organ(now); break;
-    case ENGI_VOICE: sc_vox(now); break;
+    case ENGI_VOICE:                              /* (ESPER: VOICE speaking: the altar as it was; CHOIR: mirrored, she
+                                                   * stands and sways) */
+        sc_vox_stand = TSEL->eng_req % NENGINES != 13u;
+        sc_vox(now);
+        sc_mirror = sc_vox_stand, sc_vox_stand = 0;
+        break;
     case ENGI_NOISE: sc_tv(now); break;
     case 0u: sc_analog(now); break;
     case 2u: sc_phase(now); break;
@@ -1708,6 +1723,18 @@ static void esper_scene_frame(uint32_t now)
     default: sc_altar(now); break;
     }
     sc_drops_draw();
+    if (sc_mirror) {                              /* (CHOIR: the window turned left for right) */
+        int32_t y, x;
+        for (y = 0; y < SC_H; y++)
+            for (x = 0; x < SC_W / 2; x++) {
+                uint8_t *pa = &sc_buf[y][x >> 1], *pb = &sc_buf[y][(SC_W - 1 - x) >> 1];
+                uint32_t sa = (uint32_t)(x & 1) * 4u, sb = (uint32_t)((SC_W - 1 - x) & 1) * 4u;
+                uint32_t ca = (*pa >> sa) & 15u, cb = (*pb >> sb) & 15u;
+                *pa = (uint8_t)((*pa & ~(15u << sa)) | cb << sa);
+                *pb = (uint8_t)((*pb & ~(15u << sb)) | ca << sb);
+            }
+        sc_mirror = 0;
+    }
 }
 /* the sprite into the strip being drawn, its rows y0 .. y1 (screen) only: the window's panel */
 static void esper_scene_blit(int32_t y0, int32_t y1)
