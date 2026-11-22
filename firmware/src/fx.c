@@ -164,7 +164,7 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
 static int32_t fold_dc[NPART], fold_dcs[NPART], fold_env[NPART], fold_wz[NPART], fold_fs[NPART], fold_lz[NPART], fold_lzs[NPART];
 static uint32_t fold_ph[NPART], fold_wp[NPART];
 static int16_t fold_now[NPART];                  /* each track's FOLD this block, the motion in it (for the scene) */
-static int16_t fold_wg[NPART][FOLD_WG];
+static int16_t fold_wg[NPART][FOLD_WG] __attribute__((section(".pool")));   /* (zero-initialised; off .bss: RAM is tight) */
 static int32_t fold_side[CTL];                   /* the block's side (L - R) / 2 when SPACE is up (fold_wide) */
 static uint8_t fold_wide;
 static int32_t fold_dph(int32_t f)               /* FOLD 0..190 -> the drive, Q8 quarter-waves at the input's peak (1 x
