@@ -501,7 +501,7 @@ static const char *const DG_DUCK[5] = {"..xx.", "..xex", "xxxx.", "xxxx.", ".xx.
 static const char *const DG_BEAR[5] = {"x.x", "xxx", "exe", "xxx", "xxx"};
 static uint32_t dh_eye(uint32_t now, uint32_t t) { return dh_inrare(t) ? 0u : dh_blink(now); }
 
-static void dh_keys(void)                        /* the tiny SMK-37 on its stand */
+static void dh_keys(void)                        /* the tiny SMK-37 on its stand (she plays it from in front) */
 {
     int32_t x;
     dh_fill(11, 29, 35, 30, DH_K);
@@ -534,13 +534,12 @@ static void dh_music_act(uint32_t now, uint32_t t)
     switch (dh.act) {
     case 0: {                                    /* playing the SMK-37 */
         int32_t lx, rx;
-        k = (int32_t)(t / 300u), lx = 18 + k % 3, rx = 25 + (k * 7) % 4;   /* (behind it, centred: her hands on it) */
+        k = (int32_t)(t / 300u), lx = 18 + k % 3, rx = 25 + (k * 7) % 4;   /* (in front of it, centred: her hands on it) */
         dh_stand(&f, 23, 0, now);
         dh_fset(&f, DF_EL, 20, 27), dh_fset(&f, DF_HL, lx, 29), dh_fset(&f, DF_ER, 26, 27), dh_fset(&f, DF_HR, rx, 29);
         dh_fset(&f, DF_H, 23, 21 + k % 2), f.eye = 1;
+        dh_px(lx, 30, DH_A), dh_px(rx, 30, DH_A);
         dh_girl(&f, 1);
-        dh_keys();
-        dh_px(lx, 29, DH_WH), dh_px(rx, 29, DH_WH), dh_px(lx, 30, DH_A), dh_px(rx, 30, DH_A);
         break;
     }
     case 1:                                      /* headbanging */
@@ -550,8 +549,6 @@ static void dh_music_act(uint32_t now, uint32_t t)
         dh_fset(&f, DF_EL, 20, 27), dh_fset(&f, DF_HL, 19, 29), dh_fset(&f, DF_ER, 26, 27), dh_fset(&f, DF_HR, 27, 29);
         f.eye = 0;
         dh_girl(&f, 1);
-        dh_keys();
-        dh_px(19, 29, DH_WH), dh_px(27, 29, DH_WH);
         if (k % 2)
             dh_px(18, 22, DH_WH);
         if (dh_inrare(t))                        /* (rare: the amp sparks) */
