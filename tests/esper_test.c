@@ -2372,7 +2372,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                                                   "MI", "RE", "UT", "FA", "LA", "SOL", "FA"};
             track_t *t = &trk[0];
             sm_t *sm;
-            uint32_t j, k2, m2, okn = 1, okg = 1, okt, vows = 0;
+            uint32_t j, k2, m2, okn = 1, okg = 1, okt, vows = 0, isy = 0;
             int32_t c, c2, c3;
             float fpk, lo[2] = {0, 0};
             char why[128] = "";
@@ -2431,11 +2431,14 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             snprintf(why, sizeof why, "peak %.2f, vowels %x", fpk, vows);
             result("SOLMIZED sings: a chord sounds, each voice its own syllable (DO MI SOL: o i o)",
                    fpk > 0.05f && fpk < 1.0f && vows == ((1u << SV_O) | (1u << SV_I)), why);
+            t->p[P_E4] = SM_FASOLA;                                     /* (the ison's singers: C fa, G sol) */
             for (j = 0; j < 2u; j++) {                                  /* the low band of one high note: ISON OFF, FULL */
                 float y = 0;
                 t->p[P_E7] = j ? SMI_FULL : SMI_OFF;
                 trk_note_on(t, 72, 100);
                 run_ms(300);
+                if (j)
+                    isy = sm->is[0].vow == SV_A && sm->is[1].vow == SV_O && sm->is[1].coda == XP_L && sm->is[0].cav > 20000;
                 for (k2 = 0; k2 < 22050u; k2 += m2) {
                     m2 = 64u;
                     web_render(m2);
@@ -2445,9 +2448,9 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                 trk_note_off(t, 72);
                 run_ms(1500);
             }
-            snprintf(why, sizeof why, "low band %.4f off, %.4f FULL; after: %d", lo[0], lo[1], sm->iamp);
-            result("SOLMIZED: ISON holds a drone under the note (FULL: the low band 3x or more), gone with the voices",
-                   lo[1] > 3 * lo[0] && sm->iamp < 64, why);
+            snprintf(why, sizeof why, "low band %.4f off, %.4f FULL; after: %d; sings %u", lo[0], lo[1], sm->iamp, isy);
+            result("SOLMIZED: ISON holds a drone under the note (the low band 3x), each drone its syllable (fa, sol), gone with the voices",
+                   lo[1] > 3 * lo[0] && sm->iamp < 64 && isy, why);
         }
         esper_power_on();
         run_ms(200);

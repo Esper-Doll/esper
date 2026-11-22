@@ -20,7 +20,9 @@
  * in for the track's TEMP (dsp.c temper: undone); EQUAL leaves TEMP as it is.
  * ISON: a drone held under every note, as the Byzantine isokrates hold the base note (after GURDY's bourdon and
  * mouche): ISON (do's .. the ROOT, an octave under middle C's), FIFTH (and the fifth over it), DEEP (and the octave
- * under), FULL (all three). Hummed on an open o, wandering a little (GURDY's WOBL). It sounds while the
+ * under), FULL (all three). Each drone sings its own note's syllable, as the voices do (FASOLA: the root fa, the
+ * fifth sol), its consonant at the first key after a silence, its coda after the last; wandering a little (GURDY's
+ * WOBL). It sounds while the
  * voices do (their envelope, the loudest).
  *
  * Each voice its own syllable (a chord: every part its own name, as shape-note singing is): its consonants (VOICE's,
@@ -101,9 +103,11 @@ typedef struct {
     uint32_t quiet;                              /* samples since a key was held (GUIDO starts again: natural) */
     const char *name;                            /* the syllable last sung (the screen) */
     uint8_t vow;                                 /* .. its vowel */
-    /* the ison: its pulses' phases, the glottis' low-pass, the tract, its level, the wheel's wander */
+    /* the ison: its two singers (the root's, the fifth's), its pulses' phases, its level, the wheel's wander */
+    smv_t is[2];
+    uint8_t igate;
     uint32_t iph[3], inz;
-    int32_t ilp, iy[3][2], iya, iamp, iwand, iwv;
+    int32_t iamp, iwand, iwv;
 } sm_t;
 ENG_MEM_FITS("SOLMIZED", sizeof(sm_t));
 static sm_t *sm_of(const track_t *t) { return (sm_t *)ENG_MEM(t - trk); }
@@ -181,22 +185,30 @@ static void sm_cons(smv_t *w, uint32_t ph, int before_vowel)   /* a consonant's 
 #define SM_VOWEL 0xFFu                           /* (sub: the vowel, held) */
 #define SM_DONE 0xFEu                            /* (sub: after the coda, silent) */
 
-static void sm_note_on(track_t *t, voice_t *v)
+/* a syllable begins: its consonant, then its vowel held (fresh: from silence, the tract at the vowel already) */
+static void sm_begin(smv_t *w, const smsyl_t *y, int fresh, uint32_t seed)
 {
-    sm_t *s = sm_of(t);
-    smv_t *w = &s->v[(uint32_t)(v - t->v) % NVOICE];
-    const smsyl_t *y = sm_syl(t, v->note);
-    if (!v->env && !v->env_out) {                /* from silence: the tract at the vowel, still */
+    uint32_t k;
+    if (fresh) {
         memset(w, 0, sizeof *w);
-        w->syn.nz = 0x2545F491u ^ (uint32_t)(v - t->v) * 7919u;
-        w->cf[0] = SMV[y->v][0] << 4, w->cf[1] = SMV[y->v][1] << 4, w->cf[2] = SMV[y->v][2] << 4;
+        w->syn.nz = 0x2545F491u ^ seed * 7919u;
+        for (k = 0; k < 3u; k++)
+            w->cf[k] = SMV[y->v][k] << 4;
     }
     w->n = w->i = 0, w->rel = 0, w->gate = 1, w->age = 0;
     sm_cons(w, y->c1, 1);
     sm_add(w, XP_SIL, SM_VOWEL, 255);
     w->vow = y->v, w->coda = y->coda;
     w->tot = w->left = (int32_t)(w->ms[0] * 441u / 10u);
-    w->scoop = -(6 << 8);                          /* (from a little under the note) */
+    w->scoop = -(6 << 8);                        /* (from a little under the note) */
+}
+static void sm_note_on(track_t *t, voice_t *v)
+{
+    sm_t *s = sm_of(t);
+    uint32_t vi = (uint32_t)(v - t->v) % NVOICE;
+    smv_t *w = &s->v[vi];
+    const smsyl_t *y = sm_syl(t, v->note);
+    sm_begin(w, y, !v->env && !v->env_out, vi);
     w->tune = sm_tune(t, v->note);
     s->name = y->name, s->vow = y->v;
 }
@@ -248,16 +260,50 @@ static void sm_targets(smv_t *w)
     w->tf[0] = f1 << 4, w->tf[1] = f2 << 4, w->tf[2] = f3 << 4;
 }
 
+/* a block of a syllable: let go, its coda; the next element when one is done; the tract and the gains glide */
+static void sm_step(smv_t *w, uint32_t gate)
+{
+    int32_t blk = CTL;
+    uint32_t k;
+    if (w->gate && !gate && !w->rel) {
+        w->rel = 1;
+        if (w->coda != XP_SIL) {
+            w->n = w->i = 0;
+            sm_cons(w, w->coda, 0);
+            sm_add(w, XP_SIL, SM_DONE, 255);
+            w->tot = w->left = (int32_t)(w->ms[0] * 441u / 10u);
+        }
+    }
+    w->gate = (uint8_t)gate;
+    while (w->left <= 0 && w->i + 1u < w->n) {
+        w->i++;
+        w->tot = w->left = w->sub[w->i] >= SM_DONE ? 1 << 30 : (int32_t)(w->ms[w->i] * 441u / 10u);
+        if (w->tot < blk)
+            w->tot = w->left = blk;
+    }
+    sm_targets(w);
+    w->left -= blk;
+    for (k = 0; k < 3u; k++)
+        w->cf[k] += (int32_t)(((int64_t)(w->tf[k] - w->cf[k]) * w->frate) >> 15);
+    w->cav += ((w->tav - w->cav) * 9) >> 5;
+    w->caf += ((w->taf - w->caf) * 12) >> 5;
+    w->cah += ((w->tah - w->cah) * 9) >> 5;
+    if (w->taf)
+        w->cff = w->tff, w->cfb = w->tfb;
+    w->scoop -= w->scoop / 10;
+    if (w->age < 1u << 30)
+        w->age += CTL;
+}
+
 static void sm_block(track_t *t)
 {
     sm_t *s = sm_of(t);
-    uint32_t i, k, gated = 0;
-    int32_t blk = CTL, top = 0;
+    uint32_t i, gated = 0, mode = (uint32_t)clamp(t->p[P_E7], 0, SMI_N_ - 1);
+    int32_t top = 0;
     s->vph += LFO_INC[clamp(52 + t->p[P_E2] / 8, 0, 127)] * (CTL / 4u);
     s->iv = NVOICE;
     for (i = 0; i < NVOICE; i++) {
         voice_t *v = &t->v[i];
-        smv_t *w = &s->v[i];
         if (!v->active)
             continue;
         if (s->iv == NVOICE)
@@ -265,41 +311,24 @@ static void sm_block(track_t *t)
         if (v->env_out > top)
             top = v->env_out;
         gated |= v->gate;
-        if (w->gate && !v->gate && !w->rel) {    /* let go: the coda */
-            w->rel = 1;
-            if (w->coda != XP_SIL) {
-                w->n = w->i = 0;
-                sm_cons(w, w->coda, 0);
-                sm_add(w, XP_SIL, SM_DONE, 255);
-                w->tot = w->left = (int32_t)(w->ms[0] * 441u / 10u);
-            }
-        }
-        w->gate = v->gate;
-        while (w->left <= 0 && w->i + 1u < w->n) {
-            w->i++;
-            w->tot = w->left = w->sub[w->i] >= SM_DONE ? 1 << 30 : (int32_t)(w->ms[w->i] * 441u / 10u);
-            if (w->tot < blk)
-                w->tot = w->left = blk;
-        }
-        sm_targets(w);
-        w->left -= blk;
-        for (k = 0; k < 3u; k++)
-            w->cf[k] += (int32_t)(((int64_t)(w->tf[k] - w->cf[k]) * w->frate) >> 15);
-        w->cav += ((w->tav - w->cav) * 9) >> 5;
-        w->caf += ((w->taf - w->caf) * 12) >> 5;
-        w->cah += ((w->tah - w->cah) * 9) >> 5;
-        if (w->taf)
-            w->cff = w->tff, w->cfb = w->tfb;
-        w->scoop -= w->scoop / 10;
-        if (w->age < 1u << 30)
-            w->age += CTL;
+        sm_step(&s->v[i], v->gate);
     }
     s->gated = (uint8_t)gated;
     if (gated)
         s->quiet = 0;
     else if (s->quiet < 1u << 30 && (s->quiet += CTL) > 88200u)
         s->hex = HX_NAT;                         /* (two seconds of silence: GUIDO from the natural hexachord) */
-    /* the ison: the loudest voice's level (it comes and goes with them), the wheel's wander */
+    /* the ison's two singers, the root's (and the octave under it) and the fifth's: each sings its note's syllable,
+     * from the first key after a silence (a phrase: its consonant again), held while keys are, its coda after */
+    if (gated && !s->igate && mode) {
+        uint32_t sys = (uint32_t)clamp(t->p[P_E4], 0, SM_N_ - 1), d = sm_doh(t), r = (uint32_t)clamp(t->p[P_ROOT], 0, 11);
+        for (i = 0; i < 2u; i++)
+            sm_begin(&s->is[i], &SMSYL[sys][(r + 7u * i + 12u - d) % 12u], s->iamp < 64, 40u + i);
+    }
+    s->igate = (uint8_t)(gated && mode);
+    for (i = 0; i < 2u; i++)
+        sm_step(&s->is[i], s->igate);
+    /* its level: the loudest voice's (it comes and goes with them); the wheel's wander */
     s->iamp += (top - s->iamp) >> 2;
     s->inz ^= s->inz << 13, s->inz ^= s->inz >> 17, s->inz ^= s->inz << 5;
     if (!s->inz)
@@ -309,59 +338,80 @@ static void sm_block(track_t *t)
     s->iwand = clamp(s->iwand, -6000, 6000);
 }
 
-/* the ison, into the first voice's out (its own level: the voices' loudest) */
+/* the ison, into the first voice's out (its level: the voices' loudest): the root's singer its root (and the octave
+ * under: DEEP FULL), the fifth's its fifth (FIFTH FULL), each through its own tract (its syllable) */
 static void sm_ison(track_t *t, sm_t *s, int32_t *out, uint32_t n, int32_t ratio)
 {
-    static const int8_t ISO_N[SMI_N_][3] = {{0}, {0, 99, 99}, {0, 7, 99}, {0, -12, 99}, {0, 7, -12}};   /* (99: none) */
+    static const int8_t ISO_OFS[3] = {0, 7, -12};                     /* the pitches: root, fifth, the octave under */
+    static const uint8_t ISO_SING[3] = {0, 1, 0};                     /* .. their singer */
+    static const uint8_t ISO_M[SMI_N_] = {0, 1, 3, 5, 7};             /* each mode's pitches */
     static const int32_t ISO_G[SMI_N_] = {0, 64000, 34000, 54000, 51000};   /* (Q15: the drone a little under a voice) */
-    uint32_t mode = (uint32_t)clamp(t->p[P_E7], 0, SMI_N_ - 1);
-    uint32_t i, k, j, inc[3], np = 0, root = 48u + (uint32_t)clamp(t->p[P_ROOT], 0, 11), te, tp, rp, rn;
-    const uint16_t *V = SMV[SV_O];                /* (hummed on an open o) */
-    int32_t f[3], lp = s->ilp, a0 = s->iamp, g = ISO_G[mode], tilt = 6000 + t->p[P_E1] * 70;
-    fres_t r[3];
+    uint32_t mode = (uint32_t)clamp(t->p[P_E7], 0, SMI_N_ - 1), msk = ISO_M[mode];
+    uint32_t i, k, j, g, inc[3], te, tp, rp, rn, root = 48u + (uint32_t)clamp(t->p[P_ROOT], 0, 11);
+    int32_t a0 = s->iamp, gain, tilt = 6000 + t->p[P_E1] * 70, frc0 = 40 + t->p[P_E1] / 2;
     if (!mode || a0 < 8)
         return;
     for (j = 0; j < 3u; j++)
-        if (ISO_N[mode][j] != 99) {
-            uint32_t nt = (uint32_t)((int32_t)root + ISO_N[mode][j]);
+        if ((msk >> j) & 1u) {
+            uint32_t nt = (uint32_t)((int32_t)root + ISO_OFS[j]);
             /* (each its tuning, the wheel's wander: a few cents, the fifth against the root a little) */
-            inc[np++] = (uint32_t)(((uint64_t)pitch_inc((int32_t)nt * 16) * sm_tune(t, nt)) >> 16) +
-                        (uint32_t)(((int64_t)pitch_inc((int32_t)nt * 16) * (s->iwand * (int32_t)(j + 1u))) >> 26);
+            inc[j] = (uint32_t)(((uint64_t)pitch_inc((int32_t)nt * 16) * sm_tune(t, nt)) >> 16) +
+                     (uint32_t)(((int64_t)pitch_inc((int32_t)nt * 16) * (s->iwand * (int32_t)(j + 1u))) >> 26);
         }
-    for (k = 0; k < 3u; k++) {
-        f[k] = (int32_t)(((int64_t)(V[k] << 4) * ratio) >> 16);
-        fres_coef(&r[k], (uint32_t)clamp(f[k], 120 * 16, 7400 * 16), (uint32_t)((k ? 200 : 150) << 4));   /* (wide: as
-                                                     * loud on any note) */
-    }
-    g = (int32_t)(((int64_t)g * (32768 + (s->iwand >> 2))) >> 15);   /* (and its loudness) */
+    gain = (int32_t)(((int64_t)ISO_G[mode] * (32768 + (s->iwand >> 2))) >> 15);   /* (and its loudness) */
     te = (uint32_t)(60000 - t->p[P_E1] * 160) << 16, tp = (te >> 8) * 166u;   /* (the voices' glottal pulse and BRIGHT:
                                                      * the same singers, a little more open) */
     rp = (1u << 30) / ((tp >> 16) | 1u), rn = (1u << 30) / (((te - tp) >> 16) | 1u);
-    for (i = 0; i < n; i++) {
-        int32_t e = 0, a;
-        for (j = 0; j < np; j++) {               /* the pulses */
-            uint32_t p = s->iph[j];
-            if (p < tp)
-                e += (sine_i(((p >> 16) * rp) << 1) * 17644) >> 15;
-            else if (p < te)
-                e -= sine_i(((p - tp) >> 16) * rn);
-            e += blep(p - te, inc[j]) >> 1;
-            s->iph[j] = p + inc[j];
+    for (g = 0; g < 2u; g++) {
+        smv_t *W = &s->is[g];
+        spv_t *w = &W->syn;
+        fres_t r[3], rf;
+        int32_t lp = w->lp, av = W->cav, ah = W->cah, frc = (W->caf * frc0) >> 6;
+        uint32_t nz = w->nz;
+        if (!(msk & (g ? 2u : 5u)) || (av < 64 && ah < 64 && W->caf < 64))
+            continue;
+        for (k = 0; k < 3u; k++)                 /* (wide: as loud on any note) */
+            fres_coef(&r[k], (uint32_t)clamp((int32_t)(((int64_t)W->cf[k] * ratio) >> 16), 120 * 16, 7400 * 16),
+                      (uint32_t)((k ? 200 : 150) << 4));
+        fres_coef(&rf, (uint32_t)clamp((int32_t)(((int64_t)W->cff * (ratio + 65536) / 2) >> 16), 800 * 16, 7600 * 16),
+                  (uint32_t)clamp(W->cfb, 300 * 16, 5000 * 16));
+        for (i = 0; i < n; i++) {
+            int32_t e = 0, a, nzs, fr, y;
+            for (j = 0; j < 3u; j++)             /* its pulses */
+                if (((msk >> j) & 1u) && ISO_SING[j] == g) {
+                    uint32_t p = s->iph[j];
+                    if (p < tp)
+                        e += (sine_i(((p >> 16) * rp) << 1) * 17644) >> 15;
+                    else if (p < te)
+                        e -= sine_i(((p - tp) >> 16) * rn);
+                    e += blep(p - te, inc[j]) >> 1;
+                    s->iph[j] = p + inc[j];
+                }
+            lp += ((e - lp) * tilt) >> 14;
+            nz ^= nz << 13, nz ^= nz >> 17, nz ^= nz << 5;
+            nzs = (int32_t)(nz >> 16) - 32768;
+            a = (int32_t)(((int64_t)lp * av) >> 15) + (int32_t)(((int64_t)nzs * ah) >> 16);
+            a = (int32_t)(((int64_t)a * gain) >> 15) << 6;
+            for (k = 0; k < 3u; k++) {
+                a = (int32_t)(((int64_t)r[k].a * a + (int64_t)r[k].b * w->y[k][0] + (int64_t)r[k].c * w->y[k][1] + (1 << 29)) >> 30);
+                w->y[k][1] = w->y[k][0];
+                w->y[k][0] = a = clamp(a, -(1 << 28), 1 << 28);
+            }
+            fr = nzs - w->nprev;                 /* its consonants' noise (fa, sol, zo ..) */
+            w->nprev = nzs;
+            fr = (int32_t)(((int64_t)fr * frc) >> 15);
+            fr = (int32_t)(((int64_t)rf.a * fr + (int64_t)rf.b * w->fy[0] + (int64_t)rf.c * w->fy[1] + (1 << 29)) >> 30);
+            w->fy[1] = w->fy[0];
+            w->fy[0] = fr = clamp(fr, -(1 << 26), 1 << 26);
+            /* (the lips: a first difference, as the voices') */
+            y = (int32_t)(((int64_t)a * 15000 + (int64_t)(a - w->ya) * 15000 * 9) >> 21) +
+                (int32_t)(((int64_t)(fr >> 3) * gain) >> 15);
+            w->ya = a;
+            y = soft_knee(clamp(y, -200000, 200000), 24000);
+            out[i] += mulq15(mulq15(y, a0), VOICE_FS) >> 1;
         }
-        lp += ((e - lp) * tilt) >> 14;
-        a = (int32_t)(((int64_t)lp * g) >> 15) << 6;
-        for (k = 0; k < 3u; k++) {
-            a = (int32_t)(((int64_t)r[k].a * a + (int64_t)r[k].b * s->iy[k][0] + (int64_t)r[k].c * s->iy[k][1] + (1 << 29)) >> 30);
-            s->iy[k][1] = s->iy[k][0];
-            s->iy[k][0] = a = clamp(a, -(1 << 28), 1 << 28);
-        }
-        j = (uint32_t)a;                         /* (the lips: a first difference, as the voices') */
-        a = (int32_t)(((int64_t)a * 15000 + (int64_t)(a - s->iya) * 15000 * 9) >> 21);
-        s->iya = (int32_t)j;
-        a = soft_knee(clamp(a, -200000, 200000), 24000);
-        out[i] += mulq15(mulq15(a, a0), VOICE_FS) >> 1;
+        w->lp = lp, w->nz = nz;
     }
-    s->ilp = lp;
 }
 
 static void sm_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
