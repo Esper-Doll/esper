@@ -140,7 +140,8 @@ static uint32_t sp_pick(spk_t *s, uint32_t slot)
 /* ---- a sentence: words, then its elements with their lengths and melody */
 static uint32_t sp_words(spk_t *s, uint16_t *w)  /* the next sentence's words (0xF00x the pauses); their count */
 {
-    uint32_t f = LX_TFIRST[s->txt], nt = LX_TFIRST[s->txt + 1u] - f, k, i, n = 0;
+    uint32_t f = LX_TFIRST[s->txt], nt = LX_TFIRST[s->txt + 1u] - f, k, i, n = 0, nf = 0;
+    uint16_t fill[8];                                /* (the slots' words in order: MANTRA's call-backs) */
     if (s->txt == 0u && s->nsent >= 6u + s->rs % 3u)
         s->nsent = 0;                                /* (a story told: another) */
     if (s->nsent == 0u) {                            /* a story's (a prayer's ..) own: its character, its place .. */
@@ -153,20 +154,28 @@ static uint32_t sp_words(spk_t *s, uint16_t *w)  /* the next sentence's words (0
         k = 1u + sp_rnd(s) % (nt - 1u);
         if (k == s->lasttpl && nt > 2u)
             k = 1u + (k % (nt - 1u));
-        if (s->txt == 4u || s->txt == 5u)            /* (LITANY, CRY: any) */
+        if (s->txt == 4u || s->txt == 5u || s->txt == 8u)   /* (LITANY, CRY, MANTRA: any) */
             k = sp_rnd(s) % nt;
     }
     s->lasttpl = (uint8_t)k;
     s->nsent++;
+    nf = 0;
     for (i = LX_TOFS[f + k]; LX_TOK[i] != 0xFFFFu && n < SPK_NW; i++) {   /* (0xFFFF ends a template) */
         uint32_t tk = LX_TOK[i];
         if (tk >= 0xF000u)                           /* a pause */
             w[n++] = (uint16_t)tk;
         else if (tk & 0x8000u) {
             uint32_t sl = tk & 0xFFu;
-            w[n++] = (uint16_t)(sl == LS_C ? s->m_char : sl == LS_P ? s->m_place :
-                                sl == LS_GOD && s->txt != 4u ? s->m_god :
-                                sl == LS_DEM && s->txt != 4u && (sp_rnd(s) & 3u) ? s->m_dem : sp_pick(s, sl));
+            if (sl >= LS_R1) {                       /* a call-back: the sentence's 1st .. 3rd slot word again */
+                w[n++] = (uint16_t)(sl - LS_R1 < nf ? fill[sl - LS_R1] : sp_pick(s, LS_N));
+                continue;
+            }
+            w[n] = (uint16_t)(sl == LS_C ? s->m_char : sl == LS_P ? s->m_place :
+                              sl == LS_GOD && s->txt != 4u ? s->m_god :
+                              sl == LS_DEM && s->txt != 4u && (sp_rnd(s) & 3u) ? s->m_dem : sp_pick(s, sl));
+            if (nf < 8u)
+                fill[nf++] = w[n];
+            n++;
         } else
             w[n++] = (uint16_t)tk;
     }
@@ -488,7 +497,8 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     w->ph = ph, w->nz = nz, w->lp = lp;
 }
 
-static const char *const N_TEXT6[LX_NTXT] = {"STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "INDUCT"};
+static const char *const N_TEXT6[LX_NTXT] = {"STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "TRANCE",
+                                              "MANTRA"};
 static const preset_t SPEAK_PRESETS[] = {
     /* TEXT STYLE RATE SHIFT | RASP BRTH MELOD SEED */
     {"HEX STORY", {0, 0, 64, 4, 0, 16, 64, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40)},
@@ -502,7 +512,8 @@ static const preset_t SPEAK_PRESETS[] = {
     {"BLACK MASS", {2, 1, 46, -5, 30, 10, 64, 17}, {15, 40, 127, 100}, 0, 0, FX(15, 40, 0, 110)},
     {"LITTLE DOLL", {0, 0, 70, 7, 0, 12, 80, 21}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50)},
     {"THE RITE", {6, 1, 50, 4, 0, 16, 64, 4}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 15, 100)},   /* (mystical initiation) */
-    {"TRANCE", {7, 0, 38, 4, 0, 38, 22, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80)},     /* (hypnotic induction) */
+    {"TRANCE", {7, 0, 38, 4, 0, 38, 22, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80)},     /* (a trance: deeper, deeper) */
+    {"MANTRA", {8, 1, 46, 4, 0, 24, 30, 9}, {15, 40, 127, 90}, 0, 0, FX(0, 40, 20, 100)},   /* (i am .. i am ..) */
 };
 static const engine_t ENG_SPEAK = {
     .name = "VOICE",

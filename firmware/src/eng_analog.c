@@ -188,7 +188,7 @@ static const preset_t ANALOG_PRESETS[] = {
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"COLDWAVE", {1, 0, 0, 0, 40, 60, 50, 64}, {0, 55, 30, 25}, 34, 1, FX(10, 0, 20, 10), PAT(4), XP(P_ITYPE, 55, P_ED_FX, 12, P_IC, 0, P_IMIX, 90)},
-    {"BLACK SUN", {0, 14, 64, 0, 60, 30, 30, 64}, {10, 80, 100, 60}, 20, 1, FX(20, 20, 45, 50), XP(P_GLIDE, 30, P_LRATE, 70, P_LD_PIT, 3, P_LFADE, 60)},
+    {"NIGHTSHADE", {0, 14, 64, 0, 60, 30, 30, 64}, {10, 80, 100, 60}, 20, 1, FX(20, 20, 45, 50), XP(P_GLIDE, 30, P_LRATE, 70, P_LD_PIT, 3, P_LFADE, 60)},
     {"SIGIL", {4, 20, 64, 4, 50, 20, 10, 40}, {90, 90, 115, 100}, 6, 0, FX(0, 60, 25, 100), XP(P_ITYPE, 70, P_IC, 36, P_FRATE, 20, P_FDEPTH, 70, P_IMIX, 90)},
     {"GRAVE BASS", {3, 0, 0, 0, 30, 10, 60, 0}, {0, 70, 90, 30}, 10, 1, FX(30, 0, 0, 10), XP(P_ITYPE, 45, P_ED_FX, 10, P_IC, 0, P_IA, -18, P_IB, 20)},
     {"SERPENT", {0, 0, 0, 0, 40, 95, 40, 64}, {0, 50, 20, 30}, 50, 1, FX(20, 0, 40, 20), PAT(4), XP(P_ITYPE, 60, P_IC, 0, P_FRATE, 40, P_FDEPTH, 50, P_GLIDE, 20)},

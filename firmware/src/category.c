@@ -44,8 +44,8 @@ static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felu
     "KUBLPUKU" "LKPPLKB" ESPER_CAT("UKBP"),        /* 12 FM6: TINE EP, BELL, FM BASS, BRASS, PAD, MARIMBA, ORGAN, PLUCK; FRENCH HORN,
                                   * VIRGINAL, GLASS CHOIR, DARK STRINGS, LOFI FLUTE, PIPE ORGAN, TUBA */
 #if BOARD_SMK37
-    "LPLLLPLLPLPP",              /* 13 VOICE (ESPER, speaking): HEX STORY, VESPERS, GOETIA, SUPPLICANT, BANSHEE CRY, LITANY,
-                                  * LAMENT, CONFESSION, BLACK MASS, LITTLE DOLL, THE RITE, TRANCE */
+    "LPLLLPLLPLPPP",             /* 13 VOICE (ESPER, speaking): HEX STORY, VESPERS, GOETIA, SUPPLICANT, BANSHEE CRY, LITANY,
+                                  * LAMENT, CONFESSION, BLACK MASS, LITTLE DOLL, THE RITE, TRANCE, MANTRA */
 #else
     "DD",                        /* 13 SLICE: CHOP, STUTTER */
 #endif
