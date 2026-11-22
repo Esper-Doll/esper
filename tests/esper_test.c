@@ -2330,8 +2330,36 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             tap(SMK_BTN_KNOB_BANK);
         for (i = 0, e = trk[0].eng_req; i < 2u * NENG_SHOWN; i++)
             seen |= 1u << (e = eng_step(e, 1));
-        ok = !((seen >> 3) & 1u) && !((seen >> ENGI_SLICE) & 1u) && ((seen >> 6) & 1u) && !FELUCCA_SLICE;
-        result("engines: the ENG list never offers LOFI or SLICE (TRIO the chip voice)", ok, 0);
+        ok = !((seen >> 3) & 1u) && ((seen >> 13) & 1u) && ENGINES[13] == &ENG_SPEAK && ((seen >> 6) & 1u) &&
+             ((seen >> 5) & 1u) && !FELUCCA_SLICE && str_eq(ENGINES[5]->name, "CHOIR") && str_eq(ENGINES[13]->name, "VOICE");
+        result("engines: the ENG list never offers LOFI; VOICE (13, speaking) and CHOIR (5, its vowels) offered", ok, 0);
+        {   /* VOICE speaks: a key held, its words go by (a sentence's, in order), the output sounds; let go, it stops
+             * at a word's end; the words are the lexicon's */
+            track_t *t = &trk[0];
+            spk_t *sp;
+            uint32_t words = 0, k, m;
+            uint16_t last = 0xFFFF;
+            float top = 0;
+            char why[96];
+            set_engine_of(t, 13);
+            apply_preset_to(t, 0);
+            run_ms(200);
+            sp = spk_of(t);
+            web_smk_key(SMK_KEY_F3 + 7u, 100);
+            for (k = 0; k < 44100u * 3u; k += m) {
+                m = 64u;
+                web_render(m);
+                for (i = 0; i < m; i++)
+                    top = fabsf(out_l[i]) > top ? fabsf(out_l[i]) : top;
+                if (sp->run && sp->word != last && sp->word < LX_NW)
+                    last = sp->word, words++;
+            }
+            web_smk_key(SMK_KEY_F3 + 7u, 0);
+            run_ms(1500);
+            snprintf(why, sizeof why, "%u words in 3 s, peak %.2f, stopped %u", words, top, !sp->run);
+            result("VOICE speaks: words go by while a key is held (~2..5 a second), it sounds, let go it stops",
+                   words >= 5u && words <= 18u && top > 0.05f && top < 1.0f && !sp->run, why);
+        }
         set_engine_of(&trk[0], 3);                 /* an old LOFI sound (a project's): it still plays */
         apply_preset_to(&trk[0], 0);
         run_ms(200);

@@ -223,7 +223,11 @@ static const preset_t FORMANT_PRESETS[] = {
 };
 
 static const engine_t ENG_FORMANT = {
+#if BOARD_SMK37
+    .name = "CHOIR",                             /* ESPER (2026-11-21): its vowels; VOICE speaks (eng_speak.c) */
+#else
     .name = "VOICE",
+#endif
     .page_title = {"VOWL", "TONE"},
     .edit = {
         {"VOWL", F_INT, 0, 127, 0, 0, 0},

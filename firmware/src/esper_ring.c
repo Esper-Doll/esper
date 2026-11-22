@@ -498,7 +498,10 @@ static void esper_window(uint16_t tc, uint32_t hot)
     } else if (ui.home) {
         esper_name_fit(W_RX, W_RY - 20, "HOME", 2 * E_CR + 6, E_RED);
         b[0] = 'T', b[1] = (char)('1' + song.sel % NTRK), b[2] = 0;
-        esper_text_c(W_RX, W_RY + 1, &AF_S, b, 4, tc);
+        if (TSEL->eng_req % NENGINES == 13u && spk_of(TSEL)->run && spk_of(TSEL)->word < LX_NW)
+            esper_text_c(W_RX, W_RY + 1, &AF_S, LX_NAME[spk_of(TSEL)->word], 7, tc);   /* (VOICE: the word it says) */
+        else
+            esper_text_c(W_RX, W_RY + 1, &AF_S, b, 4, tc);
     } else {
         esper_page_of(&n, &m);
         if (dxp_page(cur_page()->graph)) {           /* the drum editor: the struck drum ("Snare B") */
@@ -513,6 +516,10 @@ static void esper_window(uint16_t tc, uint32_t hot)
             return;
         } else
             esper_name_fit(W_RX, W_RY - 20, cur_page()->title, 2 * E_CR - 4, E_RED);
+        if (TSEL->eng_req % NENGINES == 13u && spk_of(TSEL)->run && spk_of(TSEL)->word < LX_NW) {
+            esper_text_c(W_RX, W_RY + 1, &AF_S, LX_NAME[spk_of(TSEL)->word], 7, tc);   /* (VOICE: the word it says) */
+            return;
+        }
         fmt_int(b, (int32_t)n);
         str_cpy(b + str_len(b), "/", 2);
         fmt_int(b + str_len(b), (int32_t)m);

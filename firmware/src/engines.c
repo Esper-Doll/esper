@@ -45,6 +45,9 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #include "eng_slice.c"
 #endif
 #include "eng_gurdy.c"          /* GURDY (GHOULBOX): the hurdy-gurdy */
+#if BOARD_SMK37
+#include "eng_speak.c"          /* ESPER: VOICE, it talks (engine 13, SLICE's reserved place) */
+#endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
 static const engine_t *const ENGINES[NENGINES] = {
@@ -67,6 +70,8 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_FM6,                    /* 12 (ENGI_FM6) */
 #if FELUCCA_SLICE
     &ENG_SLICE,                  /* 13 (ENGI_SLICE) */
+#elif BOARD_SMK37
+    &ENG_SPEAK,                  /* 13: ESPER (2026-11-21): VOICE, the speaking one (SLICE's place, never offered here) */
 #else
     &ENG_FM4_GONE,               /* 13: reserved (FELUCCA_SLICE=0: no SLICE; never offered, eng_ok) */
 #endif
@@ -126,7 +131,7 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     1,                           /* DIGITAL */
 #endif
 #if BOARD_SMK37
-    2, 4, 5, 6, 7, 8, 9,         /* PHASE SAMPLE VOICE TRIO WHEEL GRAIN PHYS (ESPER: LOFI not offered, TRIO the chip voice;
+    2, 4, 13, 5, 6, 7, 8, 9,     /* PHASE SAMPLE VOICE CHOIR TRIO WHEEL GRAIN PHYS (ESPER: LOFI not offered, TRIO the chip voice;
                                   * a LOFI sound a project or a user preset holds still plays, eng_ok) */
 #else
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS (SAMPLE: GHOULBOX 1.1's CC0 sets) */
@@ -156,7 +161,9 @@ static const struct { uint8_t e; const char *name; } GB_HIDDEN[] = {
 #endif
     {11, "WIND"}, {11, "RAIN"}, {11, "ARCADE"}, {11, "METAL"},
     {12, "TINE EP"}, {12, "FM BASS"}, {12, "BRASS"}, {12, "MARIMBA"}, {12, "ORGAN"}, {12, "PLUCK"},
+#if !BOARD_SMK37
     {13, "CHOP"}, {13, "STUTTER"},
+#endif
 #if BOARD_SMK37
     /* ESPER (2026-11-21): the stock names left among the goth ones, for the groovebox's own (each engine's last) */
     {0, "SOFT PAD"}, {0, "PWM STR"}, {0, "STRINGS"}, {0, "WIND"}, {0, "SUB BASS"}, {2, "STRING"},
@@ -167,7 +174,7 @@ static const struct { uint8_t e; const char *name; } GB_HIDDEN[] = {
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
  * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
-static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL) && (FELUCCA_SLICE || e != ENGI_SLICE); }
+static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL) && (FELUCCA_SLICE || BOARD_SMK37 || e != ENGI_SLICE); }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {
