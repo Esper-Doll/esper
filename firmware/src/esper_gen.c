@@ -772,9 +772,13 @@ static void eu_sub(char *b)                              /* .. under it: where t
         str_cpy(b, "TURN A KNOB", 12);
     else if (e->drum && e->own)
         str_cpy(b, "YOUR SEQ", 12);
-    else if (e->drum) {
-        str_cpy(b, "VAR ", 12);
-        fmt_int(b + 4, e->hp + 1);
+    else if (e->drum && e->lane) {                      /* (the lane's HITS / STEPS; ALL: the DENSITY) */
+        fmt_int(b, e->hits[e->lane - 1u]);
+        str_cpy(b + str_len(b), "/", 2);
+        fmt_int(b + str_len(b), e->steps[e->lane - 1u]);
+    } else if (e->drum) {
+        str_cpy(b, "DENS ", 12);
+        fmt_int(b + 5, e->dens);
     }
     else if (e->key == EU_YOURS)
         str_cpy(b, "YOUR NOTES", 12);

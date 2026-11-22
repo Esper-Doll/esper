@@ -395,13 +395,14 @@ static int smk_btn_free(uint32_t id)
     return 1;
 }
 
-/* ESPER: the pads' LEDs. Drums (esper_pad_mode 1): each lane its own colour, a graveyard set (KICK blood red, SNARE
- * bone white, CLAP sickly yellow-green, HAT CL grave violet, HAT OP pink, TOM deep blue, RIM bile green, BELL bruise
- * plum: neighbours apart; the "dark" in the hue, an LED's level is its level), its A pad at ~40 %, its B pad at ~15 %,
- * a pad held at full, a muted lane (the EDIT layer's) at ~5 %. Steps (2): the edit track's colour (esper_ring.c), a
- * step with notes ~30 %, the cursor breathing, the playhead full white; past LEN dark. 0 if nothing was drawn */
-static const uint8_t ESPER_LANE_RGB[NLANE][3] = {{255, 0, 10}, {255, 228, 196}, {214, 255, 0}, {96, 0, 255},
-                                                 {255, 24, 110}, {0, 24, 255}, {40, 255, 16}, {176, 0, 190}};
+/* ESPER: the pads' LEDs. Drums (esper_pad_mode 1): the theme's colour (its frame's, the drum track's; a light theme's:
+ * its first track's ink), each lane's A pad at ~40 %, its B pad at ~15 %, a pad held at full, a muted lane (the EDIT
+ * layer's) at ~5 %; and every hit of a lane (a finger's, the sequencer's: eng_drumx.c esper_lhit) flashes its pads full,
+ * fading back in ~0.2 s. (Until 2026-11-21 each lane had its own colour.) Steps (2): the edit track's colour
+ * (esper_ring.c), a step with notes ~30 %, the cursor breathing, the playhead full white; past LEN dark. 0 if nothing
+ * was drawn */
+static uint8_t esper_lseen[NLANE];
+static uint32_t esper_lflash[NLANE];
 static uint16_t esper_tcol(uint32_t i);
 static void esper_pad_rgb(uint32_t p, uint32_t r, uint32_t g, uint32_t b, uint32_t lv)   /* lv /256 */
 {
@@ -411,13 +412,22 @@ static int esper_pads_led(uint32_t br)
 {
     uint32_t p;
     if (esper_pad_mode == 1u) {
-        uint32_t d = esper_drum_t, mute = d < NPART ? drum_mute[d] : 0u;
+        uint32_t d = esper_drum_t, mute = d < NPART ? drum_mute[d] : 0u, l;
+        uint16_t c = ux.light ? ESPER_TC[0] : E_RED;
+        uint32_t r = (c >> 11) << 3, g = ((c >> 5) & 63u) << 2, b = (c & 31u) << 3;
+        for (l = 0; l < NLANE; l++)                      /* (a lane's hits since: its flash from now) */
+            if (esper_lhit[l] != esper_lseen[l])
+                esper_lseen[l] = esper_lhit[l], esper_lflash[l] = fm1_ms | 1u;
         for (p = 0; p < SMK_NPAD; p++) {
             uint32_t l = esper_pad_lane(p), on = (fm1_in.pad_st[p] & 0x80u) != 0u;
             uint32_t lv = on ? 256u : (mute >> l) & 1u ? 12u : esper_pad_low(p) ? 40u : 104u;
             if (esper_dk_page && l == dk_sel % NLANE && !on && (esper_dk_page == 2u || esper_pad_low(p) == dk_layer))
                 lv = 200u;                               /* (the drum editor: the lane, and DRUM LAYER's side, picked) */
-            esper_pad_rgb(p, ESPER_LANE_RGB[l][0], ESPER_LANE_RGB[l][1], ESPER_LANE_RGB[l][2], lv);
+            if (esper_lflash[l] && fm1_ms - esper_lflash[l] < 200u) {   /* the hit's flash */
+                uint32_t f = 256u - (fm1_ms - esper_lflash[l]) * 180u / 200u;
+                lv = f > lv ? f : lv;
+            }
+            esper_pad_rgb(p, r, g, b, lv);
         }
         return 1;
     }

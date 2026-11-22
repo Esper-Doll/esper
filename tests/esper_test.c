@@ -485,10 +485,21 @@ static void check_pads(void)
     result("7b the drums selected to edit: the keys play the last melodic track (T3)",
            song.sel == 3u && esper_play_t == 2u && t1 > 64 && d < 64, why);
     /* LEDs, the drums */
+    run_ms(400);                                   /* (the hits' flashes out) */
     c0 = padled_rgb[0], c8 = padled_rgb[8], c1 = padled_rgb[4], c9 = padled_rgb[12];   /* KICK, HAT OP: top, below */
-    ok = c0 != c1 && (c0 >> 16) > (c8 >> 16) && (c1 & 255u) > (c9 & 255u) && c8 && c9;
-    snprintf(why, sizeof why, "kick %06x low %06x, hat op %06x low %06x", c0, c8, c1, c9);
-    result("8a drums: each sound its colour, the B-leaning pad below it dimmer", ok, why);
+    #define PSUM(c) (((c) >> 16 & 255u) + ((c) >> 8 & 255u) + ((c) & 255u))
+    ok = c0 == c1 && c8 == c9 && PSUM(c0) > PSUM(c8) && c8;
+    {   /* a hit of HAT OP (the sequencer's or a finger's: the lane's count) flashes its pads, then they settle */
+        uint32_t f1, f9;
+        esper_lhit[4]++;
+        run_ms(40);
+        f1 = padled_rgb[4], f9 = padled_rgb[12];
+        run_ms(400);
+        ok = ok && PSUM(f1) > PSUM(c1) + 60u && PSUM(f9) > PSUM(c9) + 60u && padled_rgb[4] == c1 && padled_rgb[0] == c0;
+        snprintf(why, sizeof why, "rest %06x low %06x (hat %06x low %06x); a hat's hit %06x low %06x", c0, c8, c1, c9, f1, f9);
+    }
+    #undef PSUM
+    result("8a drums: every pad the theme's colour, the B-leaning one below dimmer; a hit flashes its lane's pads", ok, why);
     shot("14_pads_drums");
     /* SEQ: the DRUM grid with the drums selected; the steps with T1 */
     tap(15);                                       /* SEQ: STEP */
@@ -1131,7 +1142,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             shot(nm);
         }
         menu_put(MI_COLOR, 0);
-        result("themes: MENU > COLOR's 8 ESPER themes, each its own frame colour", ok && ec.red == red0, 0);
+        result("themes: MENU > COLOR's 6 ESPER themes, each its own frame colour", ok && ec.red == red0 && ESPER_NTHEME == 6u, 0);
     }
     {   /* over the top: DRUM-X FOLD to 150 %, the delay's FDBK to 126 % (a runaway, soft-clipped in its loop) */
         char v[8];
@@ -1543,17 +1554,25 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         ot_take(0, yb, 4410);
         trk[3].p[P_E5] = 64;
         ot_take(0, ym, 4410);
-        for (i = 0; i < 4410u; i++) {              /* both = (A + B) x 2/3: their correlation */
-            float x = (ya[i] + yb[i]) * (2.f / 3.f);
-            sab += x * x;
-            sm += ym[i] * x;
-            smm += ym[i] * ym[i];
-            d += (ya[i] - yb[i]) * (ya[i] - yb[i]);
-            e += ya[i] * ya[i];
-            sa += ym[i] * ya[i];
-            sb += ym[i] * yb[i];
-            saa += ya[i] * ya[i];
-            sbb += yb[i] * yb[i];
+        {   /* (the three takes lined up at their onsets: a pad is read between blocks, so where the hit lands in a
+             * take moves with the time the bench has run; compared from there, sample by sample) */
+            uint32_t oa = 0, ob = 0, om = 0, nn;
+            while (oa < 2000u && fabsf(ya[oa]) < 0.002f) oa++;
+            while (ob < 2000u && fabsf(yb[ob]) < 0.002f) ob++;
+            while (om < 2000u && fabsf(ym[om]) < 0.002f) om++;
+            nn = 4410u - (oa > ob ? (oa > om ? oa : om) : (ob > om ? ob : om));
+            for (i = 0; i < nn; i++) {             /* both = (A + B) x 2/3: their correlation */
+                float xa = ya[oa + i], xb = yb[ob + i], xm = ym[om + i], x = (xa + xb) * (2.f / 3.f);
+                sab += x * x;
+                sm += xm * x;
+                smm += xm * xm;
+                d += (xa - xb) * (xa - xb);
+                e += xa * xa;
+                sa += xm * xa;
+                sb += xm * xb;
+                saa += xa * xa;
+                sbb += xb * xb;
+            }
         }
         corr = sm / (sqrtf(sab * smm) + 1e-12f);
         ca = sa / (sqrtf(saa * smm) + 1e-12f);    /* (against A alone, B alone: the noise differs each hit, so the */

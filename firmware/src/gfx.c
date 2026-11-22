@@ -149,12 +149,16 @@ typedef struct { const char *name; uint8_t bg[3], frame[3], text[3], tc[3][3]; }
 static const esper_theme_t ESPER_THEMES[] = {
     {"ESPER", {0, 0, 0}, {255, 32, 32}, {255, 228, 228}, {{255, 43, 214}, {34, 232, 255}, {122, 154, 46}}},
     {"ACID", {0, 0, 0}, {150, 255, 0}, {236, 255, 214}, {{255, 40, 170}, {0, 210, 255}, {255, 140, 0}}},
-    {"COBALT", {0, 2, 12}, {40, 110, 255}, {222, 232, 255}, {{255, 180, 40}, {60, 255, 170}, {255, 80, 130}}},
-    {"AMBER", {6, 2, 0}, {255, 140, 0}, {255, 236, 204}, {{255, 64, 48}, {255, 230, 90}, {70, 220, 200}}},
-    {"RUST", {8, 4, 2}, {214, 92, 32}, {236, 220, 200}, {{110, 160, 210}, {226, 212, 170}, {130, 160, 60}}},
-    {"TOXIC", {0, 4, 0}, {0, 255, 110}, {214, 255, 230}, {{190, 70, 255}, {255, 236, 0}, {255, 70, 70}}},
-    {"ICE", {0, 6, 12}, {120, 226, 255}, {232, 250, 255}, {{176, 110, 255}, {255, 120, 200}, {170, 255, 90}}},
-    {"MONO", {0, 0, 0}, {230, 230, 230}, {255, 255, 255}, {{255, 255, 255}, {170, 170, 170}, {110, 110, 110}}},
+    /* (2026-11-21: the rest retired (COBALT AMBER RUST TOXIC ICE MONO), four new: the tracks each in the frame's
+     * complement) HALLOW: violet, the tracks orange, gold and ember */
+    {"HALLOW", {10, 0, 18}, {170, 60, 255}, {242, 228, 255}, {{255, 122, 0}, {255, 196, 36}, {255, 78, 52}}},
+    /* VELLUM: old parchment and black ink (light: the shades are the ink thinned on the page), the tracks inks of a
+     * manuscript: oxblood, iron-gall blue, verdigris */
+    {"VELLUM", {232, 216, 176}, {30, 20, 12}, {22, 14, 8}, {{150, 22, 18}, {26, 48, 120}, {36, 100, 70}}},
+    /* BLOSSOM: a saturated pink, the tracks pastels: lavender, baby blue, mint */
+    {"BLOSSOM", {22, 2, 14}, {255, 40, 160}, {255, 220, 238}, {{208, 178, 255}, {166, 214, 255}, {168, 246, 210}}},
+    /* BONE: black and white, white lines; the tracks white, silver, ash */
+    {"BONE", {0, 0, 0}, {255, 255, 255}, {255, 255, 255}, {{255, 255, 255}, {178, 178, 178}, {116, 116, 116}}},
 };
 #define ESPER_NTHEME ((uint32_t)(sizeof ESPER_THEMES / sizeof ESPER_THEMES[0]))
 _Static_assert(ESPER_NTHEME <= UI_NPALETTES, "a theme index is a stored palette index");
@@ -200,9 +204,9 @@ static void esper_palette(uint32_t i)
     ux.grid = ux_mix(ux_mix(bg, fr, 14), tx, 3);
     ux.stone = ux.surf;
     ux.edge = ux_mix(bg, fr, 43);
-    ux.light = 0;
-    ux.rec = i % ESPER_NTHEME == 7u ? RGB(255, 40, 40) : RGB(255, 255, 255);   /* (REC: white, apart from the frame;
-                                                          * MONO's: red) */
+    ux.light = ux_luma(bg) > 128u;               /* (VELLUM) */
+    ux.rec = ux.light || ux_luma(fr) > 200u ? RGB(200, 24, 24) : RGB(255, 255, 255);   /* (REC: white, apart from the
+                                                          * frame; on a light page or a white frame: red) */
     ux.gen++;
 }
 #endif
