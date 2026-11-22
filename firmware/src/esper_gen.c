@@ -217,7 +217,7 @@ static void mu_knob(uint32_t slot, int32_t steps)
 /* ESPER (2026-11-21): EUCLID and MODES as JIANT has them (V10.6 .. V10.31, its manual's section 6: "EUCLID and MODES"),
  * on every track, the ring's 8 knobs (EUCLID K1..K4, EUCLID 2 = MODES K5..K8):
  *   DRUM-X  DENSITY / HITS  STEPS  ROTATE  LANE    |  ACCENT  GHOST  RATCHET  VARY
- *   melodic HITS            STEPS  ROTATE  VARY    |  MOTION  HARMONY OCTAVE  SLIDE
+ *   melodic HITS            STEPS  ROTATE  LANE    |  MOTION  OCTAVE  SLIDE   VARY
  * LANE ALL (the default): DENSITY 1..8 writes a whole kit (a kick, the snare on the backbeat, closed hats; as it rises
  * clap, open hat, tom, rim, bell), each lane's HITS STEPS ROTATE set by it; ROTATE turns the kick and the percussion
  * (the snare and the hats stay). A lane: its own HITS STEPS ROTATE; the pattern is the lanes' least common length (to
@@ -225,7 +225,10 @@ static void mu_knob(uint32_t slot, int32_t steps)
  * GHOST soft snare hits between, RATCHET some hat hits x2 / x4. Melodic: HITS is exactly the notes that sound; the notes
  * in the track's SCL when it is set, else the key the other tracks fit (FROM Tn), else a NEW KEY; the track's own notes
  * when it had a sequence (YOUR NOTES); MOTION how far the melody moves (0 a pedal note), HARMONY chords on the strong
- * beats, OCTAVE octave jumps, SLIDE slides. HITS one past STEPS: DRONE, one note (HARMONY: a chord) held the whole
+ * beats, OCTAVE octave jumps, SLIDE slides. Melodic LANE (ESPER, 2026-11-22): MELODY, 3RD, 5TH, 7TH, each its own HITS
+ * STEPS ROTATE (the pattern their least common length, to 64); a chord lane sounds its third, fifth, seventh of the scale
+ * over the melody's note then, in its own rhythm (poly: harmony in polyrhythm); DRONE on a chord lane: with every note
+ * of the melody (HARMONY's chords gone: the lanes are them). HITS one past STEPS: DRONE, one note (HARMONY: a chord) held the whole
  * pattern, tied over the loop (seq.c: never struck again). VARY: 1..50 moves some hits one to three steps (more in the second half;
  * melodic: notes held over the gap), each value its own; 51..100 four turns A A' A'' B, further apart the higher (B's end
  * rolls on DRUM-X). OCT+ a new variation, OCT- the one before. Reversible: the sequence EUCLID took (each track's)
@@ -504,17 +507,37 @@ static void eu_drums(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
     }
     *plen = len;
 }
+/* melodic: the steps' lanes (bit 0 the melody, 1 .. 3 the chord tones), for the ring (esper_ring.c) */
+#define EU_NML 4u                                        /* MELODY 3RD 5TH 7TH */
+static uint8_t eu_lm[NTRK][NSTEP] __attribute__((section(".pool")));
+static void eu_addn(step_t *s, uint32_t note)            /* a note into a step (not twice, four at most) */
+{
+    uint32_t j;
+    for (j = 0; j < s->n && s->note[j] != note; j++)
+        ;
+    if (j == s->n && s->n < 4u)
+        s->note[s->n++] = (uint8_t)note;
+}
 static void eu_melody(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
 {
     uint32_t n = e->steps[0], h = e->hits[0] > n ? n : e->hits[0], s = eu_seed(e), turns = eu_turns(e->vary, n);
-    uint32_t len = n * turns, i, j, np = 0, hi = 0, mask = SCALE_MASK[e->scale % (sizeof SCALE_MASK / sizeof SCALE_MASK[0])];
-    const step_t *bk = eu_bk[trk_index(t)];
-    static uint8_t on[NSTEP];
+    uint32_t len, lm, i, j, l, np = 0, hi = 0, mask = SCALE_MASK[e->scale % (sizeof SCALE_MASK / sizeof SCALE_MASK[0])];
+    uint32_t ti = trk_index(t) % NTRK, drone = e->hits[0] > n;
+    const step_t *bk = eu_bk[ti];
+    static uint8_t on[NSTEP], lmk[NSTEP];
     static step_t pool[NSTEP];
     static int8_t motif[NSTEP];
+    static uint8_t cur[NSTEP];
     int32_t base, d = 0;
-    if (len > NSTEP)
-        len = NSTEP;
+    lm = drone ? n : n * turns;                          /* the melody's own length .. */
+    if (lm > NSTEP)
+        lm = NSTEP;
+    len = lm;                                            /* .. and the chord lanes': the least common length */
+    for (l = 1; l < EU_NML; l++)
+        if (e->hits[l]) {
+            uint32_t m = len / eu_gcd(len, e->steps[l]) * e->steps[l];
+            len = m > NSTEP ? NSTEP : m;
+        }
     base = eu_deg(e->centre + 1, -1, e->root, mask);     /* the register's scale note */
     while (((base - e->root + 120) % 12) != 0 && base > e->centre - 12)   /* .. its root (degree 0, the pedal) */
         base = eu_deg(base, -1, e->root, mask);
@@ -522,84 +545,142 @@ static void eu_melody(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
         for (i = 0; i < NSTEP; i++)
             if (bk[i].time == ST_NOTE && bk[i].n)
                 pool[np++] = bk[i];
-    if (e->hits[0] > n) {                                /* DRONE: the note (the chord) at the first step, tied to the
-                                                          * last, which slides into it: held over the loop */
+    memset(o, 0, len * sizeof o[0]);
+    memset(lmk, 0, sizeof lmk);
+    for (i = 0; i < len; i++)
+        o[i].time = ST_REST;
+    if (drone) {                                         /* DRONE: the note at the first step, tied to the last, which
+                                                          * slides into it: held over the loop (seq.c) */
         step_t *st = &o[0];
-        memset(o, 0, n * sizeof o[0]);
-        for (i = 1; i < n; i++)
+        for (i = 1; i < len; i++)
             o[i].time = ST_TIE;
-        o[n - 1u].flags |= SF_SLIDE;
+        o[len - 1u].flags |= SF_SLIDE;
         if (np) {                                        /* (YOUR NOTES: the first) */
             *st = pool[0];
             st->flags &= (uint8_t)~(SF_SLIDE | SF_RATCH), st->hit = st->acc = 0, st->probability = 0;
-        } else {
+        } else
             st->n = 1, st->note[0] = (uint8_t)clamp(base, 12, 115);
-            if (e->mode[EU_HARM]) {
-                st->n = 3;
-                st->note[1] = (uint8_t)clamp(eu_deg(base, 2, e->root, mask), 12, 115);
-                st->note[2] = (uint8_t)clamp(eu_deg(base, 4, e->root, mask), 12, 115);
-            }
-        }
         st->time = ST_NOTE;
         if (!st->vel)
             st->vel = 100;
-        *plen = n;
-        return;
+        lmk[0] = 1;
+    } else if (h) {
+        for (j = 0; j < NSTEP; j++) {                    /* the first turn's motif: a walk of the scale */
+            uint32_t m = e->mode[EU_MOTION];
+            if (m && eu_hc(s, 'M', j, 30u + m * 7u / 10u)) {
+                int32_t st = 1 + (int32_t)(eu_h(s, 'S', j) % (1u + m / 20u)), dir = eu_h(s, 'U', j) & 1u ? 1 : -1;
+                if (d > 5) dir = -1;
+                if (d < -5) dir = 1;
+                d += dir * st;
+            } else if (!m)
+                d = 0;
+            motif[j] = (int8_t)d;
+        }
+        eu_rhythm(on, lm, turns, n, h, e->rot[0], e->vary, s, 0, 0);
+        for (i = 0; i < lm; i++) {
+            uint32_t turn = i / n, a = eu_amt(e->vary, turn, turns), k;
+            step_t *st = &o[i];
+            int32_t dg, note;
+            if (!on[i])
+                continue;
+            k = hi++ % (h ? h : 1u);                     /* the hit's place in its turn: the motif's note */
+            st->time = ST_NOTE, st->vel = 100;
+            lmk[i] = 1;
+            if (np) {                                    /* YOUR NOTES (MOTION: in another order) */
+                uint32_t q = hi - 1u;
+                if (e->mode[EU_MOTION] && eu_hc(s, 'O', q, e->mode[EU_MOTION]))
+                    q = eu_h(s, 'P', q);
+                *st = pool[q % np];
+                st->time = ST_NOTE, st->flags &= (uint8_t)~(SF_SLIDE | SF_RATCH), st->hit = st->acc = 0, st->probability = 0;
+                if (!st->vel)
+                    st->vel = 100;
+            } else {
+                dg = motif[k];
+                if (turn && eu_hc(s, 'A' + turn, k, a))  /* the later turns answer: some notes new */
+                    dg += (int32_t)(eu_h(s, 'N' + turn, k) % 5u) - 2;
+                note = eu_deg(base, dg, e->root, mask);
+                st->n = 1, st->note[0] = (uint8_t)clamp(note, 12, 115);
+            }
+            if (e->mode[EU_OCT] && eu_hc(s, 'J', i, e->mode[EU_OCT] / 2u)) {   /* an octave jump */
+                int32_t up = st->note[0] < e->centre ? 12 : -12;
+                for (j = 0; j < st->n; j++)
+                    st->note[j] = (uint8_t)clamp(st->note[j] + up, 12, 115);
+            }
+            if (e->mode[EU_SLIDE] && eu_hc(s, 'L', i, e->mode[EU_SLIDE] / 2u))
+                st->flags |= SF_SLIDE;
+            if (e->vary && eu_hc(s, 'T', i, e->vary / 2u))   /* VARY: held over the gap after it */
+                for (j = i + 1u; j < lm && j < i + 4u && !on[j]; j++)
+                    o[j].time = ST_TIE;
+        }
+        for (i = lm; i < len; i++)                       /* (the melody again, over the chord lanes' length) */
+            o[i] = o[i % lm], lmk[i] = lmk[i % lm];
     }
-    for (j = 0; j < NSTEP; j++) {                        /* the first turn's motif: a walk of the scale */
-        uint32_t m = e->mode[EU_MOTION];
-        if (m && eu_hc(s, 'M', j, 30u + m * 7u / 10u)) {
-            int32_t st = 1 + (int32_t)(eu_h(s, 'S', j) % (1u + m / 20u)), dir = eu_h(s, 'U', j) & 1u ? 1 : -1;
-            if (d > 5) dir = -1;
-            if (d < -5) dir = 1;
-            d += dir * st;
-        } else if (!m)
-            d = 0;
-        motif[j] = (int8_t)d;
-    }
-    eu_rhythm(on, len, turns, n, h, e->rot[0], e->vary, s, 0, 0);
-    memset(o, 0, len * sizeof o[0]);
+    /* the chord lanes: each its own euclid (DRONE: with every note of the melody, held as it is), a third, a fifth, a
+     * seventh of the scale over the melody's note sounding then; a lane's hit in the middle of a held melody note is
+     * a step of both, the note held on into it (the step before slides: seq.c, not struck again), the next one lets
+     * the chord tone go */
+    for (i = 0, j = 0xFFu; i < 2u * len; i++)            /* (the melody's note at each step: the last one struck) */
+        if (lmk[i % len] & 1u)
+            j = o[i % len].note[0];
+        else if (i >= len)
+            cur[i % len] = (uint8_t)(j == 0xFFu ? (uint32_t)clamp(base, 12, 115) : j);
     for (i = 0; i < len; i++)
-        o[i].time = ST_REST;
-    for (i = 0; i < len; i++) {
-        uint32_t turn = i / n, a = eu_amt(e->vary, turn, turns), k;
-        step_t *st = &o[i];
-        int32_t dg, note;
-        if (!on[i])
-            continue;
-        k = hi++ % (h ? h : 1u);                         /* the hit's place in its turn: the motif's note */
-        st->time = ST_NOTE, st->vel = 100;
-        if (np) {                                        /* YOUR NOTES (MOTION: in another order) */
-            uint32_t q = hi - 1u;
-            if (e->mode[EU_MOTION] && eu_hc(s, 'O', q, e->mode[EU_MOTION]))
-                q = eu_h(s, 'P', q);
-            *st = pool[q % np];
-            st->time = ST_NOTE, st->flags &= (uint8_t)~(SF_SLIDE | SF_RATCH), st->hit = st->acc = 0, st->probability = 0;
-            if (!st->vel)
-                st->vel = 100;
-        } else {
-            dg = motif[k];
-            if (turn && eu_hc(s, 'A' + turn, k, a))      /* the later turns answer: some notes new */
-                dg += (int32_t)(eu_h(s, 'N' + turn, k) % 5u) - 2;
-            note = eu_deg(base, dg, e->root, mask);
-            st->n = 1, st->note[0] = (uint8_t)clamp(note, 12, 115);
-            if (!(i % 4u) && e->mode[EU_HARM] && eu_hc(s, 'H', i, e->mode[EU_HARM])) {   /* a chord of the scale */
-                st->n = 3;
-                st->note[1] = (uint8_t)clamp(eu_deg(note, 2, e->root, mask), 12, 115);
-                st->note[2] = (uint8_t)clamp(eu_deg(note, 4, e->root, mask), 12, 115);
+        if (lmk[i] & 1u)
+            cur[i] = o[i].note[0];
+    {
+        uint8_t held[4], nh = 0, pul = 0;                /* what sounds held on (the melody, the drones); a pulse just now */
+        for (i = 0; i < len; i++) {
+            step_t *st = &o[i];
+            uint8_t tones[4], nt = 0, dr[4], nd = 0, k;
+            for (l = 1; l < EU_NML; l++) {
+                uint32_t nl = e->steps[l], hl = e->hits[l], tn;
+                int hit;
+                if (!hl)
+                    continue;
+                hit = hl > nl ? (lmk[i] & 1u) != 0u : euclid(i % nl, hl, nl, e->rot[l]);
+                if (!hit)
+                    continue;
+                tn = (uint32_t)clamp(eu_deg(cur[i], 2 * (int32_t)l, e->root, mask), 12, 115);
+                if (hl > nl)
+                    dr[nd++] = (uint8_t)tn;
+                else
+                    tones[nt++] = (uint8_t)tn;
+                lmk[i] |= (uint8_t)(1u << l);
+            }
+            if (st->time == ST_NOTE && (lmk[i] & 1u)) {  /* the melody struck: it, its drones, the pulses */
+                for (k = 0; k < nd; k++)
+                    eu_addn(st, dr[k]);
+                for (nh = 0; nh < st->n; nh++)
+                    held[nh] = st->note[nh];
+                for (k = 0; k < nt; k++)
+                    eu_addn(st, tones[k]);
+                pul = nt != 0u;
+            } else if (st->time == ST_TIE && (nt || pul) && nh) {   /* held: a step of both, held into it */
+                uint8_t was = st->flags & SF_SLIDE;      /* (DRONE's last step: on over the loop) */
+                st->time = ST_NOTE, st->n = 0, st->vel = 100, st->flags &= (uint8_t)~SF_SLIDE;
+                st->flags |= was;
+                for (k = 0; k < nh; k++)
+                    eu_addn(st, held[k]);
+                for (k = 0; k < nt; k++)
+                    eu_addn(st, tones[k]);
+                o[(i + len - 1u) % len].flags |= SF_SLIDE;
+                if (i + 1u < len && o[i + 1u].time == ST_TIE)
+                    st->flags |= SF_SLIDE;               /* (on into the tie after) */
+                pul = nt != 0u;
+            } else if (nt && st->time != ST_TIE) {       /* nothing of the melody: the chord tones alone */
+                if (st->time != ST_NOTE)
+                    st->time = ST_NOTE, st->n = 0, st->vel = 100;
+                for (k = 0; k < nt; k++)
+                    eu_addn(st, tones[k]);
+                nh = 0, pul = 1;
+            } else {
+                if (st->time == ST_REST || (st->time == ST_NOTE && !(lmk[i] & 1u) && !st->n))
+                    nh = 0;
+                pul = 0;
             }
         }
-        if (e->mode[EU_OCT] && eu_hc(s, 'J', i, e->mode[EU_OCT] / 2u)) {   /* an octave jump */
-            int32_t up = st->note[0] < e->centre ? 12 : -12;
-            for (j = 0; j < st->n; j++)
-                st->note[j] = (uint8_t)clamp(st->note[j] + up, 12, 115);
-        }
-        if (e->mode[EU_SLIDE] && eu_hc(s, 'L', i, e->mode[EU_SLIDE] / 2u))
-            st->flags |= SF_SLIDE;
-        if (e->vary && eu_hc(s, 'T', i, e->vary / 2u))   /* VARY: held over the gap after it */
-            for (j = i + 1u; j < len && j < i + 4u && !on[j]; j++)
-                o[j].time = ST_TIE;
     }
+    memcpy(eu_lm[ti], lmk, sizeof lmk);
     *plen = len;
 }
 /* EUCLID writes track t: took first (the sequence as it is: its copy, for the way back), then all of it at once */
@@ -608,7 +689,7 @@ static void eu_write(track_t *t)
     eu_t *e = eu_of(t);
     uint32_t k = trk_index(t) % NTRK, len, i;
     static step_t o[NSTEP];
-    int any = e->drum ? e->drv != 0u : e->hits[0] != 0u;
+    int any = e->drum ? e->drv != 0u : (e->hits[0] | e->hits[1] | e->hits[2] | e->hits[3]) != 0u;
     if (e->on && steps_sig(t) != e->wsig)                /* edited by hand since: that is the sequence now */
         e->on = 0;
     if (!e->on && !any)
@@ -661,20 +742,21 @@ static void eu_write(track_t *t)
 static const char *const EU_LANE_N[NLANE + 1] = {"ALL", "KICK", "SNARE", "CLAP", "HATCL", "HATOP", "TOM", "RIM", "BELL"};
 static const char *const EU_DLB[8] = {"DENSITY", "STEPS", "ROTATE", "LANE", "ACCENT", "GHOST", "RATCHET", "VARY"};
 static const char *const EU_DLB1[1] = {"HITS"};
-static const char *const EU_MLB[8] = {"HITS", "STEPS", "ROTATE", "VARY", "MOTION", "HARMONY", "OCTAVE", "SLIDE"};
+static const char *const EU_MLB[8] = {"HITS", "STEPS", "ROTATE", "LANE", "MOTION", "OCTAVE", "SLIDE", "VARY"};
+static const char *const EU_MLANE_N[EU_NML] = {"MELODY", "3RD", "5TH", "7TH"};
 static int eu_used(uint32_t f) { return f < 8u; }
 static uint8_t *eu_modep(eu_t *e, int drum, uint32_t f)  /* the 0..100 a card holds (VARY, MODES), 0: none */
 {
     if (drum)
         return f == 7u ? &e->vary : f >= 4u ? &e->mode[f - 4u] : 0;
-    return f == 3u ? &e->vary : f >= 4u ? &e->mode[f - 4u] : 0;
+    return f == 7u ? &e->vary : f == 4u ? &e->mode[EU_MOTION] : f == 5u ? &e->mode[EU_OCT] : f == 6u ? &e->mode[EU_SLIDE] : 0;
 }
 static void eu_card(uint32_t f, const char **lb, char *s, int32_t *ratio)
 {
     const track_t *t = TSEL;
     eu_t *e = eu_of(t);
     int drum = drum_track(t);
-    uint32_t l = e->lane ? e->lane - 1u : 0u;
+    uint32_t l = drum ? (e->lane ? e->lane - 1u : 0u) : e->lane % EU_NML;
     uint8_t *mp = eu_modep(e, drum, f & 7u);
     f &= 7u;
     *lb = drum ? (f == 0u && e->lane ? EU_DLB1[0] : EU_DLB[f]) : EU_MLB[f];
@@ -689,14 +771,19 @@ static void eu_card(uint32_t f, const char **lb, char *s, int32_t *ratio)
     case 0:
         if (drum && !e->lane)
             fmt_int(s, e->dens), *ratio = e->dens * 125;
-        else if (!drum && e->hits[0] > e->steps[0])
+        else if (!drum && e->hits[l] > e->steps[l])
             str_cpy(s, "DRONE", 6), *ratio = 1000;
         else
             fmt_int(s, e->hits[l]), *ratio = (int32_t)(e->hits[l] * 1000u / (e->steps[l] ? e->steps[l] : 16u));
         break;
     case 1: fmt_int(s, e->steps[l]); *ratio = (int32_t)(e->steps[l] * 1000u / NSTEP); break;
     case 2: fmt_int(s, e->rot[l]); *ratio = (int32_t)(e->rot[l] * 1000u / (e->steps[l] ? e->steps[l] : 16u)); break;
-    default: str_cpy(s, EU_LANE_N[e->lane % (NLANE + 1u)], 12); *ratio = (int32_t)(e->lane * 1000u / NLANE); break;
+    default:
+        if (drum)
+            str_cpy(s, EU_LANE_N[e->lane % (NLANE + 1u)], 12), *ratio = (int32_t)(e->lane * 1000u / NLANE);
+        else
+            str_cpy(s, EU_MLANE_N[e->lane % EU_NML], 12), *ratio = (int32_t)(e->lane % EU_NML * 1000u / (EU_NML - 1u));
+        break;
     }
 }
 static void eu_knob(uint32_t f, int32_t steps)
@@ -704,13 +791,17 @@ static void eu_knob(uint32_t f, int32_t steps)
     track_t *t = TSEL;
     eu_t *e = eu_of(t);
     int drum = drum_track(t);
-    uint32_t l = e->lane ? e->lane - 1u : 0u, n;
+    uint32_t l = drum ? (e->lane ? e->lane - 1u : 0u) : e->lane % EU_NML, n;
     uint8_t *mp = eu_modep(e, drum, f & 7u);
     if (!steps)
         return;
     f &= 7u;
     if (mp) {
         *mp = (uint8_t)clamp((int32_t)*mp + accel(EN_K1 + (f & 3u), steps, 100), 0, 100);
+    } else if (!drum && f == 3u) {                       /* melodic LANE: MELODY 3RD 5TH 7TH, turning it writes nothing */
+        e->lane = (uint8_t)clamp((int32_t)(e->lane % EU_NML) + (steps > 0 ? 1 : -1), 0, EU_NML - 1);
+        ui.force = 1;
+        return;
     } else if (drum && f == 3u) {                        /* LANE: turning it writes nothing */
         e->lane = (uint8_t)clamp((int32_t)e->lane + (steps > 0 ? 1 : -1), 0, NLANE);
         if (e->lane)

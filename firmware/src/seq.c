@@ -1036,14 +1036,14 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     uint32_t next_tie = seq_steps(t)[(idx + 1u) % len].time == ST_TIE;
     uint32_t hits = step_ratchet(s);
 #if BOARD_SMK37
-    /* ESPER: a tie chain sliding into a step of its own notes: they go on, not struck again (EUCLID's DRONE, held over
-     * the loop: esper_gen.c) */
-    uint32_t tie_in = slide_in && seq_steps(t)[(idx + len - 1u) % len].time == ST_TIE;
+    /* ESPER: a step slid into: the notes it shares with what is held go on, not struck again (EUCLID's DRONE, held over
+     * the loop; a chord lane's tone in the middle of a held note: esper_gen.c) */
+    uint32_t tie_in = slide_in && !ENGINES[eng_idx(t->eng_req)]->oneshot;    /* (a slide into the same note: a tie, as a 303's; never a kit) */
 #else
     uint32_t tie_in = 0;
 #endif
     uint8_t nn[4 + NLANE], vv[4 + NLANE];           /* the notes it plays: its notes, then its hits */
-    uint32_t m = 0, sk = 0;
+    uint32_t m = 0, sk = 0, mn;
     /* QNT SEQ: the step's notes (not the lane hits) snap to the scale as they play; never on a drum kit, the slices
      * or another engine that maps the keys itself. seq_notes keeps the notes that sound: their note-offs match */
     const engine_t *e = ENGINES[eng_idx(t->eng_req)];
@@ -1086,6 +1086,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         sk |= ((skip >> i) & 1u) << m;
         m++;
     }
+    mn = m;                                         /* (the notes; the hits after them always strike) */
     for (i = 0; i < NLANE; i++)
         if ((s->hit >> i) & 1u) {
             nn[m] = DRUM_LANE_NOTE[i];
@@ -1100,7 +1101,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         if (!((sk >> i) & 1u)) {
             for (j = 0; tie_in && j < t->seq_n && t->seq_notes[j] != nn[i]; j++)
                 ;
-            if (!tie_in || j == t->seq_n)
+            if (!tie_in || i >= mn || j == t->seq_n)
                 trk_note_on(t, nn[i], vv[i]);
         }
     if (slide_in)                                   /* release what is not held over */

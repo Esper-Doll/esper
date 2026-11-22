@@ -1029,22 +1029,39 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                              e->hits[0], e->steps[0], e->own, e->key, page_visible(ui.page), cur_page()->title, song.sel,
                              song.playing);
         shot("17_euclid_melodic");
-        e->mode[EU_MOTION] = 70, e->mode[EU_HARM] = 100, e->vary = 30;
-        web_smk_knob(5, 1), run_ms(60);                 /* K6: HARMONY (written) */
+        e->mode[EU_MOTION] = 69, e->vary = 0;
+        web_smk_knob(4, 1), run_ms(60);                 /* K5: MOTION 70 (written) */
         memset(seen, 0, sizeof seen), n = 0, pitches = 0;
         for (i = 0; i < 16u; i++)
             if (t->step[i].time == ST_NOTE && t->step[i].n) {
                 n++;
                 if (!seen[t->step[i].note[0]]++)
                     pitches++;
-                if (!(i % 4u))
-                    strong++, chords += t->step[i].n == 3u;
             }
-        if (ok && !(n == 5u && pitches > 1u && (!strong || chords == strong)))
-            ok = 0, snprintf(why, sizeof why, "MOTION 70 HARMONY 100 VARY 30: notes %u pitches %u chords %u of %u strong",
-                             n, pitches, chords, strong);
+        if (ok && !(n == 5u && pitches > 1u))
+            ok = 0, snprintf(why, sizeof why, "MOTION 70: notes %u pitches %u", n, pitches);
+        web_smk_knob(3, 1), run_ms(30);                 /* K4: LANE 3RD; K1: its HITS 3, K2: STEPS 6 (16 against 6: 48) */
+        for (i = 0; i < 3u; i++) web_smk_knob(0, 1), run_ms(30);
+        for (i = 0; i < 10u; i++) web_smk_knob(1, -1), run_ms(30);
+        {
+            uint32_t mel = 0, thr = 0, both = 0, tin = 1, len = (uint32_t)t->p[P_SLEN];
+            for (i = 0; i < len; i++) {
+                uint32_t m = eu_lm[0][i];
+                mel += m & 1u, thr += (m >> 1) & 1u, both += (m & 3u) == 3u;
+                if ((m >> 1) & 1u)                     /* (the third: in the key, a step with notes) */
+                    for (j = 0; j < t->step[i].n; j++)
+                        tin &= (SCALE_MASK[e->scale] >> ((t->step[i].note[j] + 120u - e->root) % 12u)) & 1u;
+            }
+            shot("17b_euclid_lanes");
+            if (ok && !(e->lane == 1u && e->hits[1] == 3u && e->steps[1] == 6u && len == 48u && mel == 15u && thr == 24u &&
+                        tin && t->step[0].n >= 1u))
+                ok = 0, snprintf(why, sizeof why, "LANE 3RD 3/6: lane %u hits %u steps %u len %u melody %u thirds %u (both %u) "
+                                 "in key %u", e->lane, e->hits[1], e->steps[1], len, mel, thr, both, tin);
+        }
+        for (i = 0; i < 4u; i++) web_smk_knob(0, -1), run_ms(30);   /* the 3RD's HITS 0, LANE MELODY */
+        web_smk_knob(3, -1), run_ms(30);
         for (i = 0; i < 8u; i++) web_smk_knob(0, -1), run_ms(30);   /* HITS 0: the sequence back */
-        e->mode[EU_MOTION] = e->mode[EU_HARM] = 0, e->vary = 0;
+        e->mode[EU_MOTION] = 0, e->vary = 0;
         memset(mine, 0, sizeof mine);                   /* a sequence of yours: G A# on 1 and 9 */
         for (i = 0; i < NSTEP; i++)
             mine[i].time = ST_REST;
@@ -1064,8 +1081,8 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             ok = 0, snprintf(why, sizeof why, "HITS 0: your sequence not back");
         if (ok)
             snprintf(why, sizeof why, "the key %s (%s)", ttl, sub);
-        result("EUCLID on a melodic track: HITS exactly the notes, in the key; MOTION 0 one pitch; HARMONY chords on the "
-               "strong beats; your notes kept; HITS 0 the sequence back", ok, why);
+        result("EUCLID on a melodic track: HITS exactly the notes, in the key; MOTION 0 one pitch; LANE 3RD its own euclid "
+               "(16 against 6: 48 steps); your notes kept; HITS 0 the sequence back", ok, why);
         go_home();
     }
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */

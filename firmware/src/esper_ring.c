@@ -551,6 +551,7 @@ static void esper_window(uint16_t tc, uint32_t hot)
 #define EU_CARD_Y 186                            /* the cards' first row (two rows of 27 px) */
 static const char *const EU_LANE_AB[NLANE] = {"BD", "SD", "CP", "CH", "OH", "TM", "RS", "CB"};
 static int32_t eu_lane_r(uint32_t l) { return EU_RMAX - (int32_t)l * EU_RSTEP; }
+static int32_t eu_mlane_r(uint32_t l) { return EU_RMAX - (int32_t)l * 16; }   /* (melodic: four lanes, wider apart) */
 static void eu_at(uint32_t i, uint32_t len, int32_t r, int32_t *x, int32_t *y)   /* step i of len on a circle of r */
 {
     int32_t a = (int32_t)(i * 360u / len) - 90;
@@ -654,6 +655,49 @@ static void esper_euclid(uint16_t tc, uint32_t hot)
                 cv_text(2, 16 + (int32_t)l * 12, &AF_S, b, c);
             else
                 cv_text_r(238, 16 + (int32_t)(l - 4u) * 12, &AF_S, b, c, E_BLACK);
+        }
+    } else if (e->lane % EU_NML || e->hits[1] || e->hits[2] || e->hits[3]) {
+        /* melodic, its lanes (ESPER 2026-11-22): MELODY outermost, then the 3RD, 5TH, 7TH inward, as DRUM-X's rings; the
+         * picked lane brighter, its figure drawn; the melody's held steps trailing along its ring */
+        static const char *const AB[EU_NML] = {"MEL", "3RD", "5TH", "7TH"};
+        const uint8_t *lmk = eu_lm[song.sel % NTRK];
+        uint32_t pl = e->lane % EU_NML, n = 0;
+        for (l = 0; l < EU_NML; l++)
+            esper_circ(E_CX, EU_CY, eu_mlane_r(l), pl == l ? midc : ringc, 0);
+        for (i = 0; i < len; i++)                        /* (the picked lane's figure) */
+            if ((lmk[i] >> pl) & 1u) {
+                eu_at(i, len, eu_mlane_r(pl), &x, &y);
+                if (n++)
+                    cv_line(x0, y0, x, y, dimc);
+                else
+                    xf = x, yf = y;
+                x0 = x, y0 = y;
+            }
+        if (n > 2)
+            cv_line(x0, y0, xf, yf, dimc);
+        for (i = 0; i < len; i++) {
+            uint32_t cur = playing && i == ph;
+            if (t->step[i].time == ST_TIE) {             /* (held) */
+                eu_at(i, len, eu_mlane_r(0), &x, &y);
+                cv_pset(x, y, midc);
+            }
+            for (l = 0; l < EU_NML; l++)
+                if ((lmk[i] >> l) & 1u) {
+                    eu_at(i, len, eu_mlane_r(l), &x, &y);
+                    esper_disc(x, y, pl == l ? 3 : 2, cur ? E_WHITE : pl == l ? tc : midc);
+                }
+        }
+        for (l = 0; l < EU_NML; l++) {                   /* the lanes: HITS / STEPS (DRONE) */
+            str_cpy(b, AB[l], 4);
+            str_cpy(b + 3, " ", 2);
+            if (e->hits[l] > e->steps[l])
+                str_cpy(b + 4, "DRONE", 6);
+            else {
+                fmt_int(b + 4, e->hits[l]);
+                str_cpy(b + str_len(b), "/", 2);
+                fmt_int(b + str_len(b), e->steps[l]);
+            }
+            cv_text(2, 16 + (int32_t)l * 12, &AF_S, b, pl == l ? tc : e->hits[l] ? E_RED : E_DARK);
         }
     } else {
         esper_circ(E_CX, EU_CY, EU_RMAX, ringc, 0);
