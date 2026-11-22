@@ -24,7 +24,7 @@ static uint32_t cat_of_engine(uint32_t e) { return e == 10u || e == 13u ? CAT_DR
 #define ESPER_CAT(x)
 #endif
 static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felucca's, GURDY at 14 */
-    "LPBPBKLBULLP" "PPLB" ESPER_CAT("BLPBB"),       /* 0 ANALOG: SAW LEAD, SOFT PAD, SQR BASS, PWM STR, ACID, SINE KEY, RAVE, SUB BASS,
+    "LPBPBKLBULLP" "PPLB" ESPER_CAT("BLPBB" "BLLPPB"),       /* 0 ANALOG: SAW LEAD, SOFT PAD, SQR BASS, PWM STR, ACID, SINE KEY, RAVE, SUB BASS,
                                   * PLUCK, BRASS, WIND, STRINGS; CRYPT PAD, FROST STR, WAR HORN, DIRGE BASS */
     "",                          /* 1 DIGITAL (retired) */
     "LKPLUU" "L" ESPER_CAT("PUK"),                /* 2 PHASE: BRASS, ORGAN, STRING, RESO, BELL, WIRE; GRIM BRASS */

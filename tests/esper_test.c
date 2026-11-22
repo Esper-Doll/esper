@@ -2497,6 +2497,83 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         run_ms(200);
         result("engines: T3 powers on as TRIO's SYNC LEAD (LOFI's PULSE LD before)", trk[2].eng_req == 6u && trk[2].preset == 2u, 0);
     }
+    {   /* ESPER (2026-11-22): ANALOG's LADDER (TYPE, P_FTYPE): its presets set it, the others put it back; steeper than
+         * the SVF at the same CUT; bounded at full RES and DRV; its pages (FLT in EDIT 2's place, FILTER) on ANALOG only */
+        track_t *t = &trk[0];
+        const engine_t *en = ENGINES[0];
+        uint32_t i, j, k, m2, okp, vis, ed1 = NPAGES, ed2 = NPAGES, flt = NPAGES, fil = NPAGES;
+        float hf[2] = {0, 0}, pk = 0;
+        char why[160];
+        go_home();
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+        set_engine_of(t, 0);
+        for (k = 0; k < en->npresets && !str_eq(en->presets[k].name, "VELVET BASS"); k++)
+            ;
+        apply_preset_to(t, k);
+        run_ms(100);
+        okp = k < en->npresets && t->p[P_FTYPE] == 1;
+        apply_preset_to(t, 0);
+        run_ms(100);
+        okp &= t->p[P_FTYPE] == 0;
+        result("ANALOG LADDER: a ladder preset sets TYPE LADDER, another puts it back (SVF)", okp, 0);
+        for (k = 0; k < 2u; k++) {                      /* a low saw through each, CUT low: the high band against all */
+            float y0 = 0, d = 0, a = 0;
+            apply_preset_to(t, 0);
+            t->p[P_E4] = 40, t->p[P_E5] = 0, t->p[P_E6] = 0, t->p[P_E7] = 0, t->p[P_FTYPE] = (int16_t)k;
+            t->p[P_ED_FLT] = 0, t->p[P_LD_FLT] = 0;
+            run_ms(100);
+            trk_note_on(t, 36, 100);
+            run_ms(200);
+            for (i = 0; i < 22050u; i += m2) {
+                m2 = 64u;
+                web_render(m2);
+                for (j = 0; j < m2; j++)
+                    d += (out_l[j] - y0) * (out_l[j] - y0), a += out_l[j] * out_l[j], y0 = out_l[j];
+            }
+            trk_note_off(t, 36);
+            run_ms(800);
+            hf[k] = d / (a + 1e-12f);
+        }
+        snprintf(why, sizeof why, "the high band: SVF %.5f, LADDER %.5f", hf[0], hf[1]);
+        result("ANALOG LADDER: 24 dB an octave, its high band well under the SVF's at the same CUT", hf[1] < hf[0] * 0.6f && hf[1] > 0, why);
+        t->p[P_E4] = 64, t->p[P_E5] = 127, t->p[P_E6] = 127, t->p[P_FTYPE] = 1;   /* full RES and DRV: it sings, held */
+        trk_note_on(t, 36, 127), trk_note_on(t, 43, 127), trk_note_on(t, 48, 127);
+        for (i = 0; i < 44100u; i += m2) {
+            m2 = 64u;
+            web_render(m2);
+            for (j = 0; j < m2; j++)
+                pk = fabsf(out_l[j]) > pk || out_l[j] != out_l[j] ? fabsf(out_l[j]) : pk;
+        }
+        trk_note_off(t, 36), trk_note_off(t, 43), trk_note_off(t, 48);
+        run_ms(1500);
+        snprintf(why, sizeof why, "peak %.3f", pk);
+        result("ANALOG LADDER: full RES and DRV, a chord: it sounds and stays bounded", pk > 0.01f && pk < 1.0f, why);
+        for (i = 0; i < NPAGES; i++) {
+            if (str_eq(PAGES[i].title, "EDIT 1")) ed1 = i;
+            if (str_eq(PAGES[i].title, "EDIT 2")) ed2 = i;
+            if (str_eq(PAGES[i].title, "FLT")) flt = i;
+            if (str_eq(PAGES[i].title, "FILTER")) fil = i;
+        }
+        vis = flt < NPAGES && fil < NPAGES && page_visible(flt) && page_visible(fil) && !page_visible(ed2) &&
+              esper_pair(ed1) == flt && esper_skip_page(flt);
+        apply_preset_to(t, 0);
+        ui.home = 0, ui.page = (uint8_t)ed1;
+        page_entered();
+        run_ms(80);
+        shot("40_analog_flt");
+        ui.page = (uint8_t)fil;
+        page_entered();
+        run_ms(80);
+        shot("41_analog_filter");
+        go_home();
+        set_engine_of(t, 5);                              /* CHOIR: EDIT 2 as ever, no FLT nor FILTER */
+        run_ms(100);
+        vis &= !page_visible(flt) && !page_visible(fil) && page_visible(ed2) && esper_pair(ed1) == ed2;
+        set_engine_of(t, 0);
+        run_ms(100);
+        result("ANALOG LADDER: its FLT page (CUT RES DRV TYPE) EDIT 1's partner, its FILTER page; other engines as before", vis, 0);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

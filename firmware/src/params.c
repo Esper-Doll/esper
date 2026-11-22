@@ -57,6 +57,9 @@ static const char *const N_KOCT[] = {"-2", "-1", "0", "+1", "+2"};
 static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", "MODW", "AT", "EXPR", "S&H", "SLEW"};
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "DIST", "CHO", "DLY", "REV", "RATE",
                                      "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "DEPTH"};
+#if BOARD_SMK37
+static const char *const N_FTYPE[] = {"SVF", "LADDER"};   /* ESPER: ANALOG's filter (P_FTYPE) */
+#endif
 static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-", "PHASE", BOARD_SMK37 ? "SOLMIZED" : "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS",
                                              "DRUM", "NOISE", "FM6",
                                              FELUCCA_SLICE ? "SLICE" : "-", "GURDY",
@@ -173,7 +176,11 @@ static const param_desc_t TP[P_COUNT] = {
 #else
     [P_IMIX] = PD("-", F_INT, 0, 127, 127),
 #endif
+#if BOARD_SMK37
+    [P_FTYPE] = PE("TYPE", N_FTYPE, 0),           /* ESPER: ANALOG's filter, SVF or LADDER (eng_analog.c ladder_lp) */
+#else
     [P_FTYPE] = PD("-", F_INT, 0, 2, 0),
+#endif
     [P_ESYNC] = PD("-", F_INT, 0, 1, 0),
     [P_TEMP] = PE("TEMP", N_TEMP, 0),             /* GHOULBOX: EQUAL = every note as before */
 };
@@ -586,6 +593,12 @@ static const page_t PAGES[] = {
                                                                               * GHOULBOX: KNOB 3 TEMP */
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
+#if BOARD_SMK37
+    /* ESPER (2026-11-22): ANALOG's own (ui.c page_visible): its FLT page CUT RES DRV TYPE in EDIT 2's place (EDIT 1's
+     * partner, ui_input.c esper_pair), and the FILTER page: KTR, ENV and LFO into the filter */
+    {"FLT", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_FTYPE}},
+    {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_E7, P_ED_FLT, P_LD_FLT, 0xFF}},
+#endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
 #if BOARD_SMK37
@@ -661,5 +674,15 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     if (pg->graph == GR_MOD)                          /* SRC DST AMT of the slot shown */
         id += 3u * mod_ui_slot;
     *valp = &TSEL->p[id];
+#if BOARD_SMK37
+    if (pg->fam == FAM_EDIT && pg->id[0] == P_E7 && (id == P_ED_FLT || id == P_LD_FLT)) {   /* ESPER: ANALOG's FILTER
+                                                  * page: the filter's ENV and LFO (FLT on their own pages) */
+        static param_desc_t fd[2];
+        uint32_t w = id == P_LD_FLT;
+        fd[w] = *track_desc(TSEL, id);
+        fd[w].label = w ? "LFO" : "ENV";
+        return &fd[w];
+    }
+#endif
     return track_desc(TSEL, id);
 }

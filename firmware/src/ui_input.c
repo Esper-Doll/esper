@@ -1582,7 +1582,7 @@ static const char *const ESPER_PAIRS[][2] = {
 };
 #define ESPER_NONE 0xFFu
 #define ESPER_SECOND 0x80u                      /* (| the first's index: this page is the partner of that one) */
-static uint8_t esper_pair_tab[NPAGES];
+static uint8_t esper_pair_tab[NPAGES], esper_ed1 = 0xFFu, esper_aflt = 0xFFu;   /* (EDIT 1; ANALOG's FLT, its partner there) */
 static uint32_t esper_pair(uint32_t page)       /* the partner of a first page, | ESPER_SECOND for a partner, or NONE */
 {
     static uint8_t ready;
@@ -1598,8 +1598,18 @@ static uint32_t esper_pair(uint32_t page)       /* the partner of a first page, 
                             esper_pair_tab[i] = (uint8_t)j;
                             esper_pair_tab[j] = (uint8_t)(ESPER_SECOND | i);
                         }
+        for (i = 0; i < NPAGES; i++) {           /* ANALOG: EDIT 1's partner is FLT (CUT RES DRV TYPE), not EDIT 2 */
+            if (str_eq(PAGES[i].title, "EDIT 1"))
+                esper_ed1 = (uint8_t)i;
+            if (str_eq(PAGES[i].title, "FLT") && PAGES[i].fam == FAM_EDIT)
+                esper_aflt = (uint8_t)i;
+        }
+        if (esper_ed1 < NPAGES && esper_aflt < NPAGES)
+            esper_pair_tab[esper_aflt] = (uint8_t)(ESPER_SECOND | esper_ed1);
         ready = 1;
     }
+    if (page == esper_ed1 && esper_aflt < NPAGES && TSEL->eng_req % NENGINES == 0u)
+        return esper_aflt;
     return page < NPAGES ? esper_pair_tab[page] : ESPER_NONE;
 }
 static int esper_skip_page(uint32_t i)

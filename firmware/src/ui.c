@@ -382,6 +382,12 @@ static int page_visible(uint32_t i)
     if (PAGES[i].graph == GR_SLCR)
         return 0;                                /* ESPER: no SLICER (slicer.c sl_mode) */
 #endif
+#if BOARD_SMK37
+    if (PAGES[i].fam == FAM_EDIT && (PAGES[i].id[3] == P_FTYPE || PAGES[i].id[0] == P_E7))
+        return TSEL->eng_req % NENGINES == 0u;   /* ESPER: ANALOG's FLT (TYPE) and FILTER pages */
+    if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] == P_E4 && PAGES[i].id[3] == P_E7)
+        return TSEL->eng_req % NENGINES != 0u;   /* (EDIT 2: ANALOG has FLT instead) */
+#endif
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].graph >= GR_FMOP && PAGES[i].graph <= GR_FMENV)
