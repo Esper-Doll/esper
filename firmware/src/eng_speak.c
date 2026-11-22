@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * ESPER VOICE (2026-11-21): it talks. A speaking engine for the SMK-37: it tells stories, prays, calls the Goetia's
- * spirits, begs, chants litanies and cries out, in English, on the notes the keys hold.
+ * ESPER VOICE (2026-11-21): it talks. A speaking engine for the SMK-37: it tells stories, prays, invokes the dark
+ * mothers, begs, chants litanies and cries out, in English, on the notes the keys hold.
  *
  * WORDS (esper_lex.h, tools/gen_speak.py): a lexicon of ~430 words, each with its ARPAbet pronunciation and stress,
  * their kinds (things, the body, places, deeds past and bare, commands, the spirits and their ranks, the dark mothers)
@@ -131,9 +131,15 @@ typedef struct {
 ENG_MEM_FITS("VOICE (speech)", sizeof(spk_t));
 static spk_t *spk_of(const track_t *t) { return (spk_t *)ENG_MEM(t - trk); }
 static uint32_t sp_rnd(spk_t *s) { s->rs ^= s->rs << 13; s->rs ^= s->rs >> 17; s->rs ^= s->rs << 5; return s->rs; }
+/* a word for the slot: the SEED's topic's (SEED / 16: GRAVE FLESH RITE WILD DOLL WYRM GLORY; ALL, or a slot the topic
+ * has none of: any) */
 static uint32_t sp_pick(spk_t *s, uint32_t slot)
 {
-    uint32_t a = LX_CATOFS[slot], b = LX_CATOFS[slot + 1u];
+    uint32_t t = (s->seed & 127u) / 16u, a = LX_CATOFS[slot], b = LX_CATOFS[slot + 1u];
+    if (t && t < LX_NTOP && LX_TCATOFS[t][slot + 1u] > LX_TCATOFS[t][slot]) {
+        a = LX_TCATOFS[t][slot], b = LX_TCATOFS[t][slot + 1u];
+        return LX_TCAT[a + sp_rnd(s) % (b - a)];
+    }
     return LX_CAT[a + sp_rnd(s) % (b - a)];
 }
 
@@ -146,7 +152,7 @@ static uint32_t sp_words(spk_t *s, uint16_t *w)  /* the next sentence's words (0
         s->nsent = 0;                                /* (a story told: another) */
     if (s->nsent == 0u) {                            /* a story's (a prayer's ..) own: its character, its place .. */
         s->m_char = (uint16_t)sp_pick(s, LS_C), s->m_place = (uint16_t)sp_pick(s, LS_P);
-        s->m_god = (uint16_t)sp_pick(s, LS_GOD), s->m_dem = (uint16_t)sp_pick(s, LS_DEM);
+        s->m_god = LX_SGOD[s->seed & 127u], s->m_dem = 0;   /* (one goddess a SEED: every {GOD} of the telling) */
     }
     if (s->nsent == 0u && (s->txt <= 2u || s->txt >= 6u))
         k = 0;                                       /* (it begins as such things begin) */
@@ -170,9 +176,17 @@ static uint32_t sp_words(spk_t *s, uint16_t *w)  /* the next sentence's words (0
                 w[n++] = (uint16_t)(sl - LS_R1 < nf ? fill[sl - LS_R1] : sp_pick(s, LS_N));
                 continue;
             }
-            w[n] = (uint16_t)(sl == LS_C ? s->m_char : sl == LS_P ? s->m_place :
-                              sl == LS_GOD && s->txt != 4u ? s->m_god :
-                              sl == LS_DEM && s->txt != 4u && (sp_rnd(s) & 3u) ? s->m_dem : sp_pick(s, sl));
+            if (sl == LS_C || sl == LS_P || sl == LS_GOD)
+                w[n] = (uint16_t)(sl == LS_C ? s->m_char : sl == LS_P ? s->m_place : s->m_god);
+            else {                                   /* (not a word the sentence has had: "golden and golden") */
+                uint32_t x = 0, tries = 4, j;
+                do {
+                    x = sp_pick(s, sl);
+                    for (j = 0; j < nf && fill[j] != x; j++)
+                        ;
+                } while (j < nf && --tries);
+                w[n] = (uint16_t)x;
+            }
             if (nf < 8u)
                 fill[nf++] = w[n];
             n++;
@@ -498,22 +512,24 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
 }
 
 static const char *const N_TEXT6[LX_NTXT] = {"STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "TRANCE",
-                                              "MANTRA"};
+                                              "MANTRA", "PRAISE", "SYCOPH"};
 static const preset_t SPEAK_PRESETS[] = {
     /* TEXT STYLE RATE SHIFT | RASP BRTH MELOD SEED */
     {"HEX STORY", {0, 0, 64, 4, 0, 16, 64, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40)},
     {"VESPERS", {1, 1, 52, 4, 0, 14, 64, 3}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},
-    {"GOETIA", {2, 4, 60, -2, 40, 10, 64, 7}, {0, 30, 127, 50}, 0, 1, FX(25, 0, 10, 80)},
+    {"SUMMONING", {2, 4, 60, -2, 40, 10, 64, 7}, {0, 30, 127, 50}, 0, 1, FX(25, 0, 10, 80)},
     {"SUPPLICANT", {3, 2, 58, 5, 6, 26, 64, 11}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 30, 70)},
     {"BANSHEE CRY", {5, 3, 60, 5, 30, 30, 64, 2}, {0, 30, 127, 60}, 0, 1, FX(10, 0, 40, 90)},
     {"LITANY", {4, 1, 48, 3, 0, 12, 64, 5}, {12, 40, 127, 100}, 0, 0, FX(0, 50, 5, 110)},
     {"LAMENT", {1, 5, 50, 4, 0, 34, 70, 9}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 35, 100)},
     {"CONFESSION", {0, 6, 66, 4, 0, 0, 64, 13}, {0, 20, 127, 50}, 0, 1, FX(0, 0, 20, 60)},
-    {"BLACK MASS", {2, 1, 46, -5, 30, 10, 64, 17}, {15, 40, 127, 100}, 0, 0, FX(15, 40, 0, 110)},
-    {"LITTLE DOLL", {0, 0, 70, 7, 0, 12, 80, 21}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50)},
+    {"BLACK MASS", {2, 1, 46, -5, 30, 10, 64, 49}, {15, 40, 127, 100}, 0, 0, FX(15, 40, 0, 110)},
+    {"LITTLE DOLL", {0, 0, 70, 7, 0, 12, 80, 85}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50)},
     {"THE RITE", {6, 1, 50, 4, 0, 16, 64, 4}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 15, 100)},   /* (mystical initiation) */
     {"TRANCE", {7, 0, 38, 4, 0, 38, 22, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80)},     /* (a trance: deeper, deeper) */
     {"MANTRA", {8, 1, 46, 4, 0, 24, 30, 9}, {15, 40, 127, 90}, 0, 0, FX(0, 40, 20, 100)},   /* (i am .. i am ..) */
+    {"PRAISE SONG", {9, 1, 50, 3, 0, 14, 60, 112}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},   /* (glory be: GLORY 1, Inanna) */
+    {"SYCOPHANT", {10, 2, 60, 6, 4, 22, 70, 80}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 25, 70)},   /* (you are great: DOLL 1, Aphrodite) */
 };
 static const engine_t ENG_SPEAK = {
     .name = "VOICE",
@@ -526,7 +542,7 @@ static const engine_t ENG_SPEAK = {
         {"RASP", F_PCT, 0, 127, 0, 0, 0},
         {"BRTH", F_PCT, 0, 127, 8, 0, 0},
         {"MELOD", F_PCT, 0, 127, 64, 0, 0},
-        {"SEED", F_INT, 0, 127, 0, 0, 0},
+        {"SEED", F_ENUM, 0, 127, 0, LX_SEEDN, 0},   /* (its topic, its telling: "WYRM 3") */
     },
     .presets = SPEAK_PRESETS,
     .npresets = NELEM(SPEAK_PRESETS),

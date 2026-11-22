@@ -2574,6 +2574,48 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         run_ms(100);
         result("ANALOG LADDER: its FLT page (CUT RES DRV TYPE) EDIT 1's partner, its FILTER page; other engines as before", vis, 0);
     }
+    {   /* ESPER (2026-11-22): VOICE: one goddess a SEED, in every text; SEED's topics (its name); PRAISE and SYCOPHANCY;
+         * the Goetia's spirits gone */
+        static spk_t sp;
+        static int16_t pp[P_COUNT];
+        static const uint8_t SEEDS[4] = {3, 20, 100, 113};
+        static const uint8_t TXT[6] = {0, 1, 2, 4, 9, 10};
+        uint16_t w[SPK_NW];
+        uint32_t a, b, i, j, k, n, one = 1, ok2 = 1, gods = 0, ga = LX_CATOFS[LS_GOD], gb = LX_CATOFS[LS_GOD + 1u];
+        char why[160] = "";
+        for (a = 0; a < 4u; a++)
+            for (b = 0; b < 6u; b++) {
+                memset(&sp, 0, sizeof sp);
+                pp[P_E0] = TXT[b], pp[P_E7] = SEEDS[a];
+                spk_reset(&sp, pp);
+                for (k = 0; k < 12u; k++) {
+                    n = sp_words(&sp, w);
+                    for (i = 0; i < n; i++)
+                        for (j = ga; w[i] < LX_NW && j < gb; j++)
+                            if (LX_CAT[j] == w[i]) {
+                                gods++;
+                                if (w[i] != LX_SGOD[SEEDS[a]])
+                                    one = 0, snprintf(why, sizeof why, "seed %u text %u: %s, not %s", SEEDS[a], TXT[b],
+                                                      LX_NAME[w[i]], LX_NAME[LX_SGOD[SEEDS[a]]]);
+                            }
+                }
+            }
+        ok2 = str_eq(LX_NAME[LX_SGOD[96]], "TIAMAT") && str_eq(LX_NAME[LX_SGOD[97]], "INANNA") &&
+              str_eq(LX_SEEDN[96], "WYRM 1") && str_eq(LX_SEEDN[0], "ALL 1") && str_eq(LX_SEEDN[127], "GLORY 16");
+        for (i = 0; i < LX_NW; i++)
+            ok2 &= !str_eq(LX_NAME[i], "BAAL") && !str_eq(LX_NAME[i], "PAIMON") && !str_eq(LX_NAME[i], "ASMODEUS");
+        memset(&sp, 0, sizeof sp);
+        pp[P_E0] = 9, pp[P_E7] = 112;                       /* PRAISE, GLORY 1: "glory be to inanna .." */
+        spk_reset(&sp, pp);
+        n = sp_words(&sp, w);
+        ok2 &= n > 4u && str_eq(LX_NAME[w[0]], "GLORY") && str_eq(LX_NAME[w[3]], "INANNA");
+        if (one && !ok2)
+            snprintf(why, sizeof why, "names / PRAISE's first sentence (%s %s)", n ? LX_NAME[w[0]] : "-", n > 3u ? LX_NAME[w[3]] : "-");
+        if (one && ok2)
+            snprintf(why, sizeof why, "%u goddess words, all the seed's", gods);
+        result("VOICE: one goddess a SEED in every text; SEED's topics named (WYRM: Tiamat, Inanna); PRAISE; no spirits",
+               one && ok2 && gods > 10u, why);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }

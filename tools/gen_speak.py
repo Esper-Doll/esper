@@ -7,7 +7,7 @@ firmware/src/esper_lex.h for firmware/src/eng_speak.c:
   tools/gen_speak.py > firmware/src/esper_lex.h
 A template is words and slots: {N} a noun, {NPL} nouns, {A} an adjective, {VT} a transitive verb in the past, {VI} an
 intransitive one, {IMP} a command, {BASE} a verb's bare form, {BODY} {BODYPL} the body, {PLACE} a place, {DEM} one of
-the Goetia's spirits, {GOD} a dark mother, {TITLE} a spirit's rank, {C} the story's own character and {P} its own place
+{GOD} the dark mother (one a SEED), {C} the story's own character and {P} its own place
 (kept for a whole story), {CP} the character's pronoun (she), {ADV} an adverb; "a" becomes "an" before a vowel;
 , . ! ... the pauses."""
 import sys
@@ -140,56 +140,6 @@ long FN : L AO1 NG
 ago FN : AH0 G OW1
 like FN : L AY1 K
 hungry FN : HH AH1 NG G R IY0
-# demons of the Goetia (and their company)
-baal DEM : B AA1 L
-paimon DEM : P EY1 M AH0 N
-belial DEM : B IY1 L IY0 AH0 L
-asmodeus DEM : AE2 Z M OW0 D IY1 AH0 S
-astaroth DEM : AE1 S T AH0 R AO2 TH
-beleth DEM : B EH1 L AH0 TH
-agares DEM : AH0 G AA1 R IY0 Z
-vassago DEM : V AH0 S AA1 G OW0
-marbas DEM : M AA1 R B AH0 S
-amon DEM : AA1 M AH0 N
-barbatos DEM : B AA1 R B AH0 T OW0 S
-buer DEM : B UW1 ER0
-gusion DEM : G UW1 S IY0 AH0 N
-sitri DEM : S IH1 T R IY0
-eligos DEM : EH1 L IH0 G OW0 S
-purson DEM : P ER1 S AH0 N
-naberius DEM : N AH0 B EH1 R IY0 AH0 S
-berith DEM : B EH1 R IH0 TH
-forneus DEM : F AO1 R N IY0 AH0 S
-furfur DEM : F ER1 F ER0
-marchosias DEM : M AA0 R K OW1 S IY0 AH0 S
-stolas DEM : S T OW1 L AH0 S
-phenex DEM : F IY1 N EH0 K S
-halphas DEM : HH AE1 L F AH0 S
-malphas DEM : M AE1 L F AH0 S
-raum DEM : R AW1 M
-focalor DEM : F OW1 K AH0 L AO0 R
-vepar DEM : V EH1 P AA0 R
-sabnock DEM : S AE1 B N AA0 K
-bifrons DEM : B IH1 F R AA0 N Z
-crocell DEM : K R OW1 S EH0 L
-murmur DEM : M ER1 M ER0
-orobas DEM : AO1 R OW0 B AH0 S
-gremory DEM : G R EH1 M AO0 R IY0
-zagan DEM : Z EY1 G AH0 N
-andras DEM : AE1 N D R AH0 S
-amdusias DEM : AE0 M D UW1 S IY0 AH0 S
-decarabia DEM : D EH2 K AH0 R AA1 B IY0 AH0
-dantalion DEM : D AE0 N T AE1 L IY0 AH0 N
-andromalius DEM : AE2 N D R OW0 M EY1 L IY0 AH0 S
-lucifer DEM : L UW1 S AH0 F ER0
-leviathan DEM : L AH0 V AY1 AH0 TH AH0 N
-king TITLE : K IH1 NG
-duke TITLE : D UW1 K
-prince TITLE : P R IH1 N S
-marquis TITLE : M AA1 R K W IH0 S
-earl TITLE : ER1 L
-president TITLE : P R EH1 Z AH0 D AH0 N T
-knight TITLE : N AY1 T
 # the dark mothers
 hecate GOD : HH EH1 K AH0 T IY0
 lilith GOD : L IH1 L IH0 TH
@@ -204,6 +154,7 @@ babalon GOD : B AE1 B AH0 L AA0 N
 hel GOD : HH EH1 L
 medusa GOD : M AH0 D UW1 S AH0
 selene GOD : S AH0 L IY1 N IY0
+aphrodite GOD : AE2 F R AH0 D AY1 T IY0
 # things
 blood N : B L AH1 D
 bone N : B OW1 N
@@ -450,6 +401,68 @@ slowly ADV : S L OW1 L IY0
 forever ADV : F ER0 EH1 V ER0
 alone ADV : AH0 L OW1 N
 quietly ADV : K W AY1 AH0 T L IY0
+# praise, flattery, dragons, heaven (2026-11-22: PRAISE, SYCOPHANCY, the topics)
+praise FN : P R EY1 Z
+last FN : L AE1 S T
+lift FN : L IH1 F T
+up FN : AH1 P
+roars FN : R AO1 R Z
+fills FN : F IH1 L Z
+everything FN : EH1 V R IY0 TH IH2 NG
+want FN : W AA1 N T
+whatever FN : W AH2 T EH1 V ER0
+serve FN : S ER1 V
+live FN : L IH1 V
+thank FN : TH AE1 NG K
+right FN : R AY1 T
+how FN : HH AW1
+becomes FN : B IH0 K AH1 M Z
+new FN : N UW1
+glory N : G L AO1 R IY0
+dust N : D AH1 S T
+feet NPL,BODYPL : F IY1 T
+dragon N : D R AE1 G AH0 N
+dragons NPL : D R AE1 G AH0 N Z
+scales NPL : S K EY1 L Z
+wing N : W IH1 NG
+wings NPL : W IH1 NG Z
+venom N : V EH1 N AH0 M
+deep N,PLACE : D IY1 P
+storm N : S T AO1 R M
+thunder N : TH AH1 N D ER0
+lightning N : L AY1 T N IH0 NG
+light N : L AY1 T
+sun N : S AH1 N
+dawn N : D AO1 N
+sky N,PLACE : S K AY1
+heaven N,PLACE : HH EH1 V AH0 N
+throne N,PLACE : TH R OW1 N
+temple N,PLACE : T EH1 M P AH0 L
+cave N,PLACE : K EY1 V
+mountain N,PLACE : M AW1 N T AH0 N
+gold N : G OW1 L D
+pearl N : P ER1 L
+pearls NPL : P ER1 L Z
+claw N : K L AO1
+claws NPL : K L AO1 Z
+egg N : EH1 G
+eggs NPL : EH1 G Z
+flame N : F L EY1 M
+flames NPL : F L EY1 M Z
+crowns NPL : K R AW1 N Z
+leviathan N : L AH0 V AY1 AH0 TH AH0 N
+mighty A : M AY1 T IY0
+radiant A : R EY1 D IY0 AH0 N T
+golden A : G OW1 L D AH0 N
+terrible A : T EH1 R AH0 B AH0 L
+beautiful A : B Y UW1 T AH0 F AH0 L
+powerful A : P AW1 ER0 F AH0 L
+shining A : SH AY1 N IH0 NG
+glorious A : G L AO1 R IY0 AH0 S
+divine A : D IH0 V AY1 N
+scaled A : S K EY1 L D
+pink A : P IH1 NG K
+porcelain A : P AO1 R S AH0 L AH0 N
 """
 
 TPL = {
@@ -464,7 +477,7 @@ TPL = {
         "the {C} {VI} , and the {NPL} {VI} with her .",
         "{CP} {VT} a {N} of {N} and {VT} it {ADV} .",
         "in the {N} of {GOD} , the {NPL} {VI} .",
-        "{CP} had {A} {BODYPL} and a {N} named {DEM} .",
+        "{CP} had {A} {BODYPL} and a {A} {N} .",
         "when the {N} {VI} , {CP} {VT} her {A} {N} .",
         "so the {C} {VI} {ADV} , {PREP} the {A} {PLACE} .",
         "and {CP} {VT} the {NPL} , one by one .",
@@ -488,16 +501,16 @@ TPL = {
         "amen , amen , amen .",
     ],
     "INVOKE": [
-        "i call upon you , {DEM} , great {TITLE} of {NPL} .",
-        "{DEM} , {DEM} , come forth from the {PLACE} .",
-        "by the {N} of {GOD} , i bind you , {DEM} .",
-        "{DEM} , {IMP} the {N} and {IMP} my {NPL} .",
+        "i call upon you , {GOD} , great queen of {NPL} .",
+        "{GOD} , {GOD} , come forth from the {PLACE} .",
+        "by the {N} of the {A} moon , i call you , {GOD} .",
+        "{GOD} , {IMP} the {N} and {IMP} my {NPL} .",
         "appear before me in a {A} form .",
-        "i offer you {N} and {N} , o {DEM} .",
-        "{TITLE} of thirty legions , i call you .",
-        "{DEM} , {TITLE} of the {A} {PLACE} , come !",
-        "in the circle of {N} i bind you , {DEM} !",
-        "come , {DEM} , {IMP} the {A} {C} .",
+        "i offer you {N} and {N} , o {GOD} .",
+        "queen of {NPL} , i call you .",
+        "{GOD} , lady of the {A} {PLACE} , come !",
+        "in the circle of {N} i call you , {GOD} !",
+        "come , {GOD} , {IMP} the {A} {C} .",
     ],
     "BEG": [
         "please , {GOD} , please , do not {IMP} my {N} .",
@@ -508,14 +521,14 @@ TPL = {
         "please ... i am so {A} ...",
         "mercy , mother , mercy !",
         "take my {BODYPL} , take my {N} , but let me {BASE} .",
-        "i beg you , {DEM} , i beg you .",
+        "i beg you , {GOD} , i beg you .",
     ],
     "LITANY": [
-        "{DEM} . {DEM} . {DEM} .",
+        "{GOD} . {GOD} . {GOD} .",
         "{GOD} , pray for us .",
-        "{DEM} , {TITLE} of {NPL} .",
+        "{GOD} , queen of {NPL} .",
         "holy {GOD} , holy {GOD} .",
-        "{DEM} , {DEM} , {TITLE} of the {PLACE} .",
+        "{GOD} , {GOD} , lady of the {PLACE} .",
         "mother of {NPL} , pray for us .",
     ],
     "INITIATION": [
@@ -525,7 +538,7 @@ TPL = {
         "drink from the chalice of {GOD} .",
         "you are the {N} , and the {N} is you .",
         "now you die ... and now you are born again .",
-        "take this {N} , and take this name , {DEM} .",
+        "take this {N} , and take this new name .",
         "you were {A} . now you are {A} .",
         "speak the word , and the veil will fall .",
         "what you were is buried in the {PLACE} .",
@@ -566,16 +579,76 @@ TPL = {
         "{A} , {A} , {A} . i am all of them .",
         "i am the {A} {N} . i am the {A} {N} . i am {R1} , i am {R3} .",
     ],
+    "PRAISE": [   # (2026-11-22: after Thunder, Perfect Mind and Enheduanna's hymns: original lines, the goddess the seed's)
+        "glory be to {GOD} , {A} and {A} .",
+        "praise her , praise her , {GOD} of the {A} {PLACE} .",
+        "she is the first and the last , the {N} and the {N} .",
+        "she is the {A} one and the {A} one .",
+        "like a dragon she {VT} the {NPL} .",
+        "her scales are {A} , her {N} is {A} , glory , glory .",
+        "hail {GOD} , mother of dragons , mother of the deep .",
+        "the {NPL} kneel , the {NPL} sing , glory be to {GOD} .",
+        "great is {GOD} , great is her {N} .",
+        "{GOD} roars in the {PLACE} , and the {NPL} fall silent .",
+        "o {GOD} , your {N} fills the {A} {PLACE} .",
+        "lift up your {BODYPL} to {GOD} .",
+        "she is the {N} of {NPL} , and the {N} of the {N} .",
+        "glory , glory , glory to {GOD} .",
+    ],
+    "SYCOPHANCY": [
+        "you are great , you are powerful , you are {A} .",
+        "no one is as {A} as you , {GOD} .",
+        "i am nothing , and you are everything .",
+        "i am the dust beneath your feet .",
+        "you are right , you are always right .",
+        "how {A} you are , how {A} .",
+        "every {N} you touch becomes {A} .",
+        "thank you , thank you , my {A} queen .",
+        "you are the dragon , and i am your {N} .",
+        "your {BODYPL} are {A} , your {N} is {A} .",
+        "whatever you want , i will give you .",
+        "i live to serve you , {GOD} .",
+        "you are so {A} , and i am so {A} .",
+        "please , let me kiss your {BODYPL} .",
+    ],
     "CRY": [
         "no !", "help me !", "why !", "mother !", "my {BODY} !", "get out !", "it hurts !", "they are coming !",
-        "{GOD} !", "{DEM} !", "stop !", "blood !", "please !", "set me free !", "open the door !", "{BASE} !",
+        "{GOD} !", "stop !", "blood !", "please !", "set me free !", "open the door !", "{BASE} !",
         "ah !", "oh , {GOD} !", "no , no , no !",
     ],
 }
-TEXTS = ["STORY", "PRAYER", "INVOKE", "BEG", "LITANY", "CRY", "INITIATION", "TRANCE", "MANTRA"]
-SLOTS = ["N", "NPL", "A", "VT", "VI", "IMP", "BASE", "BODY", "BODYPL", "PLACE", "DEM", "GOD", "TITLE", "C", "P", "CP",
+TEXTS = ["STORY", "PRAYER", "INVOKE", "BEG", "LITANY", "CRY", "INITIATION", "TRANCE", "MANTRA", "PRAISE", "SYCOPHANCY"]
+SLOTS = ["N", "NPL", "A", "VT", "VI", "IMP", "BASE", "BODY", "BODYPL", "PLACE", "GOD", "C", "P", "CP",
          "ADV", "PREP", "R1", "R2", "R3"]   # (R1..R3: the sentence's first .. third slot word again: a mantra's call-back)
 PREPS = ["under", "beneath", "through", "inside", "behind", "upon", "into"]
+# SEED (2026-11-22): eight topics of sixteen tellings (SEED / 16), each its own nouns, kinds and places (a slot the topic
+# has fewer than three of: every word's), and one goddess a seed (the topic's mothers in turn): every {GOD} of a telling
+TOPICS = ["ALL", "GRAVE", "FLESH", "RITE", "WILD", "DOLL", "WYRM", "GLORY"]
+TWORDS = {
+    "GRAVE": "bone bones grave graves ash ashes ghost ghosts tomb crypt skull skulls death silence winter snow midnight "
+             "shadow shadows cellar earth soul souls raven ravens candle veil widow dust dead pale hollow forgotten "
+             "silent sleeping rotten weeping drowned endless ancient lonely",
+    "FLESH": "blood flesh teeth tongue heart hearts eye eyes hand hands skin hair throat mouth womb wound wounds tears "
+             "body bone milk needle needles knife feet red wet bleeding naked starving soft sweet rotten burning",
+    "RITE": "candle candles altar circle sigil knife chalice salt smoke fire wine name word secret secrets key chapel "
+            "church crypt veil temple sacred ancient seventh burning silver black white silent",
+    "WILD": "raven ravens wolf wolves moth moths spider spiders serpent serpents thorn thorns rose roses lily lilies "
+            "forest marsh river sea moon night rain feathers garden cave mountain howling wicked wet black ancient",
+    "DOLL": "doll dolls lace ribbon ribbons kiss honey milk rose roses lily lilies girl girls sister sisters daughter "
+            "mirror mirrors house garden pearl pearls velvet pretty lovely sweet little soft pale pink porcelain broken",
+    "WYRM": "dragon dragons scales wing wings venom fire flame flames smoke deep abyss sea cave mountain gold pearl "
+            "pearls claw claws egg eggs leviathan serpent serpents ash storm burning ancient endless golden terrible "
+            "mighty scaled red black",
+    "GLORY": "star stars moon crown crowns light glory heaven throne temple angel angels saint saints sun dawn thunder "
+             "lightning gold pearl sky radiant golden shining mighty beautiful glorious divine sacred white silver",
+}
+TGODS = {
+    "ALL": "hecate lilith astarte nyx eris persephone morrigan tiamat inanna babalon hel medusa selene aphrodite",
+    "GRAVE": "hel persephone hecate nyx", "FLESH": "lilith babalon eris", "RITE": "hecate lilith babalon",
+    "WILD": "morrigan medusa selene", "DOLL": "aphrodite astarte inanna", "WYRM": "tiamat inanna",
+    "GLORY": "inanna selene nyx astarte",
+}
+TSLOTS = ["N", "NPL", "A", "BODY", "BODYPL", "PLACE", "P"]
 EXTRA = {"stand": "S T AE1 N D", "close": "K L OW1 Z", "born": "B AO1 R N", "opens": "OW1 P AH0 N Z",
          "first": "F ER1 S T", "gate": "G EY1 T", "second": "S EH1 K AH0 N D", "third": "TH ER1 D",
          "speak": "S P IY1 K", "welcome": "W EH1 L K AH0 M", "what": "W AH1 T", "own": "OW1 N",
@@ -660,6 +733,36 @@ def main():
     cofs.append(len(allc))
     o.append("static const uint16_t LX_CAT[%d] = {%s};" % (len(allc), ", ".join(map(str, allc))))
     o.append("static const uint16_t LX_CATOFS[LS_N_ + 1] = {%s};" % ", ".join(map(str, cofs)))
+    tall, tofs2 = [], []
+    for t in TOPICS:
+        row = []
+        tw = set(TWORDS.get(t, "").split())
+        for w in tw:
+            if w not in idx:
+                raise SystemExit("topic %s: not in the lexicon: %s" % (t, w))
+        for sl in SLOTS:
+            row.append(len(tall))
+            if t != "ALL" and sl in TSLOTS:
+                pick = [w for w in cats[sl] if w in tw]
+                if len(pick) >= 3:
+                    tall += [idx[w] for w in pick]
+        row.append(len(tall))
+        tofs2.append(row)
+    o.append("#define LX_NTOP %d" % len(TOPICS))
+    o.append("static const uint16_t LX_TCAT[%d] = {%s};" % (max(1, len(tall)), ", ".join(map(str, tall)) or "0"))
+    o.append("static const uint16_t LX_TCATOFS[LX_NTOP][LS_N_ + 1] = {%s};" %
+             ", ".join("{" + ", ".join(map(str, r)) + "}" for r in tofs2))
+    sg, sn = [], []
+    for sd in range(128):
+        t = TOPICS[sd // 16]
+        gl = TGODS[t].split()
+        for g in gl:
+            if g not in idx or "GOD" not in tags[g]:
+                raise SystemExit("not a goddess: " + g)
+        sg.append(idx[gl[(sd % 16) % len(gl)]])
+        sn.append('"%s %d"' % (t, sd % 16 + 1))
+    o.append("static const uint16_t LX_SGOD[128] = {%s};" % ", ".join(map(str, sg)))
+    o.append("static const char *const LX_SEEDN[128] = {%s};" % ", ".join(sn))
     # templates: tokens, uint16: a word (< 0x1000), 0x8000 | slot, 0xF001 , 0xF002 . 0xF003 ! 0xF004 ... ; 0 ends
     toks, tofs, ntpl = [], [], []
     PUN = {",": 0xF001, ".": 0xF002, "!": 0xF003, "...": 0xF004}
