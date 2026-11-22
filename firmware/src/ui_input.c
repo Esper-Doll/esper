@@ -1842,9 +1842,12 @@ static void ui_input(void)
     if (!ui.menu)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */
 #if BOARD_SMK37
-    if (dh.on && (pressed | notes | fm1_in.buttons | fm1_in.notes | panel_moved)) {
-        dh_close();                                     /* ESPER: the dollhouse closed; the gesture swallowed as a wake */
+    if (dh.on && !dh.bye && (pressed | notes | fm1_in.buttons | fm1_in.notes | panel_moved)) {
+        dh.bye = fm1_ms | 1u;                           /* ESPER: the dollhouse: she waves goodbye; the gesture swallowed */
         scrn.eat = 1;
+    } else if (dh.on && dh.bye && ((pressed | notes | panel_moved) || fm1_ms - dh.bye >= DH_BYE_MS)) {
+        dh_close();                                     /* (waved; or touched again: the ring back, that touch let
+                                                         * through: only the first gesture is swallowed) */
     }
 #endif
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */

@@ -2503,19 +2503,19 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         int okv;
         dh_open(DH_PAGE, t0);
         dh_frame(t0 + 500u);
-        okv = dh_z == 256;
-        dh_frame(t0 + 4500u);
-        okv &= dh_z == 512;
-        for (j = 0; j < DH_H; j++)
+        okv = dh.cam == 0;
+        for (j = 0; j < DH_VH; j++)
             for (i = 0; i < DH_W / 2; i++)
                 ink += dh_buf[j][i] != 0;
-        for (t = t0 + 4500u; t < t0 + 1200000u; t += 80u) {
+        dh_frame(t0 + 6000u);
+        okv &= dh.cam > 0;
+        for (t = t0 + 6000u; t < t0 + 1200000u; t += 80u) {
             dh_frame(t);
             if (dh.room != last)
                 moves++, last = dh.room, seen |= 1u << dh.room;
         }
-        result("DOLLHOUSE: opens on the whole house (1x), then her floor at 2x; the house drawn", okv && ink > 1500u, 0);
-        result("DOLLHOUSE: 20 minutes: she moves about the house, every room visited", moves >= 10u && seen == 63u, 0);
+        result("DOLLHOUSE: opens on the castle top, then pans down to her floor; drawn", okv && ink > 600u, 0);
+        result("DOLLHOUSE: 20 minutes: she moves about the house, every room visited", moves >= 10u && seen == (1u << DHR_N) - 1u, 0);
         dh_close();
         result("DOLLHOUSE: closes", dh.on == DH_OFF, 0);
     }
