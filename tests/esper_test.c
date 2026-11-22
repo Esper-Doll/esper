@@ -2320,7 +2320,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             result("samples: FLUTE and SAX retired, an old sound on them plays RECORDER", ok && pk[0] > 64 && pk[1] > 64, why);
         }
     }
-    {   /* the engines: LOFI not offered (its sounds still play), SLICE not built; T3 powers on as TRIO */
+    {   /* the engines: SOLMIZED in LOFI's place, SLICE not built; T3 powers on as TRIO */
         uint32_t i, e, seen = 0, ok;
         int32_t pk;
         if (song.playing)
@@ -2330,9 +2330,9 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             tap(SMK_BTN_KNOB_BANK);
         for (i = 0, e = trk[0].eng_req; i < 2u * NENG_SHOWN; i++)
             seen |= 1u << (e = eng_step(e, 1));
-        ok = !((seen >> 3) & 1u) && ((seen >> 13) & 1u) && ENGINES[13] == &ENG_SPEAK && ((seen >> 6) & 1u) &&
+        ok = ((seen >> 3) & 1u) && ENGINES[3] == &ENG_SOLMI && ((seen >> 13) & 1u) && ENGINES[13] == &ENG_SPEAK && ((seen >> 6) & 1u) &&
              ((seen >> 5) & 1u) && !FELUCCA_SLICE && str_eq(ENGINES[5]->name, "CHOIR") && str_eq(ENGINES[13]->name, "VOICE");
-        result("engines: the ENG list never offers LOFI; VOICE (13, speaking) and CHOIR (5, its vowels) offered", ok, 0);
+        result("engines: SOLMIZED (3, LOFI's place), VOICE (13, speaking) and CHOIR (5, its vowels) offered", ok, 0);
         {   /* VOICE speaks: a key held, its words go by (a sentence's, in order), the output sounds; let go, it stops
              * at a word's end; the words are the lexicon's */
             track_t *t = &trk[0];
@@ -2360,14 +2360,95 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             result("VOICE speaks: words go by while a key is held (~2..5 a second), it sounds, let go it stops",
                    words >= 5u && words <= 18u && top > 0.05f && top < 1.0f && !sp->run, why);
         }
-        set_engine_of(&trk[0], 3);                 /* an old LOFI sound (a project's): it still plays */
-        apply_preset_to(&trk[0], 0);
-        run_ms(200);
-        web_smk_key(SMK_KEY_F3 + 7u, 110);
-        pk = peak_after(0, 200);
-        web_smk_key(SMK_KEY_F3 + 7u, 0);
-        run_ms(200);
-        result("engines: a LOFI sound a project holds still plays", pk > 64, 0);
+        {   /* SOLMIZED: each note its scale degree's syllable in every system; GUIDO mutates; TUNE; a chord; the ison */
+            static const uint8_t SC8[8] = {60, 62, 64, 65, 67, 69, 71, 72};
+            static const uint8_t WSYS[5] = {SM_FASOLA, SM_AIKIN, SM_CURWEN, SM_GRAUN, SM_BYZ};
+            static const char *const WANT[5][8] = {
+                {"FA", "SOL", "LA", "FA", "SOL", "LA", "MI", "FA"}, {"DO", "RE", "MI", "FA", "SOL", "LA", "TI", "DO"},
+                {"DOH", "RAY", "ME", "FAH", "SOH", "LAH", "TE", "DOH"}, {"DA", "ME", "NI", "PO", "TU", "LA", "BE", "DA"},
+                {"NI", "PA", "VOU", "GA", "DI", "KE", "ZO", "NI"}};
+            static const uint8_t GSEQ[15] = {60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60};
+            static const char *const GWANT[15] = {"UT", "RE", "MI", "FA", "SOL", "LA", "MI", "FA",
+                                                  "MI", "RE", "UT", "FA", "LA", "SOL", "FA"};
+            track_t *t = &trk[0];
+            sm_t *sm;
+            uint32_t j, k2, m2, okn = 1, okg = 1, okt, vows = 0;
+            int32_t c, c2, c3;
+            float fpk, lo[2] = {0, 0};
+            char why[128] = "";
+            set_engine_of(t, 3);
+            apply_preset_to(t, 0);
+            run_ms(200);
+            sm = sm_of(t);
+            t->p[P_ROOT] = 0, t->p[P_SCALE] = 1, t->p[P_E5] = SMD_MOVE, t->p[P_TEMP] = 0;
+            for (j = 0; j < 5u; j++) {
+                t->p[P_E4] = WSYS[j];
+                for (i = 0; i < 8u; i++)
+                    if (!str_eq(sm_syl(t, SC8[i])->name, WANT[j][i]))
+                        okn = 0, snprintf(why, sizeof why, "%s: %u sang %s", N_SMSYS[WSYS[j]], SC8[i], sm_syl(t, SC8[i])->name);
+            }
+            t->p[P_E4] = SM_AIKIN, t->p[P_ROOT] = 9, t->p[P_SCALE] = 2;   /* A minor, MOVE: A is la, C do */
+            okn &= str_eq(sm_syl(t, 57)->name, "LA") && str_eq(sm_syl(t, 60)->name, "DO");
+            t->p[P_E5] = SMD_MVDO;                                       /* MV DO: A is do */
+            okn &= str_eq(sm_syl(t, 57)->name, "DO");
+            t->p[P_E5] = SMD_FIXED, t->p[P_ROOT] = 7, t->p[P_SCALE] = 1; /* FIXED: C is do in G */
+            okn &= str_eq(sm_syl(t, 60)->name, "DO") && str_eq(sm_syl(t, 67)->name, "SOL");
+            result("SOLMIZED: each note its degree's syllable (FASOLA AIKIN CURWEN GRAUN BYZANT; minor on la, MV DO, FIXED)",
+                   okn, why);
+            t->p[P_E4] = SM_GUIDO, t->p[P_ROOT] = 0;
+            sm->hex = HX_NAT, sm->prev = 0;
+            for (i = 0; i < 15u; i++)
+                if (!str_eq(sm_syl(t, GSEQ[i])->name, GWANT[i]))
+                    okg = 0, snprintf(why, sizeof why, "note %u (%u) sang %s, not %s", i, GSEQ[i], sm_syl(t, GSEQ[i])->name, GWANT[i]);
+            sm->hex = HX_NAT;
+            okg &= str_eq(sm_syl(t, 70)->name, "FA") && str_eq(sm_syl(t, 66)->name, "MI");   /* over la: fa; F#: mi */
+            result("SOLMIZED: GUIDO mutates (C..c: ut re mi fa sol la, B mi in the hard one, c fa; down: mi re ut fa la sol fa)",
+                   okg, why);
+            t->p[P_E4] = SM_CURWEN, t->p[P_E5] = SMD_MOVE, t->p[P_E6] = SMT_JUST, t->p[P_ROOT] = 0;
+            c = (int32_t)sm_tune(t, 64) - 65536;                         /* E: 5/4, 13.7 cents under ET */
+            okt = sm_tune(t, 60) == 65536u && c < -500 && c > -540 && sm_tune(t, 67) > 65536u;
+            t->p[P_TEMP] = 1;                                            /* TEMP PYTH: JUST stands in for it */
+            c2 = (int32_t)sm_tune(t, 64) - 65536;
+            t->p[P_E6] = SMT_EQUAL;                                      /* EQUAL: TEMP as it is */
+            okt &= c2 < -790 && c2 > -830 && sm_tune(t, 64) == 65536u;
+            t->p[P_TEMP] = 0, t->p[P_E6] = SMT_MORIA;
+            c3 = (int32_t)sm_tune(t, 64) - 65536;                        /* vou: a third of a tone low */
+            okt &= c3 < -1240 && c3 > -1280 && sm_tune(t, 62) == 65536u && sm_tune(t, 71) < 64400u;
+            t->p[P_E6] = SMT_KIRN, t->p[P_ROOT] = 2;
+            okt &= sm_tune(t, 62) == 65536u && sm_tune(t, 64) < 65536u;  /* (ROOT D in tune, E under it) */
+            snprintf(why, sizeof why, "JUST E %d, over TEMP %d, MORIA vou %d", c, c2, c3);
+            result("SOLMIZED: TUNE (JUST's third 14 cents low, MORIA's vou a third tone, ROOT in tune, in TEMP's place)", okt, why);
+            apply_preset_to(t, 2);                                       /* SINGING SCHL: AIKIN, no ison */
+            t->p[P_ROOT] = 0, t->p[P_SCALE] = 1;
+            run_ms(200);
+            trk_note_on(t, 60, 100), trk_note_on(t, 64, 100), trk_note_on(t, 67, 100);
+            fpk = level_ms(600);
+            for (i = 0; i < NVOICE; i++)
+                if (t->v[i].active)
+                    vows |= 1u << sm->v[i].vow;
+            trk_note_off(t, 60), trk_note_off(t, 64), trk_note_off(t, 67);
+            run_ms(1500);
+            snprintf(why, sizeof why, "peak %.2f, vowels %x", fpk, vows);
+            result("SOLMIZED sings: a chord sounds, each voice its own syllable (DO MI SOL: o i o)",
+                   fpk > 0.05f && fpk < 1.0f && vows == ((1u << SV_O) | (1u << SV_I)), why);
+            for (j = 0; j < 2u; j++) {                                  /* the low band of one high note: ISON OFF, FULL */
+                float y = 0;
+                t->p[P_E7] = j ? SMI_FULL : SMI_OFF;
+                trk_note_on(t, 72, 100);
+                run_ms(300);
+                for (k2 = 0; k2 < 22050u; k2 += m2) {
+                    m2 = 64u;
+                    web_render(m2);
+                    for (i = 0; i < m2; i++)
+                        y += (out_l[i] - y) * 0.02f, lo[j] += y * y;
+                }
+                trk_note_off(t, 72);
+                run_ms(1500);
+            }
+            snprintf(why, sizeof why, "low band %.4f off, %.4f FULL; after: %d", lo[0], lo[1], sm->iamp);
+            result("SOLMIZED: ISON holds a drone under the note (FULL: the low band 3x or more), gone with the voices",
+                   lo[1] > 3 * lo[0] && sm->iamp < 64, why);
+        }
         esper_power_on();
         run_ms(200);
         result("engines: T3 powers on as TRIO's SYNC LEAD (LOFI's PULSE LD before)", trk[2].eng_req == 6u && trk[2].preset == 2u, 0);

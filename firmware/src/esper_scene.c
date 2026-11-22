@@ -1506,8 +1506,9 @@ static uint32_t sc_fx_page(void)                 /* the FX ring on screen: 0 FOL
 static void esper_scene_frame(uint32_t now)
 {
     uint32_t tr = song.sel % NTRK, eng = TSEL->eng_req % NENGINES, n, i, pc = 0, held, non, fxp = sc_fx_page(), bn;
-    if (eng == 13u)
-        eng = ENGI_VOICE;                        /* (ESPER: VOICE speaking: the singer's scene, her mouth its words) */
+    if (eng == 13u || eng == 3u)
+        eng = ENGI_VOICE;                        /* (ESPER: VOICE speaking: the singer's scene, her mouth its words;
+                                                  * SOLMIZED: CHOIR's, she stands and sings its syllables) */
     bn = sc_bus_non(fxp == 2u ? P_REV : fxp == 3u ? P_CHOR : P_DLY);   /* (every frame: the counts kept up) */
     if (fxp < 4u)
         eng = SC_FX0 + fxp;
@@ -1583,6 +1584,8 @@ static void esper_scene_frame(uint32_t now)
         const spk_t *s = spk_of(TSEL);
         uint32_t f1 = (uint32_t)s->cf[0] >> 4, f2 = (uint32_t)s->cf[1] >> 4;
         sc.lp = (uint8_t)(!held || s->cav < 6000 ? 5u : f1 > 600u ? 0u : f2 > 1950u ? 2u : f2 > 1500u ? 1u : f1 > 450u ? 3u : 4u);
+    } else if (eng == ENGI_VOICE && TSEL->eng_req % NENGINES == 3u) {   /* (SOLMIZED: the syllable's vowel) */
+        sc.lp = (uint8_t)(held && sm_of(TSEL)->gated ? sm_of(TSEL)->vow % 5u : 5u);
     } else if (eng == ENGI_VOICE) {
         uint32_t v = (uint32_t)clamp(TSEL->p[P_E0], 0, 127) * 5u / 128u;
         sc.lp = (uint8_t)(held ? v : 5u);         /* the vowel, or shut */
