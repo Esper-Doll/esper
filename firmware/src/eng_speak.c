@@ -428,7 +428,7 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     fres_coef(&rf, (uint32_t)clamp((int32_t)(((int64_t)s->cff * (ratio + 65536) / 2) >> 16), 800 * 16, 7600 * 16),
               (uint32_t)clamp(s->cfb, 300 * 16, 5000 * 16));
     /* the source: open quotient and tilt from RASP (a pressed, rough voice), the breath */
-    oq = 52000 - rasp * 110;
+    oq = 52000 - rasp * 110 + (p[P_E3] > 0 ? p[P_E3] * 700 : 0);   /* (a higher tract, a breathier glottis: hers) */
     tilt = 9500 + rasp * 30;                         /* (bright enough for F2 F3: the words in them) */
     te = (uint32_t)oq << 16;
     tp = (te >> 8) * 166u;
@@ -491,18 +491,18 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
 static const char *const N_TEXT6[LX_NTXT] = {"STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "INDUCT"};
 static const preset_t SPEAK_PRESETS[] = {
     /* TEXT STYLE RATE SHIFT | RASP BRTH MELOD SEED */
-    {"HEX STORY", {0, 0, 64, 2, 0, 8, 64, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40)},
-    {"VESPERS", {1, 1, 52, 2, 0, 6, 64, 3}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},
+    {"HEX STORY", {0, 0, 64, 4, 0, 16, 64, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40)},
+    {"VESPERS", {1, 1, 52, 4, 0, 14, 64, 3}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},
     {"GOETIA", {2, 4, 60, -2, 40, 10, 64, 7}, {0, 30, 127, 50}, 0, 1, FX(25, 0, 10, 80)},
-    {"SUPPLICANT", {3, 2, 58, 3, 6, 20, 64, 11}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 30, 70)},
-    {"BANSHEE CRY", {5, 3, 60, 4, 30, 30, 64, 2}, {0, 30, 127, 60}, 0, 1, FX(10, 0, 40, 90)},
-    {"LITANY", {4, 1, 48, -1, 0, 6, 64, 5}, {12, 40, 127, 100}, 0, 0, FX(0, 50, 5, 110)},
-    {"LAMENT", {1, 5, 50, 2, 0, 30, 70, 9}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 35, 100)},
-    {"CONFESSION", {0, 6, 66, 2, 0, 0, 64, 13}, {0, 20, 127, 50}, 0, 1, FX(0, 0, 20, 60)},
+    {"SUPPLICANT", {3, 2, 58, 5, 6, 26, 64, 11}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 30, 70)},
+    {"BANSHEE CRY", {5, 3, 60, 5, 30, 30, 64, 2}, {0, 30, 127, 60}, 0, 1, FX(10, 0, 40, 90)},
+    {"LITANY", {4, 1, 48, 3, 0, 12, 64, 5}, {12, 40, 127, 100}, 0, 0, FX(0, 50, 5, 110)},
+    {"LAMENT", {1, 5, 50, 4, 0, 34, 70, 9}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 35, 100)},
+    {"CONFESSION", {0, 6, 66, 4, 0, 0, 64, 13}, {0, 20, 127, 50}, 0, 1, FX(0, 0, 20, 60)},
     {"BLACK MASS", {2, 1, 46, -5, 30, 10, 64, 17}, {15, 40, 127, 100}, 0, 0, FX(15, 40, 0, 110)},
     {"LITTLE DOLL", {0, 0, 70, 7, 0, 12, 80, 21}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50)},
-    {"THE RITE", {6, 1, 50, 1, 0, 10, 64, 4}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 15, 100)},   /* (mystical initiation) */
-    {"TRANCE", {7, 0, 38, 2, 0, 34, 22, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80)},     /* (hypnotic induction) */
+    {"THE RITE", {6, 1, 50, 4, 0, 16, 64, 4}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 15, 100)},   /* (mystical initiation) */
+    {"TRANCE", {7, 0, 38, 4, 0, 38, 22, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80)},     /* (hypnotic induction) */
 };
 static const engine_t ENG_SPEAK = {
     .name = "VOICE",

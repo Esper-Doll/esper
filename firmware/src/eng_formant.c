@@ -95,11 +95,15 @@ static void formant_note_on(track_t *t, voice_t *v)
     }
 }
 
+#if BOARD_SMK37
+typedef struct { int16_t jit, shim; uint8_t sub; } fmt_tear_t;
+static fmt_tear_t fmt_tear[NPART][NVOICE];             /* ESPER: TEAR's state, each voice's */
+#endif
 static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
     fres_t r1, r2, r3, r4;
-    int32_t fa[3], ba[3], fb[3], bb[3], k, j, buzz, oq, tilt, gv, gn, og, ogk;
+    int32_t fa[3], ba[3], fb[3], bb[3], k, j, buzz, oq, tilt, gv, gn, og, ogk, tear = 0;
     uint32_t inc = m->inc, i, te, tp, rp, rn, ratio, bws, f0;
     uint32_t ph = v->ph[0];
     int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[2], y4 = v->s[3], y5 = v->s[4], y6 = v->s[5];
@@ -107,6 +111,17 @@ static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
 
     /* vowel: VOWEL -> VOWL2 over TALK after note-on; ENV / LFO -> FLT move both */
     k = 0;
+#if BOARD_SMK37
+    if (p[P_E2] > 127) {                                /* ESPER: LOOP (TALK past 100 %): VOWL <-> VOWL2 on and on,
+                                                         * slow (a moan) .. fast (a wail); the pitch rises as it opens */
+        uint32_t g = (((uint32_t)v->s[7] & FMT_TALK_MASK) + (uint32_t)(p[P_E2] - 127) * (uint32_t)(p[P_E2] - 120) * 24u)
+                     & FMT_TALK_MASK;
+        v->s[7] = (int32_t)(((uint32_t)v->s[7] & ~(uint32_t)FMT_TALK_MASK) | g);
+        k = (int32_t)((g < (1u << 24) ? g : (1u << 25) - g) >> 9);   /* a triangle, Q15 */
+        k = (k * (98304 - k)) >> 16;                    /* (rounded at the turns) */
+        inc = (uint32_t)(((uint64_t)inc * fmt_ratio((k - 16384) >> 10)) >> 16);   /* (+-1 semitone) */
+    } else
+#endif
     if (p[P_E2]) {
         uint32_t g = ((uint32_t)v->s[7] & FMT_TALK_MASK) + ENV_LIN[p[P_E2] & 127];
         g = g > (1u << 24) ? 1u << 24 : g;
@@ -144,6 +159,13 @@ static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
 
     /* source: BUZZ (+ SHP modulation, + velocity) -> open quotient and tilt */
     buzz = clamp((p[P_E4] << 8) + m->shape - (64 << 8) + (v->vel - 96) * 40, 0, 127 << 8);
+#if BOARD_SMK37
+    tear = clamp(p[P_E4] - 127, 0, 63);                 /* ESPER: TEAR, BUZZ past 100 % (below) */
+    if (tear) {                                         /* (the throat strained: F1 up, the bands wide) */
+        fres_coef(&r1, (uint32_t)(fa[0] + fa[0] * tear / 160), (uint32_t)(ba[0] + ba[0] * tear / 40));
+        fres_coef(&r2, (uint32_t)fa[1], (uint32_t)(ba[1] + ba[1] * tear / 50));
+    }
+#endif
     oq = 58982 - ((buzz * 284) >> 8);                   /* Q16: 0.90 .. 0.35 */
     tilt = 2500 + ((buzz * 109) >> 8);                  /* one-pole coefficient Q14: dark .. open */
     te = (uint32_t)oq << 16;                            /* closure (end of the open phase) */
@@ -152,6 +174,9 @@ static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
     rn = (1u << 30) / (((te - tp) >> 16) | 1u);
     gv = 32767 - p[P_E5] * p[P_E5] * 2;                 /* BREATH: voicing fades at the top */
     gn = p[P_E5] * 258;                                 /* noise: Q15, up to 1.0 */
+#if BOARD_SMK37
+    gn += tear * 130;                                   /* (TEAR: a rasp of noise in the voice) */
+#endif
     og = 13000 - ((p[P_E6] - 64) * 50);                 /* output: narrower bands ring louder */
     og = (int32_t)(((int64_t)og * fmt_ratio((60 * 16 - v->pitch_cur) / 4)) >> 16);   /* 1.5 dB / oct: low notes are sparse pulses */
     ogk = (og >> 2) * (4 + (buzz >> 10));               /* presence k = 1 .. 4.9 */
@@ -167,6 +192,19 @@ static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
         e += blep(ph - te, inc) >> 1;                   /* the closure step, band-limited */
         lp += ((e - lp) * tilt) >> 14;
         x = (lp * gv) >> 15;
+#if BOARD_SMK37
+        if (tear) {                                     /* TEAR: each period its own (jitter, shimmer), every other
+                                                         * one weaker (the pulse doubled: a growl's subharmonic) */
+            fmt_tear_t *ft = &fmt_tear[(uint32_t)(t - trk) % NPART][(uint32_t)(v - t->v) % NVOICE];
+            if (ph + inc < ph) {
+                uint32_t r = noise32(&nst);
+                ft->jit = (int16_t)((int32_t)(r >> 24) - 128) * tear / 8;
+                ft->shim = (int16_t)((r >> 12) % (uint32_t)(tear * 160 + 1));
+                ft->sub ^= 1u;
+            }
+            x = (x * (32768 - ft->shim - (ft->sub ? tear * 290 : 0))) >> 15;
+        }
+#endif
         if (gn) {
             int32_t nz = (((int32_t)(noise32(&nst) >> 16) - 32768) * gn) >> 15;
             x += ph < te ? nz : nz >> 1;                /* aspiration follows the glottal opening */
@@ -186,6 +224,12 @@ static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
         y8 = y7;
         y7 = clamp(a, -(1 << 28), 1 << 28);             /* int32 state stays far from overflow */
         s = soft_knee(clamp((int32_t)(((int64_t)y7 * og + (int64_t)(y7 - y8) * ogk) >> 21), -200000, 200000), 24000);
+#if BOARD_SMK37
+        if (tear) {                                     /* (TEAR: driven into the knee, torn) */
+            s = soft_knee(s * (32 + tear) / 32, 22000 - tear * 120);
+            ph += inc + (uint32_t)(((int64_t)inc * fmt_tear[(uint32_t)(t - trk) % NPART][(uint32_t)(v - t->v) % NVOICE].jit) >> 16);
+        } else
+#endif
         ph += inc;
         out[i] += voice_amp(s, m, i) << 1;
     }
@@ -210,15 +254,26 @@ static const preset_t FORMANT_PRESETS[] = {
     {"WHISPER", {0, 95, 88, 3, 50, 120, 50, 0}, {50, 90, 110, 90}, 0, 0, FX(0, 40, 30, 70), PAT(5)},
     /* GHOULBOX presets (tools/ghoulbox_presets.py) */
     {"MONKS", {105, 120, 0, -5, 75, 18, 70, 6}, {70, 90, 120, 100}, 0, 0, FX(0, 60, 0, 110), PAT(5)},
-    {"CRYPT CHOIR", {95, 0, 100, -2, 45, 30, 55, 10}, {100, 90, 120, 110}, 0, 0, FX(0, 80, 10, 115), PAT(5)},
-    {"WRAITH", {127, 64, 110, 0, 20, 100, 40, 30}, {110, 90, 110, 115}, 0, 0, FX(0, 50, 30, 115), PAT(5)},
+    {"CRYPT CHOIR", {95, 0, 100, 3, 45, 30, 55, 10}, {100, 90, 120, 110}, 0, 0, FX(0, 80, 10, 115), PAT(5)},
+    {"WRAITH", {127, 64, 110, 4, 20, 100, 40, 30}, {110, 90, 110, 115}, 0, 0, FX(0, 50, 30, 115), PAT(5)},
     {"LOW DRONE", {127, 95, 0, -8, 95, 15, 85, 4}, {90, 90, 127, 110}, 0, 1, FX(0, 40, 0, 115), PAT(17)},
     /* GHOULBOX end */
 #if BOARD_SMK37
     /* ESPER (2026-11-21): the groovebox's own, after the goth / industrial / ritual of the rest: darkwave basses and
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
-    {"BANSHEE", {32, 95, 40, 2, 90, 30, 72, 10}, {20, 70, 105, 70}, 0, 1, FX(0, 20, 45, 90), XP(P_LRATE, 72, P_LD_PIT, 4, P_GLIDE, 40)},
+    {"BANSHEE", {32, 95, 40, 5, 90, 30, 72, 10}, {20, 70, 105, 70}, 0, 1, FX(0, 20, 45, 90), XP(P_LRATE, 72, P_LD_PIT, 4, P_GLIDE, 40)},
     {"NECROMANCER", {95, 0, 68, 0, 100, 0, 80, 0}, {0, 70, 70, 30}, 0, 1, FX(20, 0, 10, 20), XP(P_ITYPE, 50)},
+    /* ESPER (2026-11-21): her voices: sopranos, a girls' choir, nuns; the wail, the moan, the scream, the growl
+     * (TALK past 100 %: LOOP; BUZZ past 100 %: TEAR) */
+    {"SIREN", {0, 64, 60, 4, 70, 26, 74, 6}, {30, 90, 120, 90}, 0, 0, FX(0, 50, 20, 100), XP(P_LRATE, 70, P_LD_PIT, 3)},
+    {"BANSHEE WAIL", {0, 40, 0, 5, 100, 34, 60, 0}, {10, 80, 120, 70}, 0, 1, FX(15, 0, 30, 100),
+     XP(P_E2, 172, P_E4, 172, P_GLIDE, 30, P_LRATE, 84, P_LD_PIT, 6)},
+    {"SUCCUBA", {95, 0, 0, 3, 35, 72, 60, 8}, {60, 90, 110, 100}, 0, 1, FX(0, 30, 35, 100), XP(P_E2, 140, P_GLIDE, 50)},
+    {"HELLMOUTH", {127, 96, 0, -7, 100, 30, 70, 0}, {0, 80, 120, 40}, 0, 1, FX(30, 0, 0, 60), XP(P_E4, 186)},
+    {"LITTLE GIRLS", {0, 64, 50, 7, 55, 24, 70, 30}, {40, 90, 120, 90}, 0, 0, FX(0, 70, 15, 110)},
+    {"SHE-WOLF", {127, 0, 0, 3, 60, 30, 64, 0}, {30, 90, 120, 90}, 0, 1, FX(0, 0, 25, 110),
+     XP(P_E2, 150, P_E4, 150, P_GLIDE, 70)},
+    {"NUNS", {0, 0, 0, 4, 45, 20, 66, 6}, {70, 90, 127, 100}, 0, 0, FX(0, 60, 0, 115)},
 #endif
 };
 
@@ -232,9 +287,17 @@ static const engine_t ENG_FORMANT = {
     .edit = {
         {"VOWL", F_INT, 0, 127, 0, 0, 0},
         {"VOWL2", F_INT, 0, 127, 64, 0, 0},
+#if BOARD_SMK37
+        {"TALK", F_TIME, 0, 190, 0, 0, 0},              /* ESPER: past 100 %: LOOP (a moan, a wail) */
+#else
         {"TALK", F_TIME, 0, 127, 0, 0, 0},
+#endif
         {"SHIFT", F_SEMI, -12, 12, 0, 0, 0},
+#if BOARD_SMK37
+        {"BUZZ", F_PCT, 0, 190, 64, 0, 0},              /* ESPER: past 100 %: TEAR (a scream high, a growl low) */
+#else
         {"BUZZ", F_PCT, 0, 127, 64, 0, 0},
+#endif
         {"BRTH", F_PCT, 0, 127, 10, 0, 0},
         {"Q", F_PCT, 0, 127, 64, 0, 0},
         {"RAND", F_PCT, 0, 127, 0, 0, 0},

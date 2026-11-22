@@ -32,7 +32,7 @@ static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felu
                                   * RECORDER */
     "KKLL" "K" "PKLU",           /* 4 SAMPLE: PIANO, (PIANO: the retired TRANH's alias), FLUTE, SAX, (PIANO: the retired
                                   * PERC's alias); BOWED PSALT, REN ORGAN, TENOR RECORD, FOLK HARP */
-    "PLBF" "PPFP" ESPER_CAT("LB"),               /* 5 VOICE: CHOIR AAH, VOX LEAD, WOW BASS, WHISPER; MONKS, CRYPT CHOIR, WRAITH, LOW DRONE */
+    "PLBF" "PPFP" ESPER_CAT("LB" "PLLBPLP"),               /* 5 VOICE: CHOIR AAH, VOX LEAD, WOW BASS, WHISPER; MONKS, CRYPT CHOIR, WRAITH, LOW DRONE */
     "BLLUP" "PLPL" ESPER_CAT("LBU"),              /* 6 TRIO: FAT BASS, ARP LEAD, SYNC LEAD, RING BELL, CHIP CHOIR; FANTASY PAD, MOURN HORN,
                                   * STRING MACH, SHAWM */
     "KKKKK" "KKKK" ESPER_CAT("KK"),              /* 7 WHEEL: the organs; CRYPT ORGAN, CATHEDRAL, HARMONIUM, TOWER FLUTE */

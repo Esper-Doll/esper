@@ -1253,9 +1253,10 @@ static void apply_preset_to(track_t *t, uint32_t pi)
 #if BOARD_SMK37
         {   /* ESPER: the preset's own settings past the defaults (core.h XP), each fitted to its range */
             const int16_t *q;
-            for (q = pr->xp; q && q[0] >= 0 && q[0] < (int16_t)P_E0; q += 2)
+            for (q = pr->xp; q && q[0] >= 0 && q[0] < (int16_t)P_COUNT; q += 2)   /* (an engine's own: its range) */
                 if (!param_kept((uint32_t)q[0]))
-                    t->p[q[0]] = (int16_t)param_fit(&TP[q[0]], q[1]);
+                    t->p[q[0]] = (int16_t)param_fit(q[0] >= (int16_t)P_E0 && q[0] <= (int16_t)P_E7 ?
+                                                    param_desc_of(t->eng_req, (uint32_t)q[0]) : &TP[q[0]], q[1]);
         }
 #endif
     }
