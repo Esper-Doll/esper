@@ -1,0 +1,153 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* ESPER on the FM-1 (BOARD=esperfm1: ESPER=1 ESPER_BLADE=1 ESPER_SAMPLES=0): the four knobs' halves, the engines offered,
+ * a SAMPLE / GRAIN sound from before still plays (their sine), and the screens as PPMs. Drawn and played by the firmware's
+ * own code on tests/ui_render.c's host setup.
+ *   cc -O1 -ffp-contract=off -w -DESPER=1 -DESPER_BLADE=1 -DESPER_SAMPLES=0 -Ibuild/gen -Ifirmware/src -Ifirmware/hal \
+ *      -Itests -o build/host/esper_fm1_test tests/esper_fm1_test.c -lm && build/host/esper_fm1_test [OUTDIR]
+ * (build/gen from BOARD=esperfm1: build.py --gen-only) */
+#define UI_RENDER_NO_MAIN
+#include "ui_render.c"
+
+#if !ESPER || BOARD_SMK37 || !ESPER_BLADE || ESPER_SAMPLES
+#error "build with -DESPER=1 -DESPER_BLADE=1 -DESPER_SAMPLES=0 (the FM-1's ESPER)"
+#endif
+
+static uint32_t fails, checks;
+#define CHECK(c, what) do { checks++; if (!(c)) { fails++; printf("FAIL  %s  (line %d)\n", what, __LINE__); } } while (0)
+
+static void ef_frame(void) { host_ticks += 16000u; fm1_ms += 16u; ui_input(); ui_draw(); }
+static void ef_frames(uint32_t n) { while (n--) ef_frame(); }
+static void ef_press(uint32_t label)
+{
+    fm1_in.buttons |= 1u << panel.btn[label];
+    host_pressed |= 1u << panel.btn[label];
+    ef_frame();
+    fm1_in.buttons &= ~(1u << panel.btn[label]);
+    ef_frames(30);                                         /* (a hand's pace: two quick taps of a layer's button are its own) */
+}
+static void ef_turn(uint32_t role, int32_t s)
+{
+    host_enc[panel.enc[role]] += s * panel.dir[role];
+    ef_frame();
+    host_ticks += 200000u;
+}
+static uint32_t page_of(const char *title)
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, title); i++)
+        ;
+    return i;
+}
+static void boot(void)
+{
+    ui_power_on();
+    esper_power_on();
+    song.playing = 0;
+    ui.home = 1;
+    ef_frames(4);
+}
+static int32_t peak_of(uint32_t blocks)
+{
+    static int32_t o[CTL * 2];
+    int32_t pk = 0;
+    uint32_t b, i;
+    for (b = 0; b < blocks; b++) {
+        memset(o, 0, sizeof o);
+        mix_block(o, CTL);
+        for (i = 0; i < CTL * 2u; i++)
+            if ((o[i] < 0 ? -o[i] : o[i]) > pk) pk = o[i] < 0 ? -o[i] : o[i];
+    }
+    return pk;
+}
+
+int main(int argc, char **argv)
+{
+    const char *dir = argc > 1 ? argv[1] : "build/esper_fm1_shots";
+    char cmd[600];
+    uint32_t n, has_blade = 0, has_smp = 0;
+    int16_t v0;
+    snprintf(cmd, sizeof cmd, "mkdir -p '%s/ppm'", dir);
+    if (system(cmd)) return 1;
+    rep = fopen("/dev/null", "w");
+
+    /* the engines one can pick: BLADE yes, SAMPLE and GRAIN no; ENGINE_ORDER as long as NENG_SHOWN, each once */
+    for (n = 0; n < NENG_SHOWN; n++) {
+        uint32_t e = eng_vis(n), m;
+        has_blade |= e == 1u;
+        has_smp |= e == ENGI_SAMPLE || e == 8u;
+        for (m = 0; m < n; m++) CHECK(eng_vis(m) != e, "an engine offered twice");
+    }
+    CHECK(has_blade, "BLADE is offered");
+    CHECK(!has_smp, "SAMPLE and GRAIN are not offered");
+    CHECK(sizeof ENGINE_ORDER / sizeof ENGINE_ORDER[0] == NENG_SHOWN, "ENGINE_ORDER has NENG_SHOWN engines");
+    CHECK(SMP_NSETS == 9u && smp_set_missing(0) && smp_set_missing(7) && smp_set_missing(8), "the sets kept, every one empty");
+
+    /* HOME: K1 the page's first knob; HOME on HOME the track's mix (K1 LEVEL); again: the dollhouse, first half again */
+    boot();
+    write_ppm(dir, "ESPER", "home");
+    CHECK(ui.home && !esper_half, "power-on: HOME, first half");
+    ef_press(B_HOME);
+    CHECK(ui.home && esper_half == 1u, "HOME on HOME: the second half");
+    write_ppm(dir, "ESPER", "home_half2");
+    v0 = TSEL->p[P_LEVEL];
+    ef_turn(EN_K1, 3);
+    CHECK(TSEL->p[P_LEVEL] != v0, "second half: K1 is LEVEL");
+    ef_press(B_HOME);
+    CHECK(dh.on && !esper_half, "HOME again: the dollhouse, the first half");
+    ef_press(B_PLAY);                                     /* (any input closes it: the first is swallowed) */
+    ef_frames(80);
+    ef_press(B_PLAY);
+    ef_frames(4);
+    transport_req = 0; song.playing = 0;
+
+    /* EDIT on ANALOG (T1): EDIT 1, then its partner FLT (K1 CUT = P_E4), then the next page */
+    boot();
+    song.sel = 0;
+    ef_press(B_EDIT);
+    CHECK(!ui.home && ui.page == page_of("EDIT 1") && !esper_half, "EDIT: EDIT 1, first half");
+    v0 = TSEL->p[P_E0];
+    ef_turn(EN_K1, 1);
+    CHECK(TSEL->p[P_E0] != v0, "EDIT 1: K1 its first knob");
+    write_ppm(dir, "ESPER", "edit1");
+    ef_press(B_EDIT);
+    CHECK(ui.page == page_of("EDIT 1") && esper_half == 1u, "EDIT again: the same page, second half");
+    v0 = TSEL->p[P_E4];
+    ef_turn(EN_K1, 4);
+    CHECK(TSEL->p[P_E4] != v0, "second half: K1 the partner's first knob (FLT CUT)");
+    write_ppm(dir, "ESPER", "edit1_half2");
+    ef_press(B_EDIT);
+    CHECK(ui.page != page_of("EDIT 1") && ui.page != page_of("FLT") && !esper_half, "EDIT a third time: the next page");
+    write_ppm(dir, "ESPER", "edit_next");
+
+    /* ENV: ENV, then ENV DEST (a page of four with a partner); another family resets the half */
+    ef_press(B_ENV);
+    CHECK(ui.page == page_of("ENV") && !esper_half, "ENV: first half");
+    ef_press(B_ENV);
+    CHECK(ui.page == page_of("ENV") && esper_half == 1u, "ENV again: ENV DEST's four");
+    ef_press(B_LFO);
+    CHECK(!esper_half, "another page: the first half");
+
+    /* BLADE plays; a SAMPLE and a GRAIN sound from before play their sine, no crash */
+    boot();
+    {
+        static const uint32_t E[3] = {1u, ENGI_SAMPLE, 8u};
+        static const char *const W[3] = {"BLADE sounds", "a SAMPLE sound still sounds (sine)", "a GRAIN sound still sounds (sine)"};
+        uint32_t k;
+        for (k = 0; k < 3u; k++) {
+            track_t *t = &trk[0];
+            song.sel = 0;
+            set_engine_of(t, E[k]);
+            apply_preset_to(t, 0);
+            t->engine = t->eng_req;
+            song.master_q12 = 4096;                            /* (MASTER: the host has no pot) */
+            peak_of(40);
+            trk_note_on(t, 60, 100);
+            CHECK(peak_of(60) > 1000, W[k]);
+            trk_note_off(t, 60);
+            peak_of(200);
+        }
+    }
+
+    printf("esper_fm1_test: %u checks, %u failed; screens in %s/ppm\n", checks, fails, dir);
+    return fails != 0;
+}

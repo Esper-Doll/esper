@@ -59,7 +59,7 @@ SDK_SHA256 = {
 PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_9XY
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
 BOARD_PREFIX = {"fm1": "FM-1_9", "smk37": "SMK-37 Pro_9", "esperfm1": "FM-1_9"}   # identity of a release build: prefix + X + Y
-BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"], "esperfm1": ["-DESPER=1"]}       # the FM-1 build gets no new flag (byte-identical)
+BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"], "esperfm1": ["-DESPER=1", "-DESPER_BLADE=1", "-DESPER_SAMPLES=0"]}       # the FM-1 build gets no new flag (byte-identical)
 BOARD_STEM = {"fm1": "felucca", "smk37": "esper-smk37", "esperfm1": "esper-fm1"}
 ESPER_BOARDS = ("smk37", "esperfm1")   # ESPER (its fonts, samples, no SLICE): on the SMK-37 Pro, or on the FM-1 (esperfm1)
 BOARD_HW = {"fm1": "fm1", "smk37": "smk37", "esperfm1": "fm1"}   # the hardware a build runs on (flash layout, slot)  # package name: STEM.fwsc, STEM-X.Y.fwsc
@@ -121,7 +121,7 @@ def generate():
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],
             [tools / "gen_tables.py", GEN / "felucca_tables.h"],
             [tools / "gen_fm6_patches.py", GEN / "felucca_fm6.h"],
-            [tools / "gen_samples.py", GEN / "felucca_samples.h", *(["--esper"] if BOARD in ESPER_BOARDS else [])],
+            [tools / "gen_samples.py", GEN / "felucca_samples.h", *(["--esper"] if BOARD in ESPER_BOARDS else []), *(["--no-sets"] if BOARD == "esperfm1" else [])],
             [tools / "gen_ghoulbox_art.py", GEN / "ghoulbox_art.h"]]
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]

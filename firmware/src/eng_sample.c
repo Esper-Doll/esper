@@ -44,7 +44,7 @@ static uint32_t pow2_q16(int32_t d16)
 #include "../hal/fm1_xip.h"   /* relative: hostsim includes this file too */
 #define SMP_USER_SLOTS 3
 #define SMP_USER_SIZE 0x14000u
-#if ESPER
+#if BOARD_SMK37
 /* SMK-37 Pro: only USR1 / USR2 have flash (USRFLASH 0xC2000..0xE9FFF, FL_SMP in fm1_flash_map.h); USR3 stays
  * empty: never scanned, its erase / write refused (SMP_USER_HAS). Its offset (0xEA000) is one no flash window
  * accepts. */

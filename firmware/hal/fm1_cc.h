@@ -26,6 +26,11 @@
 #ifndef ESPER_BLADE
 #define ESPER_BLADE BOARD_SMK37
 #endif
+/* ESPER_SAMPLES 0 (the FM-1's ESPER): no SAMPLE sets in flash, so neither SAMPLE nor GRAIN is offered (a sound that has
+ * one plays their sine fallback) */
+#ifndef ESPER_SAMPLES
+#define ESPER_SAMPLES 1
+#endif
 #if BOARD_SMK37 && !defined(SMK_MODEL)
 #define SMK_MODEL "SMK-37 Pro"
 #endif

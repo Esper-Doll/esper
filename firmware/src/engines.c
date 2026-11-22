@@ -159,7 +159,12 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if ESPER_BLADE
     1,                           /* BLADE */
 #endif
-    2, 4, 13, 5, 3, 6, 7, 8, 9,   /* BLADE PHASE SAMPLE VOICE CHOIR SOLMIZED TRIO WHEEL GRAIN PHYS (ESPER: SOLMIZED in LOFI's
+#if ESPER_SAMPLES
+    2, 4, 13, 5, 3, 6, 7, 8, 9,
+#else
+    2, 13, 5, 3, 6, 7, 9,        /* (the FM-1: no SAMPLE, no GRAIN: core.h ESPER_SAMPLES) */
+#endif
+    /* BLADE PHASE SAMPLE VOICE CHOIR SOLMIZED TRIO WHEEL GRAIN PHYS (ESPER: SOLMIZED in LOFI's
                                   * place, TRIO the chip voice) */
 #else
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS (SAMPLE: GHOULBOX 1.1's CC0 sets) */
