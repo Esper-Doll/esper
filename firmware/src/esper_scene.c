@@ -1392,6 +1392,12 @@ static void sc_palette(uint16_t tc)
     sc_pal[SC_HOT] = (uint16_t)((r + (31u - r) * 140u / 256u) << 11 | (g + (63u - g) * 140u / 256u) << 5 | (b + (31u - b) * 140u / 256u));
     sc_pal[SC_WH] = 0xFFFF;
     sc_pal[SC_BK] = 0;
+    if (ux.light) {                               /* ESPER: a light theme (VELLUM): she in its ink, her shadows the
+                                                   * page, the hot things darker (legible on the paper) */
+        sc_pal[SC_WH] = ec.white;
+        sc_pal[SC_BK] = ec.black;
+        sc_pal[SC_HOT] = ux_mix(tc, ec.white, 45);
+    }
 }
 
 /* once a ring frame (esper_draw): the motion stepped on to now, then the scene drawn into sc_buf */
