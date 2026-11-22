@@ -1142,7 +1142,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             shot(nm);
         }
         menu_put(MI_COLOR, 0);
-        result("themes: MENU > COLOR's 6 ESPER themes, each its own frame colour", ok && ec.red == red0 && ESPER_NTHEME == 6u, 0);
+        result("themes: MENU > COLOR's 7 ESPER themes, each its own frame colour", ok && ec.red == red0 && ESPER_NTHEME == 7u, 0);
     }
     {   /* over the top: DRUM-X FOLD to 150 %, the delay's FDBK to 126 % (a runaway, soft-clipped in its loop) */
         char v[8];

@@ -149,9 +149,9 @@ typedef struct { const char *name; uint8_t bg[3], frame[3], text[3], tc[3][3]; }
 static const esper_theme_t ESPER_THEMES[] = {
     {"ESPER", {0, 0, 0}, {255, 32, 32}, {255, 228, 228}, {{255, 43, 214}, {34, 232, 255}, {122, 154, 46}}},
     {"ACID", {0, 0, 0}, {150, 255, 0}, {236, 255, 214}, {{255, 40, 170}, {0, 210, 255}, {255, 140, 0}}},
-    /* (2026-11-21: the rest retired (COBALT AMBER RUST TOXIC ICE MONO), four new: the tracks each in the frame's
-     * complement) HALLOW: violet, the tracks orange, gold and ember */
-    {"HALLOW", {10, 0, 18}, {170, 60, 255}, {242, 228, 255}, {{255, 122, 0}, {255, 196, 36}, {255, 78, 52}}},
+    /* (2026-11-21: the rest retired (COBALT AMBER RUST TOXIC ICE MONO), new ones: the tracks each in the frame's
+     * complement) HALLOW: violet, the tracks absinthe, teal and pink */
+    {"HALLOW", {10, 0, 18}, {170, 60, 255}, {242, 228, 255}, {{170, 255, 90}, {40, 230, 200}, {255, 140, 220}}},
     /* VELLUM: old parchment and black ink (light: the shades are the ink thinned on the page), the tracks inks of a
      * manuscript: oxblood, iron-gall blue, verdigris */
     {"VELLUM", {232, 216, 176}, {30, 20, 12}, {22, 14, 8}, {{150, 22, 18}, {26, 48, 120}, {36, 100, 70}}},
@@ -159,6 +159,8 @@ static const esper_theme_t ESPER_THEMES[] = {
     {"BLOSSOM", {22, 2, 14}, {255, 40, 160}, {255, 220, 238}, {{208, 178, 255}, {166, 214, 255}, {168, 246, 210}}},
     /* BONE: black and white, white lines; the tracks white, silver, ash */
     {"BONE", {0, 0, 0}, {255, 255, 255}, {255, 255, 255}, {{255, 255, 255}, {178, 178, 178}, {116, 116, 116}}},
+    /* CATHEDRAL: gold leaf on black, the tracks stained glass: ruby, sapphire, emerald */
+    {"CATHEDRAL", {0, 0, 0}, {232, 182, 60}, {255, 242, 214}, {{230, 30, 64}, {50, 100, 255}, {30, 200, 110}}},
 };
 #define ESPER_NTHEME ((uint32_t)(sizeof ESPER_THEMES / sizeof ESPER_THEMES[0]))
 _Static_assert(ESPER_NTHEME <= UI_NPALETTES, "a theme index is a stored palette index");
