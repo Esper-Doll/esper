@@ -582,14 +582,18 @@ static const uint8_t SC_VOW[6][3] = {{14, 9, 0}, {18, 4, 1}, {17, 2, 1}, {10, 10
 #define SC_MY 21
 static void sc_mouth(int32_t w, int32_t h, int teeth, int glow)   /* w, h Q8 */
 {
-    int32_t rx = w / 2, ry = h / 2, up = ry + Q(2), dn = ry + Q(3), orx = rx + Q(2), y, x, hx;
-    uint32_t lip = glow ? SC_R3 : SC_R2;
-    for (y = -sc_ceil(up); y <= sc_ceil(dn); y++) {
-        int32_t o = y < 0 ? up : dn, in = o * o - y * 256 * y * 256;
-        hx = in > 0 ? orx * (int32_t)sc_isqrt((uint32_t)in) / o : 0;
+    int32_t rx = w / 2, ry = h / 2, up = ry + Q(3), dn = ry + Q(4), orx = rx + Q(2), y, x, hx;   /* (lips fuller) */
+    uint32_t lip = glow ? SC_R3 : SC_R2, edge = glow ? SC_R2 : SC_R1;
+    for (y = -sc_ceil(up); y <= sc_ceil(dn); y++) {   /* (pointed at the corners: the width falls straight off the
+                                                       * middle line, then rounds; its ends a shade darker) */
+        int32_t o = y < 0 ? up : dn, u = (y < 0 ? -y : y) * 65536 / (o ? o : 1);
+        hx = u >= 256 ? 0 : orx * (256 - (110 * u >> 8) - (146 * u * u >> 16)) >> 8;
+        if (hx <= 0)
+            continue;
         for (x = -sc_rd(hx); x <= sc_rd(hx); x++)
             sc_px(SC_MX + x, SC_MY + y, lip);
     }
+    sc_px(SC_MX - sc_rd(orx) - 1, SC_MY, lip), sc_px(SC_MX + sc_rd(orx) + 1, SC_MY, lip);   /* (the corners' points) */
     sc_px(SC_MX, SC_MY - sc_rd(up), SC_BG), sc_px(SC_MX, SC_MY - sc_rd(up) + 1, lip);
     sc_px(SC_MX - 3, SC_MY - sc_rd(up) - 1, lip), sc_px(SC_MX + 3, SC_MY - sc_rd(up) - 1, lip);
     if (h < Q(0.8)) {
@@ -609,8 +613,9 @@ static void sc_mouth(int32_t w, int32_t h, int teeth, int glow)   /* w, h Q8 */
             for (x = -2; x <= 2; x++)
                 sc_px(SC_MX + x, SC_MY + ry / 256 - 1, SC_R2);
     }
-    for (x = -2; x <= 2; x++)
-        sc_px(SC_MX + x, SC_MY + sc_rd(ry) + 2, SC_HOT);
+    for (x = -2; x <= 2; x++)                     /* the bottom lip's shine, its crevice in the middle */
+        sc_px(SC_MX + x, SC_MY + sc_rd(ry) + 2, x ? SC_HOT : edge);
+    sc_px(SC_MX, SC_MY + sc_rd(ry) + 3, edge);
     sc_px(SC_MX - 1, SC_MY - sc_rd(ry) - 1, SC_HOT), sc_px(SC_MX + 2, SC_MY - sc_rd(ry) - 1, SC_HOT);
 }
 static sc_pt sc_stand(int32_t hx, int32_t d, sc_pt h1, sc_pt h2, int32_t lean, int wince);   /* (below) */
@@ -647,9 +652,17 @@ static void sc_vox(uint32_t now)
     sc_candle(29, 36, now), sc_candle(51, 36, now), sc_candle(3, 44, now);
     if (sc_vox_stand) {                           /* CHOIR: she stands before it and sways while it sings, a hand
                                                    * lifted to the mouth */
-        int32_t sw = singing ? esper_sin((int32_t)(now * 9u / 50u % 360u)) : 0, hx = 15 + sw / 200;
-        sc_pt h1 = P(hx + 3, 27), h2 = singing ? P(hx + 6 + sw / 128, 20 + sw / 256) : P(hx + 3, 28);
-        sc_head_out(sc_stand(hx, 1, h1, h2, 3 + sw * 5 / 256, 0));
+        int32_t sw = singing ? esper_sin((int32_t)(now * 9u / 50u % 360u)) : 0;   /* (Q8: +-1 px) */
+        sc_fig_t g;                               /* (a doll's stance: feet together, the arms down and a little out
+                                                   * from the dress; the sway in her head and shoulders) */
+        g.h = P(16, 20), g.h.x += sw * 2;
+        g.n = P(16, 24), g.n.x += sw;
+        g.hip = P(16, 33);
+        g.kl = P(15, 39), g.kr = P(17, 39), g.fl = P(15, 43), g.fr = P(17, 43);
+        g.el = P(13, 28), g.el.x += sw, g.hl = P(12, 32), g.hl.x += sw / 2;
+        g.er = P(19, 28), g.er.x += sw, g.hr = P(20, 32), g.hr.x += sw / 2;
+        g.eye = 1;
+        sc_head_out(sc_girl(&g, 1));
         return;
     }
     tr = sc.s < Q(0.1) ? (int32_t)((now / 90u) & 1u) : 0;
