@@ -674,6 +674,8 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         e->render(t, v, spread_on > v->side ? spread_buf : out, n, &m);   /* (SPREAD: the left ones) */
         nr++;
     }
+    if (e->post)                                        /* the engine's work on the whole part (BLADE: its amp) */
+        e->post(t, out, spread_on ? spread_buf : 0, n);
     if (spread_on)
         spread_sum(out);                                /* out: every voice; spread_buf: the left ones */
     if (fade) {

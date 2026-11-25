@@ -273,6 +273,10 @@ typedef struct {                 /* an engine (engines.c ENGINES[]; the eng_*.c 
      * in, 0 = none: a part plays one engine at a time, so they share one region; on a switch to the engine
      * (after the old one's fade) the region is zeroed when another engine had it (eng_mem_claim; Felucca 1.5) */
     uint16_t mem;
+    /* optional (0 = none): once per block and part, after its voices: the part's block (out, the voices summed) as
+     * the engine would have it; `side` SPREAD's left voices (else 0): the engine may take them into out, zeroing
+     * them (ESPER: BLADE's one amp for the part) */
+    void (*post)(struct track *t, int32_t *out, int32_t *side, uint32_t n);
 } engine_t;
 
 /* ------------------------------------------------- tracks, the song --- */

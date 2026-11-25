@@ -1040,7 +1040,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             }
         if (ok && !(n == 5u && pitches > 1u))
             ok = 0, snprintf(why, sizeof why, "MOTION 70: notes %u pitches %u", n, pitches);
-        web_smk_knob(3, 1), run_ms(30);                 /* K4: LANE 3RD; K1: its HITS 3, K2: STEPS 6 (16 against 6: 48) */
+        web_smk_knob(3, 1), run_ms(30);                 /* K4: LANE 3RD; K1: its HITS 3, K2: STEPS 6 (16 against 6: 16, the third cycling in it) */
         for (i = 0; i < 3u; i++) web_smk_knob(0, 1), run_ms(30);
         for (i = 0; i < 10u; i++) web_smk_knob(1, -1), run_ms(30);
         {
@@ -1053,7 +1053,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                         tin &= (SCALE_MASK[e->scale] >> ((t->step[i].note[j] + 120u - e->root) % 12u)) & 1u;
             }
             shot("17b_euclid_lanes");
-            if (ok && !(e->lane == 1u && e->hits[1] == 3u && e->steps[1] == 6u && len == 48u && mel == 15u && thr == 24u &&
+            if (ok && !(e->lane == 1u && e->hits[1] == 3u && e->steps[1] == 6u && len == 16u && mel == 5u && thr == 8u &&
                         tin && t->step[0].n >= 1u))
                 ok = 0, snprintf(why, sizeof why, "LANE 3RD 3/6: lane %u hits %u steps %u len %u melody %u thirds %u (both %u) "
                                  "in key %u", e->lane, e->hits[1], e->steps[1], len, mel, thr, both, tin);
@@ -1082,7 +1082,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         if (ok)
             snprintf(why, sizeof why, "the key %s (%s)", ttl, sub);
         result("EUCLID on a melodic track: HITS exactly the notes, in the key; MOTION 0 one pitch; LANE 3RD its own euclid "
-               "(16 against 6: 48 steps); your notes kept; HITS 0 the sequence back", ok, why);
+               "(16 against 6: MELODY's 16 steps, the third cycling in it); your notes kept; HITS 0 the sequence back", ok, why);
         go_home();
     }
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */

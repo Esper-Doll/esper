@@ -20,6 +20,9 @@ static union {
     uint64_t align;
     uint8_t b[ENG_MEM_PART];
 } eng_mem[NPART] __attribute__((section(".pool")));
+/* the step the sequencer strikes now, + 1 (seq.c seq_step, around its note-ons), 0: a key, an arp, MIDI. ESPER (2026-11-23):
+ * BLADE strums an even step down, an odd one up, as a strumming hand moves */
+static uint32_t seq_strike;
 static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in the region, 0 = none (zeros) */
 #define ENG_MEM(p) ((void *)eng_mem[p].b)  /* part p's region (p < NPART) */
 #define ENG_MEM_FITS(name, size) _Static_assert((size) <= ENG_MEM_PART, name " state over ENG_MEM_PART")
