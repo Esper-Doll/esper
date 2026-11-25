@@ -647,13 +647,17 @@ static const page_t PAGES[] = {
     {"ARP", FAM_ARP, SC_TRACK, GR_ARP, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}},
     {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}},
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
+#if BOARD_SMK37
+    /* ESPER (2026-11-25): a track's sequencer, STEP (QUILL) or EUCLID (WHEEL), whichever it has (ui.c esq_wheel; SEQ
+     * tapped on it turns it to the other): first in the family */
+    {"EUCLID", FAM_SEQ, SC_TRACK, GR_EUC, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"EUCLID 2", FAM_SEQ, SC_TRACK, GR_EUC2, {0xFF, 0xFF, 0xFF, 0xFF}},
+#endif
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
 #if BOARD_SMK37
     /* ESPER: the generative pages, after JIANT's (esper_gen.c): MUTATE, every track's; EUCLID, the drum track's */
     {"MUTATE", FAM_SEQ, SC_TRACK, GR_MUT, {0xFF, 0xFF, 0xFF, 0xFF}},
-    {"EUCLID", FAM_SEQ, SC_TRACK, GR_EUC, {0xFF, 0xFF, 0xFF, 0xFF}},
-    {"EUCLID 2", FAM_SEQ, SC_TRACK, GR_EUC2, {0xFF, 0xFF, 0xFF, 0xFF}},
 #endif
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
@@ -681,6 +685,10 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     }
     if (pg->graph == GR_MOD)                          /* SRC DST AMT of the slot shown */
         id += 3u * mod_ui_slot;
+#if BOARD_SMK37
+    if (id >= P_E0 && id <= P_E7 && ENGINES[TSEL->eng_req % NENGINES]->knobs)   /* ESPER: the engine's knob order */
+        id = P_E0 + ENGINES[TSEL->eng_req % NENGINES]->knobs[(id - P_E0) & 7u];
+#endif
     *valp = &TSEL->p[id];
 #if BOARD_SMK37
     if (pg->fam == FAM_EDIT && pg->id[0] == P_E7 && (id == P_ED_FLT || id == P_LD_FLT)) {   /* ESPER: ANALOG's FILTER

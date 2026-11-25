@@ -263,6 +263,7 @@ static const preset_t NOISE_PRESETS[] = {
 
 static const engine_t ENG_NOISE = {
     .name = "NOISE",
+    .knobs = (const uint8_t[8]){0, 1, 5, 4, 2, 3, 7, 6},   /* (ESPER: K1..K8's order, core.h) */
     .page_title = {"SRC", "MOVE"},
     .edit = {
         {"MODE", F_ENUM, 0, 3, 0, N_NOISE_MODE, 0},

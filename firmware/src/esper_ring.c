@@ -277,6 +277,7 @@ static uint32_t esper_mixer(void)
         ;
     return i;
 }
+static void esper_step_lo(void);
 static void esper_collect(void)                 /* esper_k[0..7] from draw_columns, the page's and its partner's */
 {
     uint32_t i, p, page = ui.page, home = ui.home;
@@ -300,7 +301,8 @@ static void esper_collect(void)                 /* esper_k[0..7] from draw_colum
     } else if ((p = esper_pair(page)) != ESPER_NONE && !(p & ESPER_SECOND) && page_visible(p)) {
         ui.page = (uint8_t)p;
         draw_columns();
-    }
+    } else if (!ui.menu && !page_over && cur_page()->scope == SC_STEP && !lock_held())
+        esper_step_lo();                         /* (SEQ > STEP: K5..K8 the step's own) */
     ui.page = (uint8_t)page;
     ui.home = (uint8_t)home;
     esper_cap = 0;
@@ -328,7 +330,7 @@ static int esper_ring_page(void)                 /* the pages the ring draws (th
         return 0;
     pg = cur_page();
     if (pg->scope == SC_STEP)
-        return 0;
+        return 1;                                /* (SEQ > STEP: QUILL, on the sequencer's screen) */
     switch (pg->graph) {
     case GR_NONE: case GR_ADSR: case GR_LFO: case GR_FX: case GR_SCALE: case GR_CHORD: case GR_ARP: case GR_SLCR:
     case GR_TRK:
@@ -533,29 +535,55 @@ static void esper_window(uint16_t tc, uint32_t hot)
     }
 }
 
-/* ------------------------------------------------------ EUCLID's screen --- */
-/* ESPER (2026-11-21, draft 2, after JIANT's EUCLID screen): the EUCLID pages (esper_gen.c) leave the ring of knobs. The
- * pattern fills the screen: DRUM-X eight concentric rings, a lane each (the kick outside, the bell inside), solid and
- * faint, its hits beads on it: the lane picked bright (ALL: every lane), the rest dim; accents larger, ghosts hollow,
- * ratchets a second bead outward. Melodic: one ring of the steps, the notes set in by their pitch, joined in order.
- * A tick for each step round them (a long one each beat), the playhead going round while it plays, the step it is on
- * white. In the middle a small rose: the lane or the key and where it came from, or the knob turning. In the top
- * corners the lanes as JIANT lists them, each its HITS / STEPS (the picked one in the track's colour); under the rings
- * VARY's turns (A A' A'' B, the playing one lit) and the variation. The knobs as two rows of four cards at the foot, as
- * the knobs sit (EUCLID over MODES): the name, the value, a bar of it; the one turning filled */
-#define EU_CY 101                                /* the rings' centre (x: E_CX) */
-#define EU_RMAX 82                               /* the outermost lane */
-#define EU_RSTEP 8                               /* .. and the next ones in */
-#define EU_TICK (EU_RMAX + 3)
-#define EU_ROSE 20
+/* --------------------------------------------------------- SEQ's screen --- */
+/* ESPER (2026-11-25, draft 3; draft 2 2026-11-21 after JIANT's EUCLID screen): the sequencer, one screen for both of a
+ * track's: SEQ > STEP (QUILL: its steps, played in from the keys or set by hand, GHOULBOX's sequencer) and SEQ > EUCLID
+ * (WHEEL: EUCLID writes them; esper_gen.c). SEQ tapped on it turns the track from one to the other (ui.c esq_wheel).
+ *   - the knobs as two rows of four cards at the foot (K1..K4 over K5..K8): the name, the value, a bar of it; the one
+ *     turning filled;
+ *   - above them, right of centre, the circle in the ring's dress: the rim the frame colour, its echo dotted, a stud on
+ *     each eighth, the lanes' circles faint inside, eight sharp points over them (the rim to the rose); a tick each step (a long one each beat), the playhead going round. In it
+ *     the lanes, dotted rings (the picked one solid): DRUM-X eight (the kick outside, the bell inside), its hits beads
+ *     (the picked lane bright, ALL: all, the rest dim; accents larger, ghosts hollow, ratchets a bead outward);
+ *     melodic EUCLID four (the melody outside, its 3rd 5th 7th inward), the picked one's figure drawn; QUILL (and a
+ *     melodic EUCLID not on yet) the steps on the outer ring, each note set in by its pitch (higher further out),
+ *     joined in order, the held steps trailing along the ring, the step edited ringed (red: recording);
+ *   - round the rim the other tracks, an orbit each in its colour: their hits, a dot, bright and larger where one lands
+ *     with one of this track's (where their sequences meet); the key top right (T2 T3 T4; muted dark);
+ *   - the window's rose in the middle: QUILL or WHEEL and the length (REC: recording), or the knob turning;
+ *   - on the left a small gabled window, the track's scene in it (esper_scene.c: the Toiler at her instrument); under it
+ *     the lanes as JIANT lists them (HITS / STEPS; QUILL DRUM: each lane's hits), the key and where it came from, or
+ *     QUILL's KEYS and STEP; a BLADE track's progression in numerals, the chord playing lit; bottom left the
+ *     variation, bottom right VARY's turns (A A' A'' B, the playing one lit) */
+#define EU_CX 156                                /* the circle's centre */
+#define EU_CY 99
+#define EU_ECHO 82                               /* the rim's echo, dotted */
+#define EU_ORB 70                                /* the other tracks' orbits: 70 74 78 */
+#define EU_RIM 66
+#define EU_TICK 63
+#define EU_RMAX 59                               /* the outermost lane */
+#define EU_RSTEP 5                               /* .. DRUM-X's next ones in */
+#define EU_MSTEP 11                              /* .. melodic */
+#define EU_ROSE 18
 #define EU_CARD_Y 186                            /* the cards' first row (two rows of 27 px) */
+#define EU_SX 5                                  /* the scene's window: its corner */
+#define EU_SY 30
+#define EU_LX 73                                 /* the left column's right edge */
 static const char *const EU_LANE_AB[NLANE] = {"BD", "SD", "CP", "CH", "OH", "TM", "RS", "CB"};
 static int32_t eu_lane_r(uint32_t l) { return EU_RMAX - (int32_t)l * EU_RSTEP; }
-static int32_t eu_mlane_r(uint32_t l) { return EU_RMAX - (int32_t)l * 16; }   /* (melodic: four lanes, wider apart) */
+static int32_t eu_mlane_r(uint32_t l) { return EU_RMAX - (int32_t)l * EU_MSTEP; }
+static void eu_at_a(int32_t a, int32_t r, int32_t *x, int32_t *y)   /* a degrees from 12 o'clock on a circle of r */
+{
+    *x = EU_CX + esper_cos(a - 90) * r / 256, *y = EU_CY + esper_sin(a - 90) * r / 256;
+}
 static void eu_at(uint32_t i, uint32_t len, int32_t r, int32_t *x, int32_t *y)   /* step i of len on a circle of r */
 {
-    int32_t a = (int32_t)(i * 360u / len) - 90;
-    *x = E_CX + esper_cos(a) * r / 256, *y = EU_CY + esper_sin(a) * r / 256;
+    eu_at_a((int32_t)(i * 360u / len), r, x, y);
+}
+static uint8_t eu_star = 0;                      /* (the star over the lanes' circles; 0: the circles alone) */
+static int esq_on(void)                          /* the sequencer's screen: SEQ > STEP, EUCLID, EUCLID 2 */
+{
+    return !ui.home && !ui.menu && !page_over && (eu_page() || cur_page()->scope == SC_STEP);
 }
 static void eu_cards(uint16_t tc, uint32_t hot)  /* the knobs: K1..K4 over K5..K8 */
 {
@@ -583,36 +611,138 @@ static void eu_cards(uint16_t tc, uint32_t hot)  /* the knobs: K1..K4 over K5..K
             cv_rect(cx - 20, y + 25, w, 1, on ? E_BLACK : tc);
     }
 }
-static void esper_euclid(uint16_t tc, uint32_t hot)
+static void eu_window(void)                      /* the scene's little window, gabled, a small rose in the gable */
+{
+    int32_t x, y, x0 = EU_SX - 2, x1 = EU_SX + SC_W + 1, y0 = EU_SY - 2, y1 = EU_SY + SC_H + 1, ax = (x0 + x1) / 2,
+            ay = y0 - 12;
+    uint16_t st = sc_pulse ? E_WHITE : ec.rose1;
+    cv_rect(EU_SX, EU_SY, SC_W, SC_H, sc_pal[SC_BG]);
+    esper_scene_blit_at(EU_SX, EU_SY);
+    cv_line(x0, y0, x0, y1, E_RED), cv_line(x1, y0, x1, y1, E_RED), cv_line(x0, y1, x1, y1, E_RED);
+    cv_line(x0, y0, x1, y0, E_RED);                      /* the transom; the gable over it */
+    cv_line(x0, y0, x0 + 8, y0 - 6, E_RED), cv_line(x0 + 8, y0 - 6, ax, ay, E_RED);
+    cv_line(x1, y0, x1 - 8, y0 - 6, E_RED), cv_line(x1 - 8, y0 - 6, ax, ay, E_RED);
+    for (y = y0 + 1; y <= y1 + 2; y += 3)                /* the echo, dotted, 2 px out */
+        cv_pset(x0 - 2, y, E_DARK), cv_pset(x1 + 2, y, E_DARK);
+    for (x = x0 - 2; x <= x1 + 2; x += 3)
+        cv_pset(x, y1 + 2, E_DARK);
+    esper_circ(ax, y0 - 5, 4, ec.rose1, 1);
+    cv_pset(ax, y0 - 5, st);
+    cv_pset(x0, y0, st), cv_pset(x1, y0, st), cv_pset(x0, y1, st), cv_pset(x1, y1, st), cv_pset(ax, ay - 1, st);
+}
+static void eu_orbits(const track_t *t, uint32_t len)   /* the other tracks round the rim, bright where they meet it */
+{
+    uint32_t k, o = 0, i, j, sel = song.sel % NTRK;
+    int32_t x, y;
+    char b[4];
+    for (k = 0; k < NTRK; k++) {
+        const track_t *u = &trk[k];
+        uint32_t ln = (uint32_t)clamp(u->p[P_SLEN], 1, NSTEP), mute = u->p[P_MUTE] != 0;
+        uint16_t c = mute ? E_DARK : esper_tcol(k), cd = esper_dim(c, mute ? 200u : 110u);
+        int32_t r = EU_ORB + (int32_t)o * 4;
+        if (k == sel)
+            continue;
+        b[0] = 'T', b[1] = (char)('1' + k), b[2] = 0;
+        cv_text_r(238, 15 + (int32_t)o * 10, &AF_S, b, c, E_BLACK);
+        o++;
+        for (i = 0; i < ln; i++) {
+            uint32_t a = i * 360u / ln, with = 0;
+            if (!step_on(&u->step[i]))
+                continue;
+            for (j = 0; j < len && !with; j++)
+                with = j * 360u / len == a && step_on(&t->step[j]);
+            eu_at_a((int32_t)a, r, &x, &y);
+            if (with && !mute)
+                esper_disc(x, y, 1, c);
+            else
+                cv_pset(x, y, cd);
+        }
+    }
+}
+/* a BLADE progression's chord as a numeral: its root above the tonic, minor and diminished in lower case ("bVII",
+ * "vi", "iio", "V7") */
+static void eu_numeral(char *b, uint32_t c)
+{
+    static const char *const R[12] = {"I", "bII", "II", "bIII", "III", "IV", "bV", "V", "bVI", "VI", "bVII", "VII"};
+    uint32_t q = c & 7u, n, low = q == BQ_MIN || q == BQ_MIN7 || q == BQ_DIM;
+    str_cpy(b, R[(c >> 3) % 12u], 6);
+    for (n = 0; b[n] && low; n++)
+        if (b[n] == 'I' || b[n] == 'V')
+            b[n] = (char)(b[n] + 32);
+    str_cpy(b + str_len(b), q == BQ_DIM ? "o" : q == BQ_DOM7 || q == BQ_MIN7 || q == BQ_MAJ7 ? "7" :
+                                                q == BQ_SUS4 || q == BQ_SUS2 ? "s" : "", 2);
+}
+static void eu_prog(const track_t *t, int32_t y, uint16_t tc)   /* a BLADE track's progression, the chord playing lit */
+{
+    const bl_prog_t *G;
+    const bl_t *B;
+    uint32_t k, ti = (uint32_t)(t - trk) % NTRK, now;
+    int32_t x = 2;
+    char b[8];
+    if (t->eng_req % NENGINES != ENGI_DIGITAL || !eng_mem_is(t, ENGI_DIGITAL))
+        return;
+    B = (const bl_t *)ENG_MEM(t - trk);
+    if (bl_wheel[ti]) {                                  /* (WHEEL: the chords it wrote, the one at the playhead) */
+        uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP);
+        if (!(G = eu_gprog(t)))
+            return;
+        now = eu_gch[ti][song.playing ? t->seq_idx % len : 0u];
+    } else if (!(G = bl_prog(t)))
+        return;
+    else
+        now = B->pidx;
+    for (k = 0; k < G->n; k++) {
+        int32_t w;
+        eu_numeral(b, G->c[k]);
+        w = text_w(&AF_S, b);
+        if (x + w > EU_LX)
+            break;
+        cv_text(x, y, &AF_S, b, k == now ? tc : E_MID);
+        x += w + 3;
+    }
+}
+static void esper_seq(uint16_t tc, uint32_t hot)
 {
     const track_t *t = TSEL;
     const eu_t *e = &eu[song.sel % NTRK];
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), i, l, drum = (uint32_t)drum_track(t), ph = t->seq_idx % len;
+    uint32_t quill = cur_page()->scope == SC_STEP, rec = (song.rec >> (song.sel % NTRK)) & 1u, cur = ui.cursor % len;
     int playing = song.playing;
     int32_t x, y, x0 = 0, y0 = 0, xf = 0, yf = 0, lo = 127, hi = 0;
-    uint16_t dimc = esper_dim(tc, 70u), midc = esper_dim(tc, 150u), ringc = esper_dim(tc, 62u);
+    uint16_t dimc = esper_dim(tc, 70u), midc = esper_dim(tc, 150u), st = sc_pulse ? E_WHITE : ec.rose1;
     char b[20];
+    esper_circ(EU_CX, EU_CY, EU_ECHO, E_DARK, 1);        /* the rim's echo */
+    eu_orbits(t, len);
+    for (l = 0; l < (drum ? (uint32_t)NLANE : (uint32_t)EU_NML); l++)   /* the lanes' circles, faint, solid */
+        esper_circ(EU_CX, EU_CY, drum ? eu_lane_r(l) : eu_mlane_r(l), esper_dim(E_RED, 46u), 0);
+    for (i = 0; i < 8u && eu_star; i++) {                /* the star: eight sharp points, the rim to the rose */
+        int32_t xa, ya, xb, yb;
+        eu_at_a((int32_t)i * 45, EU_RIM - 1, &x, &y);
+        eu_at_a((int32_t)i * 45 - 22, EU_ROSE + 2, &xa, &ya), eu_at_a((int32_t)i * 45 + 22, EU_ROSE + 2, &xb, &yb);
+        cv_line(xa, ya, x, y, esper_dim(E_STAR1, 170u)), cv_line(xb, yb, x, y, esper_dim(E_STAR1, 170u));
+    }
     for (i = 0; i < len; i++) {                          /* the steps' ticks, a long one each beat */
         eu_at(i, len, EU_TICK, &x, &y);
         cv_pset(x, y, i % 4u ? E_RIP2 : E_MID);
         if (!(i % 4u)) {
-            eu_at(i, len, EU_TICK + 2, &x, &y);
+            eu_at(i, len, EU_TICK - 1, &x, &y);
             cv_pset(x, y, E_MID);
         }
     }
     if (playing) {                                       /* the playhead */
-        eu_at(ph, len, EU_ROSE + 2, &x0, &y0);
-        eu_at(ph, len, EU_TICK + 2, &x, &y);
-        cv_line(x0, y0, x, y, E_RIP2);
+        eu_at(ph, len, EU_ROSE + 3, &x0, &y0);
+        eu_at(ph, len, EU_TICK, &x, &y);
+        cv_line(x0, y0, x, y, E_RIP1);
+        eu_at(ph, len, EU_ECHO, &x, &y);
+        esper_disc(x, y, 1, E_WHITE);
     }
     if (drum) {
-        for (l = 0; l < NLANE; l++) {                    /* the lanes' rings, solid; the picked one brighter */
-            uint32_t pick = e->lane == l + 1u;
-            esper_circ(E_CX, EU_CY, eu_lane_r(l), pick ? midc : ringc, 0);
-        }
-        if (e->lane) {                                   /* the picked lane's figure (an euclid is a regular one) */
+        uint32_t pick = quill ? ui.lane % NLANE + 1u : e->lane;   /* (QUILL: STEP's lane) */
+        if (pick)                                        /* the picked lane's ring, in the track's colour */
+            esper_circ(EU_CX, EU_CY, eu_lane_r(pick - 1u), midc, 0);
+        if (pick && !quill) {                            /* the picked lane's figure (an euclid is a regular one) */
             uint32_t n = 0;
-            l = e->lane - 1u;
+            l = pick - 1u;
             for (i = 0; i < len; i++)
                 if (t->step[i].time == ST_NOTE && ((t->step[i].hit >> l) & 1u) && t->step[i].vel >= 64u) {
                     eu_at(i, len, eu_lane_r(l), &x, &y);
@@ -628,43 +758,43 @@ static void esper_euclid(uint16_t tc, uint32_t hot)
         for (l = 0; l < NLANE; l++)                      /* the beads */
             for (i = 0; i < len; i++) {
                 const step_t *s = &t->step[i];
-                uint32_t lit = !e->lane || e->lane == l + 1u, acc = (s->acc >> l) & 1u, cur = playing && i == ph;
+                uint32_t lit = !pick || quill || pick == l + 1u, acc = (s->acc >> l) & 1u, now = playing && i == ph;
                 uint16_t c;
                 if (s->time != ST_NOTE || !((s->hit >> l) & 1u))
                     continue;
                 eu_at(i, len, eu_lane_r(l), &x, &y);
-                c = cur ? E_WHITE : !lit ? dimc : acc ? ec.rose1 : tc;
-                if (s->vel < 64u)                        /* a ghost: hollow */
-                    esper_circ(x, y, 2, cur ? E_WHITE : midc, 0);
+                c = now ? E_WHITE : !lit ? dimc : acc ? ec.rose1 : tc;
+                if (s->vel && s->vel < 64u)              /* a ghost: hollow */
+                    esper_circ(x, y, 2, now ? E_WHITE : midc, 0);
                 else
-                    esper_disc(x, y, !lit ? 1 : acc ? 3 : 2, c);
+                    esper_disc(x, y, !lit ? 1 : acc ? 2 : 1, c);
                 if (step_ratchet(s) > 1u && lit) {       /* a ratchet: a bead more, outward */
-                    eu_at(i, len, eu_lane_r(l) + 4, &x, &y);
-                    esper_disc(x, y, 1, cur ? E_WHITE : midc);
+                    eu_at(i, len, eu_lane_r(l) + 3, &x, &y);
+                    cv_pset(x, y, now ? E_WHITE : midc);
                 }
             }
-        for (l = 0; l < NLANE; l++) {                    /* the lanes, as JIANT lists them: HITS / STEPS */
-            uint32_t pick = e->lane == l + 1u, drv = (e->drv >> l) & 1u;
-            uint16_t c = pick ? tc : drv ? E_RED : E_DARK;
-            str_cpy(b, EU_LANE_AB[l], 4);
-            str_cpy(b + 2, " ", 2);
-            fmt_int(b + 3, e->hits[l]);
-            str_cpy(b + str_len(b), "/", 2);
-            fmt_int(b + str_len(b), e->steps[l]);
-            if (l < 4u)
-                cv_text(2, 16 + (int32_t)l * 12, &AF_S, b, c);
-            else
-                cv_text_r(238, 16 + (int32_t)(l - 4u) * 12, &AF_S, b, c, E_BLACK);
+        for (l = 0; l < NLANE; l++) {                    /* the lanes: WHEEL HITS / STEPS, QUILL the hits in the lane */
+            uint32_t on = pick == l + 1u, drv = (e->drv >> l) & 1u, n = 0;
+            int32_t yy = 80 + (int32_t)l * 10;
+            if (quill) {
+                for (i = 0; i < len; i++)
+                    n += t->step[i].time == ST_NOTE && ((t->step[i].hit >> l) & 1u);
+                fmt_int(b, (int32_t)n);
+            } else {
+                fmt_int(b, e->hits[l]);
+                str_cpy(b + str_len(b), "/", 2);
+                fmt_int(b + str_len(b), e->steps[l]);
+            }
+            cv_text(2, yy, &AF_S, EU_LANE_AB[l], on ? tc : quill || drv ? E_RED : E_DARK);
+            cv_text_r(EU_LX, yy, &AF_S, b, on ? tc : E_MID, E_BLACK);
         }
-    } else if (e->lane % EU_NML || e->hits[1] || e->hits[2] || e->hits[3]) {
+    } else if (!quill && (e->lane % EU_NML || e->hits[1] || e->hits[2] || e->hits[3] || (eu_guitar(t) && e->on))) {
         /* melodic, its lanes (ESPER 2026-11-22): MELODY outermost, then the 3RD, 5TH, 7TH inward, as DRUM-X's rings; the
          * picked lane brighter, its figure drawn; the melody's held steps trailing along its ring */
-        static const char *const ABK[EU_NML] = {"MEL", "3RD", "5TH", "7TH"}, *const ABG[EU_NML] = {"RIF", "CHG", "ACC", "HAM"};
-        const char *const *AB = eu_guitar(TSEL) ? ABG : ABK;   /* (a BLADE track: the guitar's lanes) */
+        const char *const *AB = eu_lane_names(t);
         const uint8_t *lmk = eu_lm[song.sel % NTRK];
         uint32_t pl = e->lane % EU_NML, n = 0;
-        for (l = 0; l < EU_NML; l++)
-            esper_circ(E_CX, EU_CY, eu_mlane_r(l), pl == l ? midc : ringc, 0);
+        esper_circ(EU_CX, EU_CY, eu_mlane_r(pl), midc, 0);   /* (the picked lane's ring) */
         for (i = 0; i < len; i++)                        /* (the picked lane's figure) */
             if ((lmk[i] >> pl) & 1u) {
                 eu_at(i, len, eu_mlane_r(pl), &x, &y);
@@ -677,7 +807,7 @@ static void esper_euclid(uint16_t tc, uint32_t hot)
         if (n > 2)
             cv_line(x0, y0, xf, yf, dimc);
         for (i = 0; i < len; i++) {
-            uint32_t cur = playing && i == ph;
+            uint32_t now = playing && i == ph;
             if (t->step[i].time == ST_TIE) {             /* (held) */
                 eu_at(i, len, eu_mlane_r(0), &x, &y);
                 cv_pset(x, y, midc);
@@ -685,35 +815,35 @@ static void esper_euclid(uint16_t tc, uint32_t hot)
             for (l = 0; l < EU_NML; l++)
                 if ((lmk[i] >> l) & 1u) {
                     eu_at(i, len, eu_mlane_r(l), &x, &y);
-                    esper_disc(x, y, pl == l ? 3 : 2, cur ? E_WHITE : pl == l ? tc : midc);
+                    esper_disc(x, y, pl == l ? 3 : 2, now ? E_WHITE : pl == l ? tc : midc);
                 }
         }
         for (l = 0; l < EU_NML; l++) {                   /* the lanes: HITS / STEPS (DRONE) */
-            str_cpy(b, AB[l], 4);
-            str_cpy(b + 3, " ", 2);
+            int32_t yy = 84 + (int32_t)l * 12;
             if (e->hits[l] > e->steps[l])
-                str_cpy(b + 4, "DRONE", 6);
+                str_cpy(b, "DRONE", 8);
+            else if (l == 1u && !e->hits[1] && eu_guitar(t))
+                str_cpy(b, "BAR", 8);                    /* (BLADE's CHORD: a chord a bar) */
             else {
-                fmt_int(b + 4, e->hits[l]);
+                fmt_int(b, e->hits[l]);
                 str_cpy(b + str_len(b), "/", 2);
                 fmt_int(b + str_len(b), e->steps[l]);
             }
-            cv_text(2, 16 + (int32_t)l * 12, &AF_S, b, pl == l ? tc : e->hits[l] ? E_RED : E_DARK);
+            cv_text(2, yy, &AF_S, AB[l], pl == l ? tc : e->hits[l] ? E_RED : E_DARK);
+            cv_text_r(EU_LX, yy, &AF_S, b, pl == l ? tc : E_MID, E_BLACK);
         }
-    } else {
-        esper_circ(E_CX, EU_CY, EU_RMAX, ringc, 0);
-        esper_circ(E_CX, EU_CY, EU_ROSE + 6, ringc, 1);
+    } else {                                             /* QUILL (or EUCLID not on yet): the steps, by their pitch */
         for (i = 0; i < len; i++)
             if (t->step[i].time == ST_NOTE && t->step[i].n) {
                 lo = t->step[i].note[0] < lo ? t->step[i].note[0] : lo;
                 hi = t->step[i].note[0] > hi ? t->step[i].note[0] : hi;
             }
-        for (l = 0, i = 0; i < len; i++) {               /* the melody's figure, in order */
+        for (l = 0, i = 0; i < len; i++) {               /* the line, in order */
             const step_t *s = &t->step[i];
             int32_t r;
             if (s->time != ST_NOTE || !s->n)
                 continue;
-            r = hi > lo ? EU_ROSE + 10 + (s->note[0] - lo) * (EU_RMAX - EU_ROSE - 16) / (hi - lo) : (EU_ROSE + EU_RMAX) / 2;
+            r = hi > lo ? EU_ROSE + 8 + (s->note[0] - lo) * (EU_RMAX - EU_ROSE - 15) / (hi - lo) : (EU_ROSE + EU_RMAX) / 2;
             eu_at(i, len, r, &x, &y);
             if (l++)
                 cv_line(x0, y0, x, y, midc);
@@ -725,25 +855,61 @@ static void esper_euclid(uint16_t tc, uint32_t hot)
             cv_line(x0, y0, xf, yf, dimc);
         for (i = 0; i < len; i++) {                      /* the notes; the held ones trailing along the ring */
             const step_t *s = &t->step[i];
-            int32_t r;
-            uint32_t cur = playing && i == ph;
+            int32_t r, a;
+            uint32_t now = playing && i == ph, on = s->time == ST_NOTE && s->n;
             eu_at(i, len, EU_RMAX, &x, &y);
-            esper_disc(x, y, s->time == ST_NOTE && s->n ? 2 : 0, s->time == ST_TIE ? midc : s->time == ST_NOTE && s->n ? tc : E_RIP2);
-            if (s->time != ST_NOTE || !s->n)
+            if (s->time == ST_TIE)
+                for (a = (int32_t)((i + len - 1u) % len * 360u / len); a <= (int32_t)(i * 360u / len) || (!i && a < 360);
+                     a += 3) {
+                    eu_at_a(a, EU_RMAX, &x0, &y0);
+                    cv_pset(x0, y0, midc);
+                }
+            else if (on)
+                esper_disc(x, y, s->flags & SF_ACCENT ? 3 : 2, now ? E_WHITE : s->flags & SF_ACCENT ? ec.rose1 : tc);
+            else
+                cv_pset(x, y, E_MID);
+            if (!on)
                 continue;
-            r = hi > lo ? EU_ROSE + 10 + (s->note[0] - lo) * (EU_RMAX - EU_ROSE - 16) / (hi - lo) : (EU_ROSE + EU_RMAX) / 2;
+            r = hi > lo ? EU_ROSE + 8 + (s->note[0] - lo) * (EU_RMAX - EU_ROSE - 15) / (hi - lo) : (EU_ROSE + EU_RMAX) / 2;
             eu_at(i, len, r, &x, &y);
-            esper_disc(x, y, s->n > 1u ? 3 : 2, cur ? E_WHITE : s->flags & SF_SLIDE ? ec.rose1 : tc);
+            esper_disc(x, y, s->n > 1u ? 3 : 2, now ? E_WHITE : s->flags & SF_SLIDE ? ec.rose1 : tc);
         }
-        str_cpy(b, "HITS ", 8);                           /* (the corners: the rhythm, the key's source) */
-        fmt_int(b + 5, e->hits[0]);
-        str_cpy(b + str_len(b), "/", 2);
-        fmt_int(b + str_len(b), e->steps[0]);
-        if (e->hits[0] > e->steps[0])
-            str_cpy(b, "DRONE", 8);
-        cv_text(2, 16, &AF_S, b, e->on ? E_RED : E_DARK);
+        if (!quill) {                                    /* (EUCLID not on yet: the melody's rhythm, the key) */
+            str_cpy(b, "HITS ", 8);
+            fmt_int(b + 5, e->hits[0]);
+            str_cpy(b + str_len(b), "/", 2);
+            fmt_int(b + str_len(b), e->steps[0]);
+            if (e->hits[0] > e->steps[0])
+                str_cpy(b, "DRONE", 8);
+            cv_text(2, 84, &AF_S, b, e->on ? E_RED : E_DARK);
+        }
     }
-    {   /* under the rings: the variation, VARY's turns */
+    if (quill) {                                         /* the step edited, ringed (red: recording) */
+        eu_at(cur, len, drum ? eu_lane_r(ui.lane % NLANE) : EU_RMAX, &x, &y);
+        esper_circ(x, y, 5, rec ? E_RED : E_WHITE, 1);
+        if (!drum) {                                     /* (and what the keys do here) */
+            cv_text(2, 84, &AF_S, "KEYS", E_RED);
+            cv_text_r(EU_LX, 84, &AF_S, rec ? "REC" : "PLAY", rec ? E_RED : E_MID, E_BLACK);
+            cv_text(2, 96, &AF_S, "STEP", E_RED);
+            fmt_int(b, (int32_t)cur + 1);
+            str_cpy(b + str_len(b), "/", 2);
+            fmt_int(b + str_len(b), (int32_t)len);
+            cv_text_r(EU_LX, 96, &AF_S, b, E_MID, E_BLACK);
+        }
+    } else if (!drum) {                                  /* the key, where it came from (esper_gen.c) */
+        eu_title(b);
+        cv_text(2, 134, &AF_S, b, tc);
+        eu_sub(b);
+        cv_text(2, 145, &AF_S, b, E_MID);
+    }
+    if (!drum)
+        eu_prog(t, 157, tc);
+    esper_circ(EU_CX, EU_CY, EU_RIM, E_RED, 0);          /* the rim, solid; its studs */
+    for (l = 0; l < 360u; l += 45u) {
+        eu_at_a((int32_t)l, EU_RIM, &x, &y);
+        cv_pset(x, y, st);
+    }
+    if (!quill) {   /* under the rings: the variation, VARY's turns */
         uint32_t turns = e->vary > 50u ? (len >= 4u && len % 4u == 0u ? 4u : 1u) : 1u, k;
         str_cpy(b, "VAR ", 8);
         fmt_int(b + 4, e->hp + 1);
@@ -751,32 +917,59 @@ static void esper_euclid(uint16_t tc, uint32_t hot)
         if (turns == 4u) {
             static const char *const T[4] = {"A", "A'", "A''", "B"};
             int32_t xr = 238;
-            uint32_t cur = playing ? ph / (len / 4u) : 9u;
+            uint32_t now = playing ? ph / (len / 4u) : 9u;
             for (k = 4u; k-- > 0u;) {
                 int32_t w = text_w(&AF_S, T[k]);
-                cv_text(xr - w, EU_CARD_Y - 15, &AF_S, T[k], k == cur ? tc : E_MID);
-                if (k == cur)
+                cv_text(xr - w, EU_CARD_Y - 15, &AF_S, T[k], k == now ? tc : E_MID);
+                if (k == now)
                     cv_rect(xr - w, EU_CARD_Y - 2, w, 1, tc);
                 xr -= w + 6;
             }
         }
+    } else if (rec)
+        cv_text_r(238, EU_CARD_Y - 15, &AF_S, "REC", E_RED, E_BLACK);
+    /* the rose in the middle, as the window's */
+    if (hot < 8u && esper_k[hot].used)
+        esper_disc(EU_CX, EU_CY, EU_ROSE - 1, tc);
+    else
+        esper_disc(EU_CX, EU_CY, EU_ROSE - 1, E_BLACK);
+    esper_circ(EU_CX, EU_CY, EU_ROSE, hot < 8u ? tc : E_RED, 1);
+    esper_circ(EU_CX, EU_CY, EU_ROSE - 1, hot < 8u ? E_WHITE : E_DARK, 1);
+    for (l = 0; l < 360u; l += 45u) {                    /* (its studs) */
+        eu_at_a((int32_t)l, EU_ROSE + 3, &x, &y);
+        cv_pset(x, y, st);
     }
-    /* the rose in the middle */
-    esper_disc(E_CX, EU_CY, EU_ROSE, hot < 8u && esper_k[hot].used ? tc : E_BLACK);
-    esper_circ(E_CX, EU_CY, EU_ROSE, hot < 8u ? tc : E_RED, 1);
-    for (l = 0; l < 360u; l += 45u)                      /* (its studs, as the window's rose) */
-        cv_pset(E_CX + esper_cos((int32_t)l - 90) * (EU_ROSE + 3) / 256, EU_CY + esper_sin((int32_t)l - 90) * (EU_ROSE + 3) / 256,
-                sc_pulse ? E_WHITE : ec.rose1);
     if (hot < 8u && esper_k[hot].used) {
-        esper_text_c(E_CX, EU_CY - 13, &AF_S, esper_k[hot].label, 7, E_BLACK);
-        esper_text_c(E_CX, EU_CY - 1, &AF_S, esper_k[hot].val, 7, E_BLACK);
+        esper_text_c(EU_CX, EU_CY - 12, &AF_S, esper_k[hot].label, 7, E_BLACK);
+        esper_text_c(EU_CX, EU_CY - 1, &AF_S, esper_k[hot].val, 7, E_BLACK);
     } else {
-        eu_title(b);
-        esper_text_c(E_CX, EU_CY - 13, &AF_S, b, 7, drum ? tc : tc);
-        eu_sub(b);
-        esper_text_c(E_CX, EU_CY - 1, &AF_S, b, 7, E_MID);
+        esper_text_c(EU_CX, EU_CY - 12, &AF_S, quill ? "QUILL" : "WHEEL", 7, tc);
+        if (quill && rec)
+            str_cpy(b, "REC", 8);
+        else
+            fmt_int(b, (int32_t)len);
+        esper_text_c(EU_CX, EU_CY - 1, &AF_S, b, 7, quill && rec ? E_RED : E_MID);
     }
+    eu_window();
     eu_cards(tc, hot);
+}
+/* QUILL's K5..K8 (SEQ > STEP has no partner page): the step's FORCE (velocity), ODDS (its chance), ROLL (ratchet), the
+ * track's SPAN (LEN); ui_input.c esper_knobs_lo turns them */
+static void esper_step_lo(void)
+{
+    const step_t *s = &TSEL->step[ui.cursor % NSTEP];
+    uint32_t v = s->vel ? s->vel : 100u, ch = step_chance(s), rt = step_ratchet(s);
+    char b[8];
+    uint16_t vc = step_on(s) ? T_THEME : T_DIM;
+    fmt_int(b, (int32_t)v);
+    esper_store(0, "FORCE", b, "", vc, (int32_t)(v * 1000u / 127u));
+    fmt_int(b, (int32_t)ch);
+    str_cpy(b + str_len(b), "%", 2);
+    esper_store(1, "ODDS", b, "", vc, (int32_t)(ch * 10u));
+    b[0] = 'x', b[1] = (char)('0' + rt), b[2] = 0;
+    esper_store(2, "ROLL", b, "", vc, (int32_t)((rt - 1u) * 333u));
+    fmt_int(b, TSEL->p[P_SLEN]);
+    esper_store(3, "SPAN", b, "", T_THEME, TSEL->p[P_SLEN] * 1000 / NSTEP);
 }
 
 static void esper_strip(int32_t y0, uint32_t hot)
@@ -794,22 +987,22 @@ static void esper_strip(int32_t y0, uint32_t hot)
         return;
     }
     r = (int32_t)(fm1_ms / 60u % 24u);           /* the rings, widening (dotted, inside the outer one) */
-    for (i = 0; i < 3u && !eu_page(); i++)       /* (not round EUCLID's mandala) */
+    for (i = 0; i < 3u && !esq_on(); i++)       /* (not round the sequencer's circle) */
         if (40 + r + (int32_t)i * 24 < E_RO + 2)
             esper_circ(E_CX, E_CY, 40 + r + (int32_t)i * 24, i ? E_RIP2 : E_RIP1, 1);
     for (i = 0; i < NTRK; i++)
         pk[i] = esper_pk[i];
-    for (i = 0; i < NTRK && !eu_page(); i++)     /* the tracks' waves, bright, the selected one last */
+    for (i = 0; i < NTRK && !esq_on(); i++)     /* the tracks' waves, bright, the selected one last */
         if (i != sel && pk[i] > 16)
             esper_wave(i, esper_dim(esper_tcol(i), 140u));
-    if (pk[sel] > 16 && !eu_page())
+    if (pk[sel] > 16 && !esq_on())
         esper_wave(sel, esper_dim(tc, 235u));
     if (!ui.home && !ui.menu && !page_over && cur_page()->graph == GR_ADSR)   /* the envelope: its own page only */
         esper_env(esper_dim(tc, 160u));
-    if (!eu_page())
+    if (!esq_on())
         esper_circ(E_CX, E_CY, E_RO, E_RIP2, 1);
-    if (eu_page())                               /* EUCLID: its own screen (the rings, the lanes, the knobs' cards) */
-        esper_euclid(tc, hot);
+    if (esq_on())                               /* STEP, EUCLID: the sequencer's screen (the circle, the lanes, the cards) */
+        esper_seq(tc, hot);
     else {
         for (i = 0; i < 8u; i++) {               /* the star, {8/2}: two squares; brighter on the scene's action */
             const int16_t *a = ESPER_POS[ESPER_RING[i]], *b2 = ESPER_POS[ESPER_RING[(i + 2u) % 8u]];
@@ -817,7 +1010,7 @@ static void esper_strip(int32_t y0, uint32_t hot)
         }
         esper_window(tc, hot);
     }
-    for (i = 0; i < 8u && !eu_page(); i++)
+    for (i = 0; i < 8u && !esq_on(); i++)
         esper_knob(i, tc, i == hot);
     /* the header: the track (Pixelify), its sound's name (Jacquard); a message (Pixelify) in its place */
     b[0] = 'T', b[1] = (char)('1' + sel), b[2] = 0;
@@ -841,8 +1034,8 @@ static void esper_strip(int32_t y0, uint32_t hot)
     }
     fmt_int(b, song.g[G_BPM]);
     cv_text_r(236, 1, &AF_S, b, E_RED, E_BLACK);
-    /* the footer: the tracks' dots left of the bottom knob (EUCLID: the cards are there) */
-    if (!eu_page()) {   /* the keys' track: a bar under its dot; when it is not the selected one (the drums selected), named too */
+    /* the footer: the tracks' dots left of the bottom knob (the sequencer: the cards are there) */
+    if (!esq_on()) {   /* the keys' track: a bar under its dot; when it is not the selected one (the drums selected), named too */
         uint32_t kt = esper_key_trk() % NTRK;
         if (kt != sel) {
             str_cpy(b, "KEYS T", sizeof b);
@@ -852,9 +1045,9 @@ static void esper_strip(int32_t y0, uint32_t hot)
             cv_text(4, 222, &AF_S, "ESPER", E_DARK);
         cv_rect(58 + (int32_t)kt * 12 - 3, 236, 7, 2, esper_tcol(kt));
     }
-    for (i = 0; i < NTRK && !eu_page(); i++)
+    for (i = 0; i < NTRK && !esq_on(); i++)
         esper_disc(58 + (int32_t)i * 12, 230, i == sel ? 4 : 2, i == sel ? esper_tcol(i) : pk[i] > 16 ? esper_dim(esper_tcol(i), 160u) : E_DARK);
-    if (eu_page()) {
+    if (esq_on()) {
     } else if (ui.home) {                        /* what < / > do here: the sounds (the kits on DRUM) */
         cv_text_r(236, 222, &AF_S, esper_is_drum(sel) ? "<> KIT" : "<> SOUND", E_MID, E_BLACK);
     } else {                                     /* .. the pages */

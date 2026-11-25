@@ -280,6 +280,7 @@ static const preset_t FORMANT_PRESETS[] = {
 static const engine_t ENG_FORMANT = {
 #if BOARD_SMK37
     .name = "CHOIR",                             /* ESPER (2026-11-21): its vowels; VOICE speaks (eng_speak.c) */
+    .knobs = (const uint8_t[8]){0, 1, 2, 4, 3, 6, 5, 7},   /* (ESPER: K1..K8's order, core.h) */
 #else
     .name = "VOICE",
 #endif

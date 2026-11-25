@@ -550,6 +550,7 @@ static const preset_t SPEAK_PRESETS[] = {
 };
 static const engine_t ENG_SPEAK = {
     .name = "VOICE",
+    .knobs = (const uint8_t[8]){0, 7, 1, 2, 3, 6, 4, 5},   /* (ESPER: K1..K8's order, core.h) */
     .page_title = {"WORDS", "THROAT"},
     .edit = {
         {"TEXT", F_ENUM, 0, LX_NTXT - 1, 0, N_TEXT6, 0},

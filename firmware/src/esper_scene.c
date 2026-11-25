@@ -1767,7 +1767,8 @@ static uint32_t sc_bus_non(uint32_t send)
  * hits lit (the lane picked bright, the others dim; ALL: all of them), accents a dot more, ghosts dim, ratchets a dot
  * outward; melodic one ring of the steps, each note a dot set in by its pitch (higher further in). The playhead goes
  * round while it plays, the step it is on white */
-static void sc_euclid(uint32_t now)
+__attribute__((unused)) static void sc_euclid(uint32_t now)   /* (2026-11-25: the sequencer's screen shows the track's
+                                                  * own scene, its Toiler at work; kept) */
 {
     const track_t *t = TSEL;
     const eu_t *e = &eu[song.sel % NTRK];
@@ -1832,8 +1833,6 @@ static void esper_scene_frame(uint32_t now)
     bn = sc_bus_non(fxp == 2u ? P_REV : fxp == 3u ? P_CHOR : P_DLY);   /* (every frame: the counts kept up) */
     if (fxp < 4u)
         eng = SC_FX0 + fxp;
-    if (eu_page())                                       /* (EUCLID's ring) */
-        eng = SC_FX0 + 5u;
     if (eng != sc.eng || tr != sc.tr) {          /* another scene: from rest */
         for (i = 0; i < 64u; i++)                /* (CHORUS: her pose, at rest) */
             sc_pose[i][0] = 40, sc_pose[i][1] = 50, sc_pose[i][2] = 2;
@@ -2097,6 +2096,17 @@ static void esper_scene_frame(uint32_t now)
     }
 }
 /* the sprite into the strip being drawn, its rows y0 .. y1 (screen) only: the window's panel */
+static void esper_scene_blit_at(int32_t x0, int32_t y0)   /* the scene with its corner at x0, y0 (the sequencer's window) */
+{
+    int32_t y, x;
+    for (y = 0; y < SC_H; y++)
+        for (x = 0; x < SC_W;) {
+            uint32_t c = (sc_buf[y][x >> 1] >> ((x & 1) * 4)) & 15u, xs = (uint32_t)x;
+            while (++x < SC_W && ((sc_buf[y][x >> 1] >> ((x & 1) * 4)) & 15u) == c)
+                ;
+            cv_rect(x0 + (int32_t)xs, y0 + y, x - (int32_t)xs, 1, sc_pal[c]);
+        }
+}
 static void esper_scene_blit(int32_t y0, int32_t y1)
 {
     int32_t y, x;

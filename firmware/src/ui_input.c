@@ -1645,6 +1645,22 @@ static uint32_t esper_lo_enc(uint32_t j, int32_t *dir)
     *dir = 1;
     return e < FM1_NENC ? e : FM1_NENC - 1u;
 }
+/* SEQ > STEP's K5..K8 (esper_ring.c esper_step_lo): the step's FORCE (velocity), ODDS (its chance), ROLL (its ratchet),
+ * the track's SPAN (LEN) */
+static void step_edit_lo(uint32_t j, int32_t s)
+{
+    step_t *st = &TSEL->step[ui.cursor % NSTEP];
+    if (j == 0u)
+        st->vel = (uint8_t)clamp((int32_t)(st->vel ? st->vel : 100u) + s * 2, 1, 127);
+    else if (j == 1u)
+        step_set_chance(st, (uint32_t)clamp((int32_t)step_chance(st) + s * 5, 0, 100));
+    else if (j == 2u)
+        step_set_ratchet(st, (uint32_t)clamp((int32_t)step_ratchet(st) + (s > 0 ? 1 : -1), 1, 4));
+    else {
+        TSEL->p[P_SLEN] = (int16_t)clamp(TSEL->p[P_SLEN] + s, 1, NSTEP);
+        cursor_set(ui.cursor);
+    }
+}
 /* KNOB 5..8: after KNOB 1..4 (ui_input). quiet: a layer had the knobs (their turns are dropped, as KNOB 1..4's) */
 static void esper_knobs_lo(uint32_t quiet)
 {
@@ -1663,6 +1679,16 @@ static void esper_knobs_lo(uint32_t quiet)
             tracks_edit(j, s);                   /* MIXER's: LEVEL PAN REV MUTE of the selected track */
             ui.hot_col = (uint8_t)(4u + j);     /* (the ring lights knob 5..8) */
             ui.hot_t = 40;
+            continue;
+        }
+        if (cur_page()->scope == SC_STEP) {      /* SEQ > STEP (QUILL): the step's FORCE ODDS ROLL, the SPAN */
+            if (chain_busy())
+                ui_message("STOP TO EDIT");
+            else
+                step_edit_lo(j, s);
+            ui.hot_col = (uint8_t)(4u + j);
+            ui.hot_t = 40;
+            ui.force = 1;
             continue;
         }
         p = esper_pair(ui.page);

@@ -536,6 +536,7 @@ static const preset_t SOLMI_PRESETS[] = {
 };
 static const engine_t ENG_SOLMI = {
     .name = "SOLMIZED",
+    .knobs = (const uint8_t[8]){4, 5, 6, 7, 0, 1, 3, 2},   /* (ESPER: K1..K8's order, core.h) */
     .page_title = {"VOICES", "SYSTEM"},
     .edit = {
         {"SHIFT", F_SEMI, -12, 12, 0, 0, 0},

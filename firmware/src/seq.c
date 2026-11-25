@@ -1028,6 +1028,19 @@ static void seq_stop(void)
 #define SEQ_REP (1u << 16)
 #define SEQ_ROLLED (1u << 17)   /* seq_tick rolled the chance already (before the step's parameter locks): it passed */
 #define SEQ_MISS (1u << 18)     /* .. it failed: nothing plays */
+/* ESPER (2026-11-25): let it ring. On an engine that is a string or a bar (engine_t.ring: BLADE, PHYS) the sequencer
+ * plays as a player's hand does: a note is held past its GATE and through the empty steps after it (REST, as they are
+ * stored), until the next note, a missed chance or the transport's stop; a guitar's chord rings (its pattern strumming on) to the
+ * next chord, not cut into gaps. GHOULBOX's FM-1 build: as ever */
+static int seq_ring(const track_t *t)
+{
+#if BOARD_SMK37
+    return ENGINES[eng_idx(t->eng_req)]->ring;
+#else
+    (void)t;
+    return 0;
+#endif
+}
 static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint32_t idx, uint32_t period, uint32_t skip)
 {
     uint32_t i, j, gate = period * (uint32_t)t->p[P_SGATE] / 128u;
@@ -1065,6 +1078,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         return;
     }
     if (s->time == ST_REST || (!s->n && !s->hit)) {
+        if (!s->n && !s->hit && seq_ring(t))        /* (an empty step, REST as stored: what rings rings on) */
+            return;
         seq_release(t);
         return;
     }
@@ -1246,10 +1261,11 @@ static __attribute__((noinline)) void seq_nd_start(track_t *t, uint32_t period, 
     }
 }
 
+static int seq_ring(const track_t *t);
 static void seq_tick(track_t *t, uint32_t n)
 {
     uint32_t period, len;
-    if (t->seq_n && !t->seq_hold) {
+    if (t->seq_n && !t->seq_hold && !seq_ring(t)) {   /* (ESPER: a ringing engine's notes last to the next) */
         if (t->seq_off <= n)
             seq_release(t);
         else

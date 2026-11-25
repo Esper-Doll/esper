@@ -373,10 +373,13 @@ typedef struct {
     int32_t vis;                                 /* (the scene) the bloom, Q15 */
     uint32_t sparks;                             /* (the scene) static drops spat, counted */
     uint32_t since;                              /* samples since the hand last struck (a key's chord: its way) */
+    uint32_t qbar;                               /* (2026-11-25) the bar STRUM and PROG were last taken in */
+    uint8_t sapp, papp;                          /* .. STRUM and PROG in effect, + 1 (0: not yet: as the knobs) */
     uint8_t sv[BL_NSTR], shit[BL_NSTR];          /* (the scene) each string's level now (0..255); its picks heard,
                                                   * counted (a ghost's not) */
     int32_t pslot;                               /* the pattern's step a key struck this block (pfresh) */
-    uint8_t dir, gid, sgid, pos, pfresh;         /* down / up; the chord now; the chord last struck; the hand's
+    uint8_t dir, gid, sgid, pos, pfresh;
+    uint8_t wc;                                  /* (WHEEL: the stroke the style gave this step) */         /* down / up; the chord now; the chord last struck; the hand's
                                                   * fret */
     uint32_t ppt;                                /* CHORDS: samples into the progression (the transport stopped) */
     uint16_t pmask;                              /* .. the chord now: its tones above its root; */
@@ -423,11 +426,25 @@ static uint32_t bl_isqrt(uint32_t v)             /* (GLASS's compressor) */
 }
 static int32_t bl_f(int32_t hz) { return hz * 4669 / 1000; }   /* 2 pi hz / 44100, Q15 */
 
-static uint32_t bl_strum(const track_t *t) { return (uint32_t)clamp(t->p[P_E6], 0, BL_STRUM_N - 1); }
-static uint32_t bl_mode(const track_t *t) { return (uint32_t)clamp(t->p[P_E5], 0, BLS_N_ - 1); }
+/* (2026-11-25) a track on SEQ > EUCLID (WHEEL, esper_gen.c eu_hands): the euclid is the hands. Each step it writes is
+ * one stroke and its notes are the strings it frets (each key one string: SHAPE and PROG are the euclid's, written
+ * into the notes); BLADE's own pattern does not strike again over a note held, its progression does not move by the
+ * bar */
+static uint8_t bl_wheel[NTRK];
+static int bl_hands(const track_t *t) { return bl_wheel[(uint32_t)(t - trk) % NTRK] != 0u; }
+/* STRUM and PROG as they play: turned while the transport runs, they change on the next bar (a band changes
+ * together: a pattern or a progression never cut off mid-bar); stopped, at once (bl_quant) */
+static uint32_t bl_strum(const track_t *t)
+{
+    const bl_t *B = (const bl_t *)ENG_MEM(t - trk);
+    return (uint32_t)clamp(B->sapp ? B->sapp - 1 : t->p[P_E6], 0, BL_STRUM_N - 1);
+}
+static uint32_t bl_mode(const track_t *t) { return bl_hands(t) ? BLS_SINGLE : (uint32_t)clamp(t->p[P_E5], 0, BLS_N_ - 1); }
 static const bl_pat_t *bl_pat(const track_t *t)
 {
     uint32_t s = bl_strum(t);
+    if (bl_hands(t))
+        return 0;                                /* (WHEEL: its steps are the strokes) */
     return s >= BL_NSPR ? &BL_PAT[s - BL_NSPR] : 0;
 }
 static int32_t bl_psms(const bl_pat_t *P);       /* (below) */
@@ -492,7 +509,10 @@ static int bl_taken(const track_t *t, const bl_t *B, uint32_t si, uint32_t vi)  
 /* CHORDS */
 static const bl_prog_t *bl_prog(const track_t *t)
 {
-    int32_t k = clamp(t->p[BL_XPROG], 0, (int32_t)BL_NPROG);
+    const bl_t *B = (const bl_t *)ENG_MEM(t - trk);
+    int32_t k = clamp(B->papp ? B->papp - 1 : t->p[BL_XPROG], 0, (int32_t)BL_NPROG);
+    if (bl_hands(t))
+        return 0;                                /* (WHEEL: the chords are in its notes) */
     return k ? &BL_PROGS[k - 1] : 0;
 }
 static int32_t bl_capo(const track_t *t) { return clamp(t->p[BL_XCAPO], 0, 7); }
@@ -882,8 +902,30 @@ static void bl_note_on(track_t *t, voice_t *v)
     B->cvel = vel > B->cvel ? vel : B->cvel;
     bl_voicing(t, B, vi);
     if (!fresh) {                                /* joins the strum under way (a pattern: if it struck) */
+        if (bl_hands(t) && B->wc >= '1' && B->wc <= '6')
+            return;                              /* (WHEEL, fingerpicked: the one string the style picked) */
         if (!P || B->sgid == B->gid)
-            bl_stroke(t, B, B->dir ? 'D' : 'U', -(int32_t)elapsed, bl_sms(t), vel, BL_NONE, 1);
+            bl_stroke(t, B, bl_hands(t) && B->wc ? B->wc : B->dir ? 'D' : 'U', -(int32_t)elapsed, bl_sms(t), vel,
+                      BL_NONE, 1);
+        return;
+    }
+    if (bl_hands(t)) {                           /* WHEEL: the step's one stroke, as STRUM's style plays that step
+                                                  * (a pattern: its stroke there, its rests the hand's way; a speed:
+                                                  * down / up), a few ms loose and a little louder or softer */
+        uint32_t sn = bl_strum(t), sl, j = 0;
+        int32_t ph = seq_bar_phase(0, 0), c = B->dir ? 'D' : 'U', off = (bl_rand(B) + 32768) % 265;
+        if (sn >= BL_NSPR) {
+            const bl_pat_t *W = &BL_PAT[sn - BL_NSPR];
+            sl = bl_pslot(W);
+            if (ph >= 0)
+                j = ((uint32_t)ph + sl / 2u) / sl;
+            if (W->s[j % W->len] != '.')
+                c = W->s[j % W->len];
+        }
+        vel = bl_m(vel, 29491 + (bl_rand(B) + 32768) % 6554);
+        B->wc = (uint8_t)c;
+        bl_stroke(t, B, c, off, sn >= BL_NSPR ? bl_psms(&BL_PAT[sn - BL_NSPR]) : bl_sms(t), vel,
+                  (c >= '1' && c <= '6') || c == 'B' || c == 'b' ? BL_NONE : vi, 0);
         return;
     }
     if (P) {                                     /* a pattern: on its beat it strikes; off it, at once */
@@ -1146,6 +1188,17 @@ static void bl_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
 
 /* the guitar, this block: the strings' pitches from the keys fretting them, the pattern's hand, the strings into
  * out (before the amp) */
+/* each block, first: STRUM and PROG taken from their knobs, on a bar line while the transport runs (bl_strum) */
+static void bl_quant(const track_t *t, bl_t *B)
+{
+    uint32_t bar = 0;
+    int32_t ph = seq_bar_phase(&bar, 0);
+    if (ph < 0 || !B->sapp || bar != B->qbar) {
+        B->sapp = (uint8_t)(clamp(t->p[P_E6], 0, BL_STRUM_N - 1) + 1);
+        B->papp = (uint8_t)(clamp(t->p[BL_XPROG], 0, (int32_t)BL_NPROG) + 1);
+        B->qbar = bar;
+    }
+}
 static void bl_strings(track_t *t, bl_t *B, int32_t *out, uint32_t n)
 {
     int32_t y[CTL], s[CTL];
@@ -1166,6 +1219,7 @@ static void bl_strings(track_t *t, bl_t *B, int32_t *out, uint32_t n)
             S->inc = pitch_inc(clamp((int32_t)S->note * 16, 0, 2047));
     }
     B->since = B->since < 0x7FFFFFFFu - n ? B->since + n : B->since;
+    bl_quant(t, B);
     bl_changes(t, B, n);
     bl_pattern(t, B, n);
     for (i = 0; i < n; i++)
@@ -1440,6 +1494,8 @@ static const preset_t BLADE_PRESETS[] = {
 
 static const engine_t ENG_BLADE = {
     .name = "BLADE",
+    .knobs = (const uint8_t[8]){5, 6, 0, 3, 1, 7, 2, 4},   /* (ESPER: K1..K8's order, core.h) */
+    .ring = 1,                                   /* (the fretting hand holds the chord to the next: seq.c seq_ring) */
     .page_title = {"BLADE", "AMP"},
     .edit = {
         {"PICK", F_PCT, 0, 127, 80, 0, 0},

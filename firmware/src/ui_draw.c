@@ -1535,6 +1535,13 @@ static void ui_draw_page(uint32_t counting)
         ui.force = 0;
         return;
     }
+#if BOARD_SMK37
+    if (!ui.home && !page_visible(ui.page) && esq_main(ui.page)) {   /* ESPER: STEP / EUCLID of a track that has the
+                                                         * other (another track selected): its own */
+        ui.page = (uint8_t)esq_page();
+        page_entered();
+    }
+#endif
     if (!ui.home && !page_visible(ui.page)) {          /* an OP page of a track that is not DIGITAL (without
                                                          * FELUCCA_FM4: any track): EDIT 1 */
         ui.page = (uint8_t)page_first(FAM_EDIT);

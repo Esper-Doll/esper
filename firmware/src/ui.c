@@ -376,11 +376,29 @@ static uint32_t layer_btn(void);
 /* FM operator pages belong to DIGITAL; they never appear on other instruments (without FELUCCA_FM4: never). SLICES:
  * a SLICE track's (ui_slice.c); LANES / LANES 2 a DRUM track's (its lane levels); OPERATOR, OP ENV, OPERATOR 2 an FM6
  * track's (its patch's operators, ui_fm6op.c) */
+#if BOARD_SMK37
+/* ESPER (2026-11-25): each track's sequencer, one or the other: QUILL, SEQ > STEP (GHOULBOX's: its steps, played in from
+ * the keys or set by hand), or WHEEL, SEQ > EUCLID (EUCLID writes them; esper_gen.c). Either way the steps are the
+ * sequence and seq.c plays them; the mode picks the page that edits them (the other is hidden). SEQ tapped on the one
+ * shown turns the track to the other (open_family); the steps stay as they are */
+static uint8_t esq_wheel[NTRK];
+static int esq_main(uint32_t i) { return PAGES[i].scope == SC_STEP || PAGES[i].graph == GR_EUC || PAGES[i].graph == GR_EUC2; }
+static uint32_t esq_page(void)                   /* the selected track's sequencer page */
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES; i++)
+        if (esq_wheel[song.sel % NTRK] ? PAGES[i].graph == GR_EUC : PAGES[i].scope == SC_STEP)
+            return i;
+    return 0;
+}
+#endif
 static int page_visible(uint32_t i)
 {
 #if BOARD_SMK37
     if (PAGES[i].graph == GR_SLCR)
         return 0;                                /* ESPER: no SLICER (slicer.c sl_mode) */
+    if (esq_main(i))                             /* ESPER: STEP or EUCLID, the track's sequencer */
+        return PAGES[i].scope == SC_STEP ? !esq_wheel[song.sel % NTRK] : esq_wheel[song.sel % NTRK];
 #endif
 #if BOARD_SMK37
     if (PAGES[i].fam == FAM_EDIT && (PAGES[i].id[3] == P_FTYPE || PAGES[i].id[0] == P_E7))
@@ -624,6 +642,15 @@ static uint8_t esper_mod;
 static void open_family(uint32_t fam)
 {
 #if BOARD_SMK37
+    if (!ui.home && fam == FAM_SEQ && esq_main(ui.page)) {   /* ESPER: SEQ on the track's sequencer: the other one */
+        uint32_t k = song.sel % NTRK;
+        esq_wheel[k] = (uint8_t)!esq_wheel[k];
+        ui.page = (uint8_t)esq_page();
+        ui_message(esq_wheel[k] ? "WHEEL: EUCLID" : "QUILL: STEPS");
+        ui.fam_last[fam] = ui.page;
+        page_entered();
+        return;
+    }
     if (!ui.home && esper_fam(ui.page) == fam) {      /* same button again: next page */
 #else
     if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
@@ -1269,6 +1296,15 @@ static void apply_preset_to(track_t *t, uint32_t pi)
                 if (!param_kept((uint32_t)q[0]))
                     t->p[q[0]] = (int16_t)param_fit(q[0] >= (int16_t)P_E0 && q[0] <= (int16_t)P_E7 ?
                                                     param_desc_of(t->eng_req, (uint32_t)q[0]) : &TP[q[0]], q[1]);
+        }
+        {   /* ESPER (2026-11-25): a factory sound comes clean, its effects low (DIST, FOLD 20 %, CHORUS, DELAY 10 %,
+             * REVERB 15 %): the player adds the rest. A user preset keeps its own (upreset.c) */
+            static const uint8_t CAP[4] = {25, 13, 13, 19};
+            for (i = 0; i < 4u; i++)
+                if (t->p[P_DIST + i] > CAP[i])
+                    t->p[P_DIST + i] = CAP[i];
+            if (t->p[P_ITYPE] > 25)
+                t->p[P_ITYPE] = 25;
         }
 #endif
     }

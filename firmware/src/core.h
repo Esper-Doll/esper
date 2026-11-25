@@ -251,6 +251,13 @@ typedef struct {                 /* an engine (engines.c ENGINES[]; the eng_*.c 
                                   * no phases over a retrigger, spreads none for UNISON, renders at SUS 0 */
     uint8_t keep;                /* bit k: s[k] is kept when a sounding voice is retriggered (filters) */
     uint8_t oneshot;             /* 1 = hits (DRUM): always POLY, no glide; amp ends its voices (eng_drum.c) */
+    const uint8_t *knobs;        /* ESPER (2026-11-25): K1..K8's order, each the engine's slot it turns (params.c
+                                  * page_desc); 0: as stored. The sound keeps its slots: presets, projects unchanged.
+                                  * Every engine alike: K1..K4 what the voice is (its kind first), K5 its tone, K6 its
+                                  * body / resonance, K7 its dirt, K8 its motion */
+    uint8_t ring;                /* ESPER (2026-11-25): 1 = a string or a bar, let ring: the sequencer's notes hold
+                                  * over their GATE and the empty steps after them, to the next note or the transport's
+                                  * stop (seq.c seq_ring): no choppy gaps (BLADE, PHYS) */
     void (*note_on)(struct track *t, voice_t *v);
     void (*render)(struct track *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m);
     /* optional (0 = none): the voice amplitude instead of the ADSR curve, once per control tick;

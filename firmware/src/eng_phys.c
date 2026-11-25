@@ -246,6 +246,8 @@ static const preset_t PHYS_PRESETS[] = {
 
 static const engine_t ENG_PHYS = {
     .name = "PHYS",
+    .knobs = (const uint8_t[8]){0, 7, 1, 4, 2, 3, 5, 6},   /* (ESPER: K1..K8's order, core.h) */
+    .ring = 1,                                   /* (ESPER: a struck bar or string rings to the next note: seq.c) */
     .page_title = {"BODY", "EXCT"},
     .edit = {
         {"MODEL", F_ENUM, 0, PM_COUNT - 1, 0, N_PHYS_MODEL, 0},

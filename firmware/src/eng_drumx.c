@@ -649,6 +649,7 @@ static const preset_t DRUM_PRESETS[] = {
 
 static const engine_t ENG_DRUM = {
     .name = "DRUM",
+    .knobs = (const uint8_t[8]){0, 1, 3, 5, 2, 4, 6, 7},   /* (ESPER: K1..K8's order, core.h) */
     .page_title = {"KIT", "HIT"},
     .edit = {
         {"KIT", F_ENUM, 0, DX_NKIT - 1, 0, N_DRUM_KIT, 0},

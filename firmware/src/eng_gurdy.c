@@ -225,6 +225,7 @@ static const param_desc_t *gurdy_desc(const track_t *t, uint32_t k)
 
 static const engine_t ENG_GURDY = {
     .name = "GURDY",
+    .knobs = (const uint8_t[8]){3, 0, 1, 2, 6, 5, 4, 7},   /* (ESPER: K1..K8's order, core.h) */
     .page_title = {"DRONE", "WHEEL"},
     .edit = {
         {"DRN", F_ENUM, 0, 11, 2, N_GURDY_DRN, 0},

@@ -39,6 +39,7 @@ static void mu_defaults(void)
     for (k = 0; k < NTRK; k++)
         mu[k].snd = mu[k].pat = 0, mu[k].amt = MU_AMT_DEF, mu[k].mode = 0;
 }
+static void eu_anchor(uint32_t k);
 static void mu_anchor(uint32_t k)                        /* the track as it is now: ORBIT's centre */
 {
     const track_t *t = &trk[k % NTRK];
@@ -46,6 +47,7 @@ static void mu_anchor(uint32_t k)                        /* the track as it is n
     memcpy(mu_anc[k].step, t->step, sizeof t->step);
     mu_anc[k].eng = t->eng_req;
     mu_anc_ok[k] = 1;
+    eu_anchor(k);
 }
 static int32_t mu_rr(int32_t lo, int32_t hi) { return hi <= lo ? lo : lo + (int32_t)(rng() % (uint32_t)(hi - lo + 1)); }
 
@@ -137,6 +139,10 @@ static void mu_pattern(track_t *t, const step_t *a, uint32_t amt)   /* (JIANT mu
     }
 }
 /* the change of track k due on the bar about to start (nb: its number since PLAY) */
+static uint8_t eu_mpend[NTRK];                           /* (a WHEEL to mutate, after the IRQ is back on) */
+static void eu_anchor(uint32_t k);
+static void eu_mutate(uint32_t k);
+static int eu_wheel_on(uint32_t k);
 static void mu_track(uint32_t k, uint32_t nb)
 {
     track_t *t = &trk[k];
@@ -144,12 +150,18 @@ static void mu_track(uint32_t k, uint32_t nb)
     int orbit = !mu[k].mode && mu_anc_ok[k] && mu_anc[k].eng == t->eng_req;   /* (another engine since: its own now) */
     if (es && !(nb % es))
         mu_sound(t, orbit ? mu_anc[k].p : t->p, amt);
-    if (ep && !(nb % ep))
-        mu_pattern(t, orbit ? mu_anc[k].step : 0, amt);
+    if (ep && !(nb % ep)) {
+        if (eu_wheel_on(k))
+            eu_mpend[k] = 1;                             /* (ESPER: a WHEEL: its settings change, it writes; below) */
+        else
+            mu_pattern(t, orbit ? mu_anc[k].step : 0, amt);
+    }
 }
+static void eu_hands(void);
 static void mu_poll(void)
 {
     uint32_t k, any = 0;
+    eu_hands();                                          /* (BLADE: a WHEEL's hands) */
     for (k = 0; k < NTRK; k++)
         any |= (uint32_t)(mu[k].snd || mu[k].pat);
     if (!song.playing) {
@@ -176,6 +188,9 @@ static void mu_poll(void)
         if (mu[k].snd || mu[k].pat)
             mu_track(k, mu_bar + 1u);
     fm1_irq_on();
+    for (k = 0; k < NTRK; k++)
+        if (eu_mpend[k])
+            eu_mpend[k] = 0, eu_mutate(k);
     ui.force = 1;
 }
 
@@ -259,6 +274,9 @@ typedef struct {
     uint8_t own, own_lanes;                              /* the sequence taken was the user's (and its lanes) */
     uint8_t key, root, scale, centre;                    /* melodic: the key's source, its ROOT and SCALE, the register */
     uint8_t nh, hp;                                      /* the variations made, the one playing */
+    uint8_t kfix;                                        /* the key set by hand (BLADE's KEY): kept */
+    int8_t rrange;                                       /* BLADE: the riff's RANGE (-2 DEEP .. 0 MID .. 3 WIDE) */
+    uint8_t gsub[12];                                    /* BLADE: MUTATE's chords in PROG's places (1 + the chord; 0: PROG's) */
     uint16_t seed[EU_NSEED];
     int16_t len0;                                        /* the taken sequence's LEN */
     uint32_t wsig;                                       /* steps_sig of what EUCLID wrote last */
@@ -327,6 +345,8 @@ static void eu_fit(const uint32_t *pc, uint32_t *root, uint32_t *scale)   /* the
 static void eu_key(const track_t *t, eu_t *e)           /* at the take: where the notes will come from */
 {
     uint32_t pc[12] = {0}, k, i, j, n = 0, most = 0, from = 0, sum = 0, root, scale;
+    if (e->kfix)                                         /* (BLADE's KEY turned: that one) */
+        return;
     if (e->own) {                                        /* its own notes: their register, their key */
         for (i = 0; i < NSTEP; i++)
             for (j = 0; j < eu_bk[trk_index(t)][i].n && eu_bk[trk_index(t)][i].time == ST_NOTE; j++)
@@ -508,11 +528,17 @@ static void eu_drums(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
 }
 /* melodic: the steps' lanes (bit 0 the melody, 1 .. 3 the chord tones), for the ring (esper_ring.c) */
 #define EU_NML 4u                                        /* MELODY 3RD 5TH 7TH */
-/* ESPER (2026-11-23): on a BLADE track the lanes are a guitarist's, not a keyboard's (thirds and sevenths stacked
- * through a driven amp only grind): RIFF (MELODY as it is), CHUG (the low root, palm-muted, between the riff's notes),
- * ACCENT (struck open and hard: the riff's note then), HAMMER (legato: the note before held into it; on a riff note
- * it is hammered or slid into it, between them a step of the scale up or down from what sounds). One note a step:
- * BLADE's STRNGS (POWER, UNISON) are the chord. HITS one past STEPS: every step */
+/* ESPER (2026-11-25, the rework of 2026-11-23's): on a BLADE track the wheel is a guitarist's hands. Four lanes, each
+ * its own euclid: STRUM the strumming hand (HITS / STEPS / TURN, VARY's turns as the melody's; HITS past STEPS: one
+ * stroke held, a DRONE), CHORD the changes (each hit the next chord of PROG, struck; no hits: a chord a bar), RIFF a
+ * single note picked between the strokes (a hit under a stroke picked in the gap after it; the chord's tone,
+ * then a step or two of the key, onto the new chord's nearest tone when it changes; one a tone or less from the
+ * last hammered on), MUTE the low root palm-muted (a power chord on PWR and wider). The strokes go down on the beat's
+ * steps and up between, accented on the beat (seq.c seq_strike; BLADE lighter up). The notes are the fretting hand's:
+ * the chord voiced by SHAPE (PLUCK its root, TWIN root and octave, PWR 2 / 3, 4 .. 6 STR the root low, its fifth, the
+ * third and the seventh above), its root on the low strings (E2 .. D#3); KEY the tonic (BLADE's KEY: turned, kept).
+ * While it drives the track BLADE frets each note on a string of its own and strikes once a step (eng_blade.c
+ * bl_wheel): no pattern striking over a held note, no progression of its own */
 static int eu_guitar(const track_t *t)
 {
 #if (defined(ESPER_BLADE) && ESPER_BLADE) || (!defined(ESPER_BLADE) && BOARD_SMK37)   /* (BLADE built: the FM-1 branch
@@ -522,46 +548,6 @@ static int eu_guitar(const track_t *t)
     (void)t;
     return 0;
 #endif
-}
-static void eu_guitar_lanes(const eu_t *e, step_t *o, uint8_t *lmk, const uint8_t *cur, uint32_t len, int32_t base,
-                            uint32_t mask, uint32_t s)
-{
-    uint32_t i, l;
-    int32_t last = -1, chug = clamp(base - 12 >= 40 ? base - 12 : base, 12, 115);   /* (the low string, E2 at least) */
-    for (i = 0; i < len; i++) {
-        step_t *st = &o[i], *pv = &o[(i + len - 1u) % len];
-        int hit[EU_NML] = {0};
-        for (l = 1; l < EU_NML; l++) {
-            uint32_t nl = e->steps[l] ? e->steps[l] : 16u, hl = e->hits[l];
-            if (!hl)
-                continue;
-            hit[l] = hl > nl ? 1 : euclid(i % nl, hl, nl, e->rot[l]);
-            if (hit[l])
-                lmk[i] |= (uint8_t)(1u << l);
-        }
-        if (hit[3] && last >= 0) {                       /* HAMMER: no pick, the note before held into it */
-            if (!(lmk[i] & 1u) || st->time != ST_NOTE) {  /* (between the riff's notes: a step of the scale away) */
-                int32_t nt = eu_deg(last, eu_hc(s, 'H', i, 50u) ? 1 : -1, e->root, mask);
-                st->time = ST_NOTE, st->n = 1, st->note[0] = (uint8_t)clamp(nt, 12, 115);
-            }
-            st->vel = 90, st->flags &= (uint8_t)~SF_ACCENT;
-            pv->flags |= SF_SLIDE;
-        } else if (hit[1] && !(lmk[i] & 1u)) {          /* CHUG: the low root, palm-muted, cutting what is held */
-            st->time = ST_NOTE, st->n = 1, st->note[0] = (uint8_t)chug, st->vel = 40;
-            st->flags &= (uint8_t)~SF_SLIDE;
-            pv->flags &= (uint8_t)~SF_SLIDE;
-        }
-        if (hit[2]) {                                    /* ACCENT: struck, open, hard */
-            if (st->time != ST_NOTE || !st->n)
-                st->time = ST_NOTE, st->n = 1, st->note[0] = cur[i];
-            st->vel = 127;
-            pv->flags &= (uint8_t)~SF_SLIDE;             /* (struck: not slid or hammered into) */
-        }
-        if (st->time == ST_NOTE && st->n)
-            last = st->note[0];
-        else if (st->time == ST_REST)
-            last = -1;
-    }
 }
 static uint8_t eu_lm[NTRK][NSTEP] __attribute__((section(".pool")));
 static void eu_addn(step_t *s, uint32_t note)            /* a note into a step (not twice, four at most) */
@@ -678,12 +664,6 @@ static void eu_melody(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
     for (i = 0; i < len; i++)
         if (lmk[i] & 1u)
             cur[i] = o[i].note[0];
-    if (eu_guitar(t)) {                                  /* a BLADE track: the guitar's lanes */
-        eu_guitar_lanes(e, o, lmk, cur, len, base, mask, s);
-        memcpy(eu_lm[ti], lmk, sizeof lmk);
-        *plen = len;
-        return;
-    }
     {
         uint8_t held[4], nh = 0, pul = 0;                /* what sounds held on (the melody, the drones); a pulse just now */
         for (i = 0; i < len; i++) {
@@ -740,6 +720,277 @@ static void eu_melody(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
     memcpy(eu_lm[ti], lmk, sizeof lmk);
     *plen = len;
 }
+/* ---- BLADE's hands */
+static uint8_t eu_gch[NTRK][NSTEP] __attribute__((section(".pool")));   /* the chord at each step (its place in PROG) */
+#define EU_NSCALE (sizeof SCALE_MASK / sizeof SCALE_MASK[0])
+static const bl_prog_t *eu_gprog(const track_t *t)
+{
+    int32_t k = t->p[BL_XPROG];
+    return k >= 1 && k <= (int32_t)BL_NPROG ? &BL_PROGS[k - 1] : 0;
+}
+static int eu_minor(const eu_t *e) { return !((SCALE_MASK[e->scale % EU_NSCALE] >> 4) & 1u); }
+static int eu_gminor(const track_t *t, const eu_t *e)   /* BLADE: a minor key? (a PROG's: its first chord's) */
+{
+    const bl_prog_t *G = eu_gprog(t);
+    uint32_t q = G ? G->c[0] & 7u : 0u;
+    return G ? q == BQ_MIN || q == BQ_MIN7 || q == BQ_DIM : eu_minor(e);
+}
+static uint32_t eu_gchord(const track_t *t, const eu_t *e, uint32_t ci, uint32_t *qm)   /* chord ci: its root's pitch
+                                                                                           * class, its tones (mask) */
+{
+    const bl_prog_t *G = eu_gprog(t);
+    uint32_t c;
+    if (!G) {                                            /* (PROG OFF: the key's own chord) */
+        *qm = BL_QMASK[eu_gminor(t, e) ? BQ_MIN : BQ_MAJ];
+        return e->root % 12u;
+    }
+    c = e->gsub[ci % G->n] ? e->gsub[ci % G->n] - 1u : G->c[ci % G->n];
+    *qm = BL_QMASK[c & 7u];
+    return (e->root + (c >> 3)) % 12u;
+}
+static int32_t eu_glow(uint32_t pc) { return 40 + (int32_t)((pc + 8u) % 12u); }   /* the root on the low strings */
+/* the chord as SHAPE voices it. 4 .. 6 STR led (2026-11-25): the tones over the root each where it is nearest the
+ * chord before's (*mid: their middle, 0 none), so a change moves the hand a little, as a guitarist's would */
+static uint32_t eu_gvoice(uint32_t pc, uint32_t qm, uint32_t shape, uint8_t *nt, int32_t *mid)
+{
+    uint32_t iv[4] = {0, 4, 7, 10}, ni = 0, k, n = 0, i3, i5;
+    int32_t r = eu_glow(pc);
+    for (k = 0; k < 12u && ni < 4u; k++)
+        if ((qm >> k) & 1u)
+            iv[ni++] = k;
+    i3 = ni > 1u ? iv[1] : 4u, i5 = ni > 2u ? iv[2] : 7u;
+    switch (shape) {
+    case BLS_SINGLE: nt[n++] = (uint8_t)(r + 12); break;
+    case BLS_UNISON: nt[n++] = (uint8_t)r, nt[n++] = (uint8_t)(r + 12); break;
+    case BLS_POW2: nt[n++] = (uint8_t)r, nt[n++] = (uint8_t)(r + (int32_t)i5); break;
+    case BLS_POW3: nt[n++] = (uint8_t)r, nt[n++] = (uint8_t)(r + (int32_t)i5), nt[n++] = (uint8_t)(r + 12); break;
+    case BLS_C4:
+        nt[n++] = (uint8_t)r, nt[n++] = (uint8_t)(r + (int32_t)i5), nt[n++] = (uint8_t)(r + 12);
+        nt[n++] = (uint8_t)(r + 12 + (int32_t)i3);
+        break;
+    default:                                             /* (5 / 6 STR: the seventh too, if it has one) */
+        nt[n++] = (uint8_t)r, nt[n++] = (uint8_t)(r + (int32_t)i5), nt[n++] = (uint8_t)(r + 12 + (int32_t)i3);
+        nt[n++] = (uint8_t)(r + 12 + (int32_t)(ni > 3u ? iv[3] : i5));
+        break;
+    }
+    if (shape >= BLS_C4 && n > 1u) {                     /* (led: the upper tones nearest the last chord's middle) */
+        int32_t aim = *mid ? *mid : r + 16, sum = 0, x;
+        uint32_t a, b;
+        for (a = 1; a < n; a++) {
+            x = nt[a];
+            while (x - aim > 6 && x - 12 > r + 2)
+                x -= 12;
+            while (aim - x > 6 && x + 12 <= r + 30)
+                x += 12;
+            nt[a] = (uint8_t)x;
+        }
+        for (a = 1; a < n; a++)                          /* (low to high) */
+            for (b = a + 1u; b < n; b++)
+                if (nt[b] < nt[a]) { uint8_t q = nt[a]; nt[a] = nt[b]; nt[b] = q; }
+        for (a = 1; a < n; a++) {                        /* (three semitones apart at least: a string each) */
+            if (nt[a] < nt[a - 1u] + 3)
+                nt[a] = (uint8_t)(nt[a] + 12);
+            for (b = a + 1u; b < n; b++)
+                if (nt[b] < nt[a]) { uint8_t q = nt[a]; nt[a] = nt[b]; nt[b] = q; }
+        }
+        for (a = 1; a < n; a++)
+            sum += nt[a];
+        *mid = sum / (int32_t)(n - 1u);
+    }
+    return n;
+}
+static int eu_glane(const eu_t *e, uint32_t l, uint32_t i)   /* lane l's hit at step i (HITS past STEPS: every step) */
+{
+    uint32_t nl = e->steps[l] ? e->steps[l] : 16u, hl = e->hits[l];
+    return hl && (hl > nl || euclid(i % nl, hl, nl, e->rot[l]));
+}
+static void eu_blade(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
+{
+    uint32_t ti = trk_index(t) % NTRK, n = e->steps[0] ? e->steps[0] : 16u, h = e->hits[0], drone = h > n;
+    uint32_t turns = drone ? 1u : eu_turns(e->vary, n), l0 = n * turns, sd = eu_seed(e), len, i, ci = 0, gn;
+    uint32_t shape = (uint32_t)clamp(t->p[P_E5], 0, BLS_N_ - 1), mask = SCALE_MASK[eu_gminor(t, e) ? 2u : 1u];
+    uint32_t hc = e->hits[1], mc = e->steps[1] ? e->steps[1] : 16u, prv = 0;   /* (prv: 2 the step before a riff note) */
+    uint32_t crf = 0, cmu = 0;                           /* (a riff / mute hit under a stroke: carried to the gap after) */
+    uint32_t snap = 0;                                   /* (the chord changed: the riff onto its nearest tone) */
+    const bl_prog_t *G = eu_gprog(t);
+    static uint8_t on[NSTEP], lmk[NSTEP];
+    int32_t riff = -1, vmid = 0;
+    static const int8_t RLO[6] = {40, 47, 55, 62, 69, 48}, RHI[6] = {55, 62, 72, 77, 86, 84};   /* DEEP LOW MID HIGH SKY WIDE */
+    int32_t rlo = RLO[clamp(e->rrange + 2, 0, 5)], rhi = RHI[clamp(e->rrange + 2, 0, 5)];
+    if (l0 > NSTEP)
+        l0 = NSTEP;
+    if (G)                                               /* (the key's mode: the progression's) */
+        e->scale = (uint8_t)(eu_gminor(t, e) ? 2u : 1u);
+    gn = G ? G->n : 1u;
+    len = l0;
+    if (gn > 1u) {                                       /* (long enough for the progression: a bar a chord, or
+                                                          * CHORD's hits) */
+        uint32_t hk = hc > mc ? mc : hc, need = hk ? mc * ((gn + hk - 1u) / hk) : 16u * gn;
+        len = need > len ? need : len;
+    }
+    if (len > NSTEP)
+        len = NSTEP;
+    memset(o, 0, len * sizeof o[0]);
+    memset(lmk, 0, sizeof lmk);
+    memset(on, 0, sizeof on);
+    if (h && !drone)
+        eu_rhythm(on, l0, turns, n, h, e->rot[0], e->vary, sd, 0, 0);
+    for (i = 0; i < len; i++) {
+        step_t *st = &o[i];
+        uint32_t chg = hc ? (uint32_t)eu_glane(e, 1, i) : i % 16u == 0u, str, rf, mu, pc, qm, j, ki;
+        uint32_t turn = (i % l0) / n;
+        uint8_t nt[4];
+        if (i && chg)
+            ci++, snap = 1;
+        eu_gch[ti][i] = (uint8_t)(ci % gn);
+        str = drone ? i == 0u : on[i % l0];
+        rf = (uint32_t)eu_glane(e, 2, i), mu = (uint32_t)eu_glane(e, 3, i);
+        if (str || (chg && (hc || (drone && i)))) {      /* (under a stroke: the hand picks it in the gap after) */
+            crf |= rf, cmu |= mu;
+            rf = mu = 0;
+        } else {
+            rf |= crf, mu |= cmu;
+            crf = cmu = 0;
+        }
+        pc = eu_gchord(t, e, ci, &qm);
+        st->time = drone ? (i ? ST_TIE : ST_NOTE) : ST_REST;
+        lmk[i] = (uint8_t)(str | (hc && chg ? 2u : 0u));
+        if (str || (chg && (hc || (drone && i)))) {      /* a stroke: the chord (a change, struck) */
+            uint32_t nn = eu_gvoice(pc, qm, shape, nt, &vmid);
+            st->time = ST_NOTE, st->n = (uint8_t)nn;
+            for (j = 0; j < nn; j++)
+                st->note[j] = nt[j];
+            st->vel = (uint8_t)(i % 4u == 0u ? 122u : i % 2u == 0u ? 104u : 96u);
+            lmk[i] |= (uint8_t)(chg && hc ? 3u : 1u);
+            prv = 1;
+            continue;
+        }
+        if (mu) {                                        /* the low root, palm-muted (a power chord on PWR and wider) */
+            int32_t r = eu_glow(pc);
+            st->time = ST_NOTE, st->n = 1, st->note[0] = (uint8_t)r, st->vel = 42;
+            lmk[i] |= 8u;
+            if (shape >= BLS_POW2)
+                st->n = 2, st->note[1] = (uint8_t)(r + 7);
+            prv = 3;
+            continue;
+        }
+        if (rf) {                                        /* a note picked: the chord's, then a step or two of the key */
+            int32_t x = riff, d, k;
+            ki = i % n;                                  /* (the motif: the same each turn, VARY moving some) */
+            if (turn && eu_hc(sd, 'W' + turn, ki, eu_amt(e->vary, turn, turns)))
+                ki = i % l0;
+            if (x < 0 || snap) {                         /* (the first, or the chord changed: the chord's tone nearest
+                                                          * where the hand is, A3 at first) */
+                int32_t c0 = x < 0 ? (rlo + rhi) / 2 - 3 : x, dd;
+                for (dd = 0; dd < 7; dd++) {
+                    if ((qm >> (uint32_t)((c0 + dd - (int32_t)pc + 120) % 12)) & 1u) {
+                        x = c0 + dd;
+                        break;
+                    }
+                    if ((qm >> (uint32_t)((c0 - dd - (int32_t)pc + 120) % 12)) & 1u) {
+                        x = c0 - dd;
+                        break;
+                    }
+                }
+                snap = 0;
+            } else {
+                d = eu_h(sd, 'R', ki) & 1u ? 1 : -1;
+                k = 1 + (int32_t)(eu_h(sd, 'Q', ki) % 2u);
+                if (x > rhi - 2) d = -1;
+                if (x < rlo + 2) d = 1;
+                x = eu_deg(x, d * k, e->root, mask);
+            }
+            x = clamp(x, rlo, rhi);
+            st->time = ST_NOTE, st->n = 1, st->note[0] = (uint8_t)x, st->vel = 92;
+            lmk[i] |= 4u;
+            if (prv == 2u && riff >= 0 && x - riff <= 2 && riff - x <= 2 && x != riff && eu_hc(sd, 'H', ki, 60u))
+                o[i - 1u].flags |= SF_SLIDE;             /* (a tone or less from the last: hammered on) */
+            riff = x, prv = 2;
+            continue;
+        }
+        prv = 0;
+    }
+    memcpy(eu_lm[ti], lmk, sizeof lmk);
+    *plen = len;
+}
+/* every pass (mu_poll): the BLADE tracks a WHEEL drives (eng_blade.c bl_wheel) */
+static void eu_hands(void)
+{
+    uint32_t k;
+    for (k = 0; k < NTRK; k++)
+        bl_wheel[k] = (uint8_t)(esq_wheel[k] && eu[k].on && eu_guitar(&trk[k]));
+}
+/* MUTATE on a WHEEL (2026-11-25): PATTERN changes its settings, not its steps (it writes them anew, so they stay
+ * the wheel's): a lane's HITS or TURN a step, a new riff, on a BLADE track a chord of PROG for one sharing two of its
+ * tones and in the key (the relative or the mediant: I vi, IV ii, i III ..; never the first, the home chord), or back. AMOUNT: how
+ * many at once (1 .. 3). ORBIT: from the wheel as it was when MUTATE came on, so it wanders round it and comes back;
+ * DRIFT: from where it is */
+static void eu_write(track_t *t);
+static eu_t eu_anc[NTRK];
+static uint8_t eu_anc_ok[NTRK];
+static void eu_anchor(uint32_t k) { eu_anc[k % NTRK] = eu[k % NTRK], eu_anc_ok[k % NTRK] = 1; }
+static int eu_wheel_on(uint32_t k) { return esq_wheel[k % NTRK] && eu[k % NTRK].on; }
+static uint32_t eu_subst(uint32_t c, uint32_t kind)     /* a chord sharing two tones (0 the relative, 1 the mediant) */
+{
+    uint32_t r = c >> 3, q = c & 7u, maj = q == BQ_MAJ || q == BQ_DOM7 || q == BQ_MAJ7;
+    if (!maj && q != BQ_MIN && q != BQ_MIN7)
+        return c;                                        /* (sus, dim: none) */
+    if (maj)
+        return BC((r + (kind ? 4u : 9u)) % 12u, BQ_MIN);
+    return BC((r + (kind ? 8u : 3u)) % 12u, BQ_MAJ);
+}
+static void eu_mutate(uint32_t k)
+{
+    track_t *t = &trk[k % NTRK];
+    eu_t *e = &eu[k % NTRK];
+    const bl_prog_t *G = eu_guitar(t) ? eu_gprog(t) : 0;
+    uint32_t n = 1u + mu[k % NTRK].amt / 48u, i, l, r;
+    if (!mu[k % NTRK].mode && eu_anc_ok[k % NTRK]) {     /* ORBIT: round the anchor */
+        const eu_t *a = &eu_anc[k % NTRK];
+        memcpy(e->hits, a->hits, sizeof e->hits), memcpy(e->rot, a->rot, sizeof e->rot);
+        memcpy(e->gsub, a->gsub, sizeof e->gsub), memcpy(e->seed, a->seed, sizeof e->seed);
+    }
+    for (i = 0; i < n; i++) {
+        r = rng();
+        l = (r >> 8) % (e->drum ? (uint32_t)NLANE : EU_NML);
+        switch (r % 4u) {
+        case 0:                                          /* a lane's HITS a step (not to nothing, not past STEPS) */
+            if (e->hits[l] && e->hits[l] <= e->steps[l])
+                e->hits[l] = (uint8_t)clamp((int32_t)e->hits[l] + ((r >> 4) & 1u ? 1 : -1), 1, e->steps[l]);
+            break;
+        case 1:                                          /* .. its TURN */
+            if (e->steps[l])
+                e->rot[l] = (uint8_t)((e->rot[l] + ((r >> 4) & 1u ? 1u : e->steps[l] - 1u)) % e->steps[l]);
+            break;
+        case 2:                                          /* BLADE: a chord of PROG for its neighbour, or back */
+            if (G && G->n > 1u) {
+                uint32_t pl = 1u + (r >> 12) % (G->n - 1u), kd, c, sc = SCALE_MASK[eu_gminor(t, e) ? 2u : 1u], tn, ok, j;
+                if (e->gsub[pl]) {
+                    e->gsub[pl] = 0;                     /* (back to PROG's) */
+                    break;
+                }
+                for (kd = 0; kd < 2u; kd++) {            /* (the relative or the mediant, whichever is in the key) */
+                    c = eu_subst(G->c[pl], ((r >> 5) + kd) & 1u);
+                    for (ok = c != G->c[pl], j = 0; j < 12u; j++)
+                        if ((BL_QMASK[c & 7u] >> j) & 1u) {
+                            tn = ((c >> 3) + j) % 12u;
+                            ok &= (sc >> tn) & 1u;
+                        }
+                    if (ok) {
+                        e->gsub[pl] = (uint8_t)(1u + c);
+                        break;
+                    }
+                }
+                break;
+            }
+            /* fall through */
+        default:                                         /* a new riff / melody */
+            e->seed[e->hp % EU_NSEED] = (uint16_t)(r >> 16);
+            break;
+        }
+    }
+    eu_write(t);
+}
 /* EUCLID writes track t: took first (the sequence as it is: its copy, for the way back), then all of it at once */
 static void eu_write(track_t *t)
 {
@@ -784,6 +1035,8 @@ static void eu_write(track_t *t)
     }
     if (e->drum)
         eu_drums(t, e, o, &len);
+    else if (eu_guitar(t))
+        eu_blade(t, e, o, &len);                         /* (a BLADE track: the guitarist's hands) */
     else
         eu_melody(t, e, o, &len);
     fm1_irq_off();
@@ -797,11 +1050,13 @@ static void eu_write(track_t *t)
 
 /* ---- the ring */
 static const char *const EU_LANE_N[NLANE + 1] = {"ALL", "KICK", "SNARE", "CLAP", "HATCL", "HATOP", "TOM", "RIM", "BELL"};
-static const char *const EU_DLB[8] = {"DENSITY", "STEPS", "ROTATE", "LANE", "ACCENT", "GHOST", "RATCHET", "VARY"};
+static const char *const EU_DLB[8] = {"DENSE", "STEPS", "TURN", "LANE", "PUNCH", "GHOST", "ROLL", "VARY"};
 static const char *const EU_DLB1[1] = {"HITS"};
-static const char *const EU_MLB[8] = {"HITS", "STEPS", "ROTATE", "LANE", "MOTION", "OCTAVE", "SLIDE", "VARY"};
-static const char *const EU_MLANE_N[EU_NML] = {"MELODY", "3RD", "5TH", "7TH"};
-static const char *const EU_GLANE_N[EU_NML] = {"RIFF", "CHUG", "ACCENT", "HAMMER"};   /* (a BLADE track's) */
+static const char *const EU_GLB[8] = {"HITS", "STEPS", "TURN", "LANE", "KEY", "PROG", "SHAPE", "STRUM"};   /* (BLADE) */
+static const char *const EU_RRANGE[6] = {"DEEP", "LOW", "MID", "HIGH", "SKY", "WIDE"};
+static const char *const EU_MLB[8] = {"HITS", "STEPS", "TURN", "LANE", "DRIFT", "LEAP", "SLIDE", "VARY"};
+static const char *const EU_MLANE_N[EU_NML] = {"TUNE", "THIRD", "FIFTH", "SEVEN"};
+static const char *const EU_GLANE_N[EU_NML] = {"STRUM", "CHORD", "RIFF", "MUTE"};   /* (a BLADE track's) */
 static const char *const *eu_lane_names(const track_t *t) { return eu_guitar(t) ? EU_GLANE_N : EU_MLANE_N; }
 static int eu_used(uint32_t f) { return f < 8u; }
 static uint8_t *eu_modep(eu_t *e, int drum, uint32_t f)  /* the 0..100 a card holds (VARY, MODES), 0: none */
@@ -820,6 +1075,43 @@ static void eu_card(uint32_t f, const char **lb, char *s, int32_t *ratio)
     f &= 7u;
     *lb = drum ? (f == 0u && e->lane ? EU_DLB1[0] : EU_DLB[f]) : EU_MLB[f];
     *ratio = -1;
+    if (!drum && eu_guitar(t) && f >= 4u) {            /* BLADE: KEY, PROG, SHAPE (RIFF: RANGE), STRUM */
+        int32_t v;
+        *lb = EU_GLB[f];
+        if (f == 7u) {
+            v = clamp(t->p[P_E6], 0, BL_STRUM_N - 1);
+            str_cpy(s, N_BLSTRUM[v], 8);
+            *ratio = v * 1000 / (BL_STRUM_N - 1);
+            return;
+        }
+        if (f == 6u && e->lane % EU_NML == 2u) {
+            v = clamp(e->rrange + 2, 0, 5);
+            *lb = "RANGE";
+            str_cpy(s, EU_RRANGE[v], 8);
+            *ratio = v * 200;
+            return;
+        }
+        if (f == 4u) {
+            str_cpy(s, N_NOTE[e->root % 12u], 4);
+            str_cpy(s + str_len(s), eu_gminor(t, e) ? " MIN" : " MAJ", 5);
+            *ratio = (int32_t)(e->root % 12u * 1000u / 11u);
+        } else if (f == 5u) {
+            v = clamp(t->p[BL_XPROG], 0, (int32_t)BL_NPROG);
+            if (!v)
+                str_cpy(s, "OFF", 4);
+            else {
+                str_cpy(s, bl_xdesc_of(t, BL_XPROG)->label, 6);
+                str_cpy(s + str_len(s), " ", 2);
+                str_cpy(s + str_len(s), N_BLPROG[v], 4);
+            }
+            *ratio = v * 1000 / (int32_t)BL_NPROG;
+        } else {
+            v = clamp(t->p[P_E5], 0, BLS_N_ - 1);
+            str_cpy(s, N_BLSTR[v], 8);
+            *ratio = v * 1000 / (BLS_N_ - 1);
+        }
+        return;
+    }
     if (mp) {
         fmt_int(s, *mp);
         str_cpy(s + str_len(s), "%", 2);
@@ -832,6 +1124,8 @@ static void eu_card(uint32_t f, const char **lb, char *s, int32_t *ratio)
             fmt_int(s, e->dens), *ratio = e->dens * 125;
         else if (!drum && e->hits[l] > e->steps[l])
             str_cpy(s, "DRONE", 6), *ratio = 1000;
+        else if (!drum && l == 1u && !e->hits[1] && eu_guitar(t))
+            str_cpy(s, "BAR", 4), *ratio = 0;            /* (BLADE's CHORD with no hits: a chord a bar) */
         else
             fmt_int(s, e->hits[l]), *ratio = (int32_t)(e->hits[l] * 1000u / (e->steps[l] ? e->steps[l] : 16u));
         break;
@@ -855,6 +1149,35 @@ static void eu_knob(uint32_t f, int32_t steps)
     if (!steps)
         return;
     f &= 7u;
+    if (!drum && eu_guitar(t) && f == 7u) {             /* BLADE: STRUM (a speed, or a style: the stroke each step) */
+        t->p[P_E6] = (int16_t)clamp(t->p[P_E6] + (steps > 0 ? 1 : -1), 0, BL_STRUM_N - 1);
+        ui.force = 1;
+        return;
+    }
+    if (!drum && eu_guitar(t) && f == 6u && e->lane % EU_NML == 2u) {   /* BLADE RIFF: RANGE */
+        e->rrange = (int8_t)clamp(e->rrange + (steps > 0 ? 1 : -1), -2, 3);
+        eu_write(t);
+        ui.force = 1;
+        return;
+    }
+    if (!drum && eu_guitar(t) && f >= 4u && f <= 6u) {  /* BLADE: KEY (24: the major keys, the minor), PROG, SHAPE */
+        if (f == 4u && eu_gprog(t)) {                    /* (a PROG: the root; the mode is its) */
+            e->root = (uint8_t)(((int32_t)e->root + steps % 12 + 12) % 12);
+            e->scale = (uint8_t)(eu_gminor(t, e) ? 2u : 1u), e->kfix = 1;
+        } else if (f == 4u) {
+            int32_t k = (eu_minor(e) ? 12 : 0) + (int32_t)(e->root % 12u);
+            k = ((k + steps) % 24 + 24) % 24;
+            e->root = (uint8_t)(k % 12), e->scale = (uint8_t)(k >= 12 ? 2u : 1u), e->kfix = 1;
+        } else if (f == 5u) {
+            t->p[BL_XPROG] = (int16_t)clamp(t->p[BL_XPROG] + steps, 0, (int32_t)BL_NPROG);
+            memset(e->gsub, 0, sizeof e->gsub);          /* (another PROG: its own chords) */
+        }
+        else
+            t->p[P_E5] = (int16_t)clamp(t->p[P_E5] + (steps > 0 ? 1 : -1), 0, BLS_N_ - 1);
+        eu_write(t);
+        ui.force = 1;
+        return;
+    }
     if (mp) {
         *mp = (uint8_t)clamp((int32_t)*mp + accel(EN_K1 + (f & 3u), steps, 100), 0, 100);
     } else if (!drum && f == 3u) {                       /* melodic LANE: MELODY 3RD 5TH 7TH, turning it writes nothing */
@@ -960,6 +1283,8 @@ static void eu_sub(char *b)                              /* .. under it: where t
         str_cpy(b, "DENS ", 12);
         fmt_int(b + 5, e->dens);
     }
+    else if (e->kfix)
+        str_cpy(b, "YOUR KEY", 12);
     else if (e->key == EU_YOURS)
         str_cpy(b, "YOUR NOTES", 12);
     else if (e->key == EU_SCL)
