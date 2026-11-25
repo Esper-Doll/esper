@@ -659,7 +659,8 @@ static void esper_euclid(uint16_t tc, uint32_t hot)
     } else if (e->lane % EU_NML || e->hits[1] || e->hits[2] || e->hits[3]) {
         /* melodic, its lanes (ESPER 2026-11-22): MELODY outermost, then the 3RD, 5TH, 7TH inward, as DRUM-X's rings; the
          * picked lane brighter, its figure drawn; the melody's held steps trailing along its ring */
-        static const char *const AB[EU_NML] = {"MEL", "3RD", "5TH", "7TH"};
+        static const char *const ABK[EU_NML] = {"MEL", "3RD", "5TH", "7TH"}, *const ABG[EU_NML] = {"RIF", "CHG", "ACC", "HAM"};
+        const char *const *AB = eu_guitar(TSEL) ? ABG : ABK;   /* (a BLADE track: the guitar's lanes) */
         const uint8_t *lmk = eu_lm[song.sel % NTRK];
         uint32_t pl = e->lane % EU_NML, n = 0;
         for (l = 0; l < EU_NML; l++)

@@ -97,6 +97,80 @@ int main(int argc, char **argv)
         printf("%-60s peak %.2f\n", path, pk);
         wsave(path);
     }
+    /* (2026-11-23) the new hand: STRUM's times on chords, a rhythm strum, hammer-ons and pull-offs, LEAD, sparks,
+     * the thumb against a scraping pick */
+    {
+        static const uint8_t CH[4][3] = {{40, 47, 52}, {45, 52, 57}, {43, 50, 55}, {38, 45, 50}};
+        static const uint8_t STR[4] = {1, 6, 12, 15};   /* 2, 12, 40, 80 ms */
+        static const uint8_t TRILL[12] = {64, 66, 67, 66, 64, 66, 67, 69, 71, 69, 67, 64};
+        uint32_t c, j;
+#define SAVE(name) do { snprintf(path, sizeof path, "%s/new-%s.wav", dir, name); printf("%-60s peak %.2f pops %u\n", path, pk, (unsigned)bl_of(T)->sparks); bl_of(T)->sparks = 0; wsave(path); pk = 0; } while (0)
+        apply_preset_to(T, 12), run_ms(300), pk = 0;            /* DURENDAL: chords, each strum slower */
+        for (c = 0; c < 4u; c++) {
+            T->p[P_E6] = STR[c];
+            for (j = 0; j < 3u; j++) on(CH[c][j], 115);
+            rec(1600);
+            for (j = 0; j < 3u; j++) off(CH[c][j]);
+            rec(200);
+        }
+        rec(800); SAVE("strum-2-12-40-80ms");
+        apply_preset_to(T, 0), run_ms(300), pk = 0;             /* CLEAN NECK, POWER strings, a slow strum, chords */
+        T->p[P_E5] = BLS_POWER, T->p[P_E6] = 13;
+        for (c = 0; c < 4u; c++) {
+            for (j = 0; j < 3u; j++) on(CH[c][j] + 12u, 100);
+            rec(1500);
+            for (j = 0; j < 3u; j++) off(CH[c][j] + 12u);
+            rec(100);
+        }
+        rec(800); SAVE("clean-chords-50ms");
+        for (i = 0; i < 2u; i++) {                              /* the rhythm strum: R 1/8, R 1/16 */
+            apply_preset_to(T, i ? 4 : 12), run_ms(300), pk = 0;
+            T->p[P_E6] = i ? 19 : 17;
+            for (c = 0; c < 4u; c++) {
+                for (j = 0; j < 3u; j++) on(CH[c][j] + (i ? 12u : 0u), 110);
+                rec(2000);
+                for (j = 0; j < 3u; j++) off(CH[c][j] + (i ? 12u : 0u));
+            }
+            rec(1000); SAVE(i ? "rhythm-1-16-THRUM" : "rhythm-1-8-DURENDAL");
+        }
+        for (i = 0; i < 2u; i++) {                              /* legato: hammer-ons, pull-offs; TUBE then LEAD */
+            apply_preset_to(T, 10), run_ms(300), pk = 0;        /* CALIBURN, no GLIDE */
+            T->p[P_GLIDE] = 0;
+            T->p[P_E4] = i ? BLA_LEAD : BLA_TUBE;
+            on(TRILL[0], 110);
+            for (j = 0; j < 12u; j++) {
+                rec(j == 11u ? 2500 : 160);
+                if (j + 1u < 12u)
+                    on(TRILL[j + 1u], 110);
+                off(TRILL[j]);
+            }
+            rec(1000); SAVE(i ? "legato-LEAD" : "legato-TUBE");
+        }
+        apply_preset_to(T, 3), run_ms(300), pk = 0;             /* SHRIEK as LEAD: the line from above */
+        T->p[P_E4] = BLA_LEAD;
+        on(LEAD[0], 110);
+        for (i = 0; i < 6u; i++) {
+            rec(LLEN[i]);
+            if (i + 1u < 6u)
+                on(LEAD[i + 1], 110);
+            off(LEAD[i]);
+        }
+        rec(1500); SAVE("lead-line-LEAD-amp");
+        apply_preset_to(T, 8), run_ms(300), pk = 0;             /* STORMBRINGER: sparks on a held chord */
+        for (j = 0; j < 3u; j++) on(CH[0][j], 125);
+        rec(5000);
+        for (j = 0; j < 3u; j++) off(CH[0][j]);
+        rec(800); SAVE("sparks-STORMBRINGER");
+        for (i = 0; i < 2u; i++) {                              /* the thumb (PICK 5), then a pick scraping (PICK 120) */
+            apply_preset_to(T, 0), run_ms(300);
+            T->p[P_E0] = i ? 120 : 5;
+            for (j = 0; j < 8u; j++)
+                on(RIFF[j] + 12u, 110), rec(300), off(RIFF[j] + 12u), rec(50);
+            rec(600);
+        }
+        SAVE("thumb-then-pick");
+#undef SAVE
+    }
     cb = cost(ENGI_DIGITAL);
     cs = cost(3);
     printf("cost, 4-note chord, 2 s: BLADE %.3f s, SOLMIZED %.3f s (BLADE / SOLMIZED %.2f)\n", cb, cs, cb / cs);
