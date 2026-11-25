@@ -8,7 +8,7 @@ static const char *const N_LSYNC[] = {"OFF", "4BAR", "2BAR", "1/1", "1/2", "1/4"
 static const uint8_t LSYNC_DIV[11] = {0, 9, 8, 7, 6, 0, 1, 4, 2, 5, 3};
 static const char *const N_LTRIG[] = {"NOTE", "FREE"};
 static const char *const N_LPOL[] = {"BI", "UNI"};
-static const char *const N_AMODE[] = {"OFF", "UP", "DN", "UPDN", "RND", "ORD", "REPEAT",   /* (append-only: seq.c AM_*) */
+static const char *const N_AMODE[] = {"OFF", "UP", "DN", "UPDN", "RND", "ORD", BOARD_SMK37 ? "AGAIN" : "REPEAT",   /* (append-only: seq.c AM_*) */
                                        "DNUP", "UP+8", "CONV", "DIVG", "PINKY", "THUMB", "WALK", "CHORD"};
 static const char *const N_DIV[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR"};
 static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", "MPEN", "HARM",
@@ -58,7 +58,7 @@ static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", 
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "DIST", "CHO", "DLY", "REV", "RATE",
                                      "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "DEPTH"};
 #if BOARD_SMK37
-static const char *const N_FTYPE[] = {"SVF", "LADDER"};   /* ESPER: ANALOG's filter (P_FTYPE) */
+static const char *const N_FTYPE[] = {"SVF", "STEEP"};   /* (2026-11-25: five letters: the ladder, 24 dB) */   /* ESPER: ANALOG's filter (P_FTYPE) */
 #endif
 static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : BOARD_SMK37 ? "BLADE" : "-", "PHASE", BOARD_SMK37 ? "SOLMIZED" : "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS",
                                              "DRUM", "NOISE", "FM6",
@@ -286,6 +286,10 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
         const param_desc_t *d = e->desc ? e->desc(t, id - P_E0) : 0;   /* a mode-dependent label / names */
         return d ? d : &e->edit[id - P_E0];
     }
+#if BOARD_SMK37
+    if (eng_idx(t->eng_req) == ENGI_DIGITAL && bl_xdesc(id))   /* ESPER: BLADE's CHORDS (eng_blade.c) */
+        return bl_xdesc_of(t, id);
+#endif
     return &TP[id];
 }
 
@@ -503,7 +507,8 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
         *unit = "st";
         break;
     case F_ENUM:
-        str_cpy(val, d->names[v < d->min ? d->min : v > d->max ? d->max : v], 6);
+        str_cpy(val, d->names[v < d->min ? d->min : v > d->max ? d->max : v], 7);   /* (ESPER: six at most; its names
+                                                                                    * are words of five that fit, 2026-11-25) */
         if (d->unit)
             *unit = d->unit;
         break;
@@ -598,6 +603,9 @@ static const page_t PAGES[] = {
      * partner, ui_input.c esper_pair), and the FILTER page: KTR, ENV and LFO into the filter */
     {"FLT", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_FTYPE}},
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_E7, P_ED_FLT, P_LD_FLT, 0xFF}},
+    /* ESPER (2026-11-24): BLADE's third page, CHORDS: PROG LEN POS CAPO (in the FM operators' unused slots:
+     * eng_blade.c BL_XPROG ..; ui.c page_visible) */
+    {"CHORDS", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_ATK, P_FM1_DEC, P_FM1_REL, P_FM2_ATK}},
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},

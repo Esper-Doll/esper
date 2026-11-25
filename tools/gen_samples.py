@@ -77,6 +77,7 @@ CC0_SETS = [("PIANO", "oneshot"), ("PIANO", "alias"), ("FLUTE", "sus"), ("SAX", 
 # indices stay, aliases of RECORDER (a later set: resolved once every set is built), ~63 KB of flash freed. An old
 # project, user preset or GRAIN SRC that picked them plays RECORDER. The FM-1 build keeps them
 ESPER = "--esper" in sys.argv[2:]
+NOSETS = "--no-sets" in sys.argv[2:]          # ESPER on the FM-1 (build.py esperfm1): no SAMPLE sets at all (no SAMPLE, no GRAIN)
 if ESPER:
     CC0_SETS = [s if s[0] not in ("FLUTE", "SAX") else ("RECORDER", "alias") for s in CC0_SETS]
 USR_V0 = 5                                   # eng_sample.c SMP_USR_V0: the SET value of USR1 (1.0's, fixed)
@@ -515,7 +516,7 @@ def input_key(have_cc0):
     here = Path(__file__).resolve().parent
     for p in (here / "gen_samples.py", here / "sampleio.py"):
         h.update(p.read_bytes())
-    h.update(repr((sys.version_info[:2], have_cc0, slice_on(), ESPER)).encode())   # sum() differs across versions
+    h.update(repr((sys.version_info[:2], have_cc0, slice_on(), ESPER, NOSETS)).encode())   # sum() differs across versions
     files = sorted(GENDIR.glob("*.wav"))
     if have_cc0:
         files += sorted(CC0.glob("*/*.wav"))
@@ -553,10 +554,24 @@ def main(out):
         b.slice_break()                             # last: the sets' offsets stay as they were
         b.slice_piano()                             # (the PIANO set's zone, or with PIANO_LO a copy after BREAK)
     text = b.header()
+    if NOSETS:                                      # every set and zone kept (their values, names, key ranges), no data:
+        text = no_data(text)                        # each zone 0 samples long, so every set is missing (smp_sine)
     Path(out).write_text(text)
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(f"{key}\n{b.summary()}\n{text}")
     print(b.summary())
+
+
+def no_data(text):
+    """--no-sets: the header with SMP_DATA one byte and every zone of no length (off, n, loop start and end 0)"""
+    text, k = re.subn(r"static const uint8_t SMP_DATA\[\d+\] = \{.*?\n\};", "static const uint8_t SMP_DATA[1] = {\n    0,\n};",
+                      text, count=1, flags=re.S)
+    m = re.search(r"static const smp_zone_t SMP_ZONES\[\] = \{\n(.*?)\n\};", text, re.S)
+    if k != 1 or not m:
+        raise SystemExit("gen_samples --no-sets: SMP_DATA / SMP_ZONES not found")
+    zones = re.sub(r"\{\d+, \d+, \d+, \d+, ", "{0, 0, 0, 0, ", m[1])
+    print("samples: --no-sets: every set kept, no data")
+    return text[:m.start(1)] + zones + text[m.end(1):]
 
 
 def user_slot_file(setname, slotname, prefix):

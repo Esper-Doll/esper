@@ -2263,8 +2263,8 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
     }
     {   /* the scenes: each engine's, on HOME, a note held (shots 30_scene_*); DRUM-X on T4 with the pads */
         static const struct { uint8_t e; const char *nm; } SCN[] = {{12, "fm6"}, {14, "gurdy"}, {7, "organ"}, {5, "vox"},
-                                                                   {11, "noise"}, {0, "analog"}, {2, "phase"}, {4, "sample"},
-                                                                   {6, "trio"}, {8, "grain"}, {9, "phys"}};
+                                                                   {11, "noise"}, {0, "analog"}, {2, "phase"},
+                                                                   {6, "trio"}, {9, "phys"}};   /* (no SAMPLE, GRAIN) */
         uint32_t i, ok = 1, e0 = trk[0].eng_req;
         int16_t keep[P_COUNT];
         char nm[40];
@@ -2305,7 +2305,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         run_ms(200);
         while (song.sel != 0u)
             tap(SMK_BTN_KNOB_BANK);
-        result("scenes: each engine's scene on HOME (all twelve that can be picked, DRUM-X)", ok, 0);
+        result("scenes: each engine's scene on HOME (all that can be picked, DRUM-X)", ok, 0);
     }
     {   /* FLUTE and SAX retired (gen_samples.py --esper): their SET values play RECORDER, no data of their own */
         uint32_t i, ok = SMP_SET_ORIG[2] == 7u && SMP_SET_ORIG[3] == 7u && SMP_SETS[2].z0 == SMP_SETS[7].z0 &&
@@ -2621,7 +2621,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         }
         result("BLADE: every preset sounds, bounded", ok, why[0] ? why : 0);
         for (k = 0; k < 2u; k++) {                 /* CLEAN NECK, its BLOOM off, then on (a fuzz sustains on its own) */
-            apply_preset_to(T, 0);
+            apply_preset_to(T, 2);
             T->p[P_E3] = k ? 110 : 0;
             run_ms(100);
             trk_note_on(T, 40, 120);
@@ -2642,19 +2642,65 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         snprintf(why, sizeof why, "no BLOOM %.1f -> %.1f dB, BLOOM %.1f -> %.1f dB", lv[0][0], lv[0][1], lv[1][0], lv[1][1]);
         result("BLADE: BLOOM holds a held note on (it feeds back); without it the string dies away",
                lv[1][1] > lv[1][0] - 6 && lv[0][1] < lv[0][0] - 10, why);
-        apply_preset_to(T, 1);                     /* TUBE CHUG: POWER */
-        run_ms(100);
-        trk_note_on(T, 40, 120);
-        run_ms(80);
-        {
-            const bl_t *B = bl_of(T);
-            uint32_t n = 0;
-            for (i = 0; i < BL_POLY; i++)
-                n = B->v[i].n > n ? B->v[i].n : n;
-            result("BLADE: POWER plays three strings (root, fifth, octave)", n == 3u, 0);
+        {   /* (v5, 2026-11-24) one guitar: PWR 3 frets three strings (root, fifth, octave); 6 STR a chord on all six,
+             * its bass the root (moved up a string or two where the shape is better: C x32010), the scale's triad on
+             * one key */
+            static const uint8_t MODE[3] = {BLS_POW3, BLS_C6, BLS_C5};
+            static const uint8_t WANT[3] = {3, 6, 5};
+            uint32_t ok = 1, m;
+            char w2[96] = "";
+            for (m = 0; m < 3u; m++) {
+                const bl_t *B = bl_of(T);
+                uint32_t n = 0, lo = 99, tones = 0, s;
+                apply_preset_to(T, 1);
+                T->p[P_E5] = MODE[m];
+                T->p[P_E6] = 6;
+                run_ms(100);
+                trk_note_on(T, 48, 120);           /* C3 */
+                run_ms(120);
+                for (s = 0; s < BL_NSTR; s++)
+                    if (B->s[s].on && !B->s[s].damp && B->s[s].own != BL_NONE) {
+                        n++;
+                        lo = B->s[s].note < lo ? B->s[s].note : lo;
+                        tones |= 1u << (B->s[s].note % 12u);
+                    }
+                if ((m ? n + 2u < WANT[m] || n > WANT[m] : n != WANT[m]) || lo % 12u != 0u || (m && !(tones & (1u << 4))))
+                    ok = 0, snprintf(w2, sizeof w2, "mode %u: %u strings, bass %u, tones %03x", MODE[m], n, lo, tones);
+                trk_note_off(T, 48);
+                run_ms(400);
+            }
+            result("BLADE: one guitar: PWR 3 three strings, 6 STR / 5 STR a chord (up to two fewer) on the root, its third in", ok, w2[0] ? w2 : 0);
         }
-        trk_note_off(T, 40);
-        run_ms(500);
+        {   /* (2026-11-24) CHORDS: PROG POP from one key held (the transport stopped: from the key), a bar a chord:
+             * C G Am F, the bass on each root; PWR 3 moves its power chord with it; kept when a preset loads */
+            static const uint8_t WANT[4] = {0, 7, 9, 5};
+            uint32_t ok = 1, m, bar, kept;
+            char w2[96] = "";
+            for (m = 0; m < 2u; m++) {
+                const bl_t *B = bl_of(T);
+                apply_preset_to(T, 0);
+                T->p[BL_XPROG] = 1, T->p[BL_XLEN] = 0;
+                T->p[P_E5] = m ? BLS_POW3 : BLS_C6;
+                run_ms(100);
+                trk_note_on(T, 48, 110);
+                for (bar = 0; bar < 4u; bar++) {
+                    uint32_t s, lo = 99;
+                    run_ms(bar ? 2000 : 300);
+                    for (s = 0; s < BL_NSTR; s++)
+                        if (B->s[s].own != BL_NONE && !B->s[s].damp)
+                            lo = B->s[s].note < lo ? B->s[s].note : lo;
+                    if (lo % 12u != WANT[bar])
+                        ok = 0, snprintf(w2, sizeof w2, "%s bar %u: bass %u", m ? "PWR 3" : "6 STR", bar + 1u, lo);
+                }
+                trk_note_off(T, 48);
+                run_ms(400);
+            }
+            apply_preset_to(T, 3);
+            kept = T->p[BL_XPROG] == 1;
+            T->p[BL_XPROG] = 0;
+            result("BLADE: CHORDS: PROG walks C G Am F from one key, a bar each (6 STR, PWR 3); kept by a preset",
+                   ok && kept, w2[0] ? w2 : kept ? 0 : "not kept");
+        }
         set_engine_of(T, e0);
         run_ms(300);
     }

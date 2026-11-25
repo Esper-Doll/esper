@@ -17,6 +17,11 @@
 /* SMK_MODEL: the model name the SMK build reports (its identity, its update loader's): the SMK-37 Pro,
  * SMK-37 Elite and MKE-P37 are the same keyboard under three names, and M-Vave's updater only takes a
  * unit's own factory package. build.py sets it from MODEL=elite / mke. */
+/* ESPER_SAMPLES 0 (ESPER on the SMK-37, 2026-11-25, as on the FM-1): no SAMPLE sets in flash, so neither SAMPLE nor
+ * GRAIN is offered (a sound that has one plays their sine fallback) */
+#ifndef ESPER_SAMPLES
+#define ESPER_SAMPLES (!BOARD_SMK37)
+#endif
 #if BOARD_SMK37 && !defined(SMK_MODEL)
 #define SMK_MODEL "SMK-37 Pro"
 #endif

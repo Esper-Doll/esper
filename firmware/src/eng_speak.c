@@ -87,7 +87,7 @@ static int sp_vowel(uint32_t p) { return SPH[p].cls == SP_VOW || SPH[p].cls == S
  * vibrato depth (1/16 st) and rate (LFO_INC index); glide: the pitch's glide (/16, slower higher); force: the
  * consonants' noise /64; av: the voice /64 (WHISPER: none) */
 enum { ST_SPEAK, ST_CHANT, ST_PLEAD, ST_SCREAM, ST_GROWL, ST_MOAN, ST_WHISPER, ST_N_ };
-static const char *const N_STYLE[ST_N_] = {"SPEAK", "CHANT", "PLEAD", "SCREAM", "GROWL", "MOAN", "WHSPR"};
+static const char *const N_STYLE[ST_N_] = {"SPEAK", "CHANT", "PLEAD", "HOWL", "GROWL", "MOAN", "WHSPR"};
 static const struct { int8_t pit, sh; uint8_t mel, dur, cdur, rasp, brth, f1, vib, vrate, glide, force, av; } SPSTY[ST_N_] = {
     /* SPEAK   */ {0, 0, 64, 64, 64, 0, 0, 0, 0, 40, 3, 64, 64},
     /* CHANT   */ {0, 0, 10, 110, 60, 0, 6, 0, 3, 45, 2, 56, 64},
@@ -512,7 +512,24 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
 }
 
 static const char *const N_TEXT6[LX_NTXT] = {"STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "TRANCE",
-                                              "MANTRA", "PRAISE", "SYCOPH"};
+                                              "MANTRA", "PRAISE", "SYCOPH"};   /* (six letters: left to overhang; a
+                                              * second circle for them on the VOICE page, later) */
+/* SEED: its knob named by its topic, its value the telling (2026-11-25: "WYRM 3" was cut to five letters) */
+static const char *const N_SEEDNO[128] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"};
+static const param_desc_t SPK_SEEDD[8] = {
+    {"ALL", F_ENUM, 0, 127, 0, N_SEEDNO, 0},
+    {"GRAVE", F_ENUM, 0, 127, 0, N_SEEDNO, 0},
+    {"FLESH", F_ENUM, 0, 127, 0, N_SEEDNO, 0},
+    {"RITE", F_ENUM, 0, 127, 0, N_SEEDNO, 0},
+    {"CROW", F_ENUM, 0, 127, 0, N_SEEDNO, 0},
+    {"DOLL", F_ENUM, 0, 127, 0, N_SEEDNO, 0},
+    {"WYRM", F_ENUM, 0, 127, 0, N_SEEDNO, 0},
+    {"GLORY", F_ENUM, 0, 127, 0, N_SEEDNO, 0},
+};
+static const param_desc_t *spk_desc(const track_t *t, uint32_t k)
+{
+    return k == 7u ? &SPK_SEEDD[(uint32_t)clamp(t->p[P_E7], 0, 127) / 16u] : 0;
+}
 static const preset_t SPEAK_PRESETS[] = {
     /* TEXT STYLE RATE SHIFT | RASP BRTH MELOD SEED */
     {"HEX STORY", {0, 0, 64, 4, 0, 16, 64, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40)},
@@ -550,6 +567,7 @@ static const engine_t ENG_SPEAK = {
     .render = spk_render,
     .block = spk_block,
     .knob = {P_E0, P_E1, P_E2, P_E7},
+    .desc = spk_desc,
     .poly = 4,
     .mem = sizeof(spk_t),
 };

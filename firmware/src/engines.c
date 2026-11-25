@@ -11,11 +11,7 @@
  * that runs on across notes and switches stays outside (WHEEL's wheels, GRAIN's random numbers).
  * Sized by the largest, PHYS (3 x SYMP's slot); an engine that needs more than ENG_MEM_PART grows it for
  * every part (x NPART of the pool). Zero-initialised pool section: main.c fm1_cstart clears it. */
-#if BOARD_SMK37
-#define ENG_MEM_PART 14080u                 /* (ESPER: BLADE's four guitars, three strings each) */
-#else
-#define ENG_MEM_PART 12888u
-#endif
+#define ENG_MEM_PART 12888u                 /* (ESPER, 2026-11-24: BLADE's one guitar a part fits under it) */
 static union {
     uint64_t align;
     uint8_t b[ENG_MEM_PART];
@@ -159,7 +155,12 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     1,                           /* DIGITAL */
 #endif
 #if BOARD_SMK37
-    1, 2, 4, 13, 5, 3, 6, 7, 8, 9,   /* BLADE PHASE SAMPLE VOICE CHOIR SOLMIZED TRIO WHEEL GRAIN PHYS (ESPER: SOLMIZED in LOFI's
+#if ESPER_SAMPLES
+    1, 2, 4, 13, 5, 3, 6, 7, 8, 9,
+#else
+    1, 2, 13, 5, 3, 6, 7, 9,     /* (ESPER, 2026-11-25: no SAMPLE, no GRAIN: core.h ESPER_SAMPLES) */
+#endif
+    /* BLADE PHASE SAMPLE VOICE CHOIR SOLMIZED TRIO WHEEL GRAIN PHYS (ESPER: SOLMIZED in LOFI's
                                   * place, TRIO the chip voice) */
 #else
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS (SAMPLE: GHOULBOX 1.1's CC0 sets) */
@@ -304,8 +305,9 @@ static const struct {
 #define NPATTERNS (sizeof PATTERNS / sizeof PATTERNS[0])
 
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
-#if BOARD_SMK37                  /* (ESPER: engine 3 is SOLMIZED: TRIO's SYNC LEAD, as ESPER's power-on) */
-static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {6, 2, 0}, {ENGI_DRUM, 0, 0}};
+#if BOARD_SMK37                  /* (ESPER: engine 3 is SOLMIZED: TRIO's SYNC LEAD, as ESPER's power-on; 2026-11-25: T1
+                                  * BLADE's GRAM, clean and mournful, strummed, was ANALOG's ACID) */
+static const uint8_t TRK_DEF[NPART][3] = {{ENGI_DIGITAL, 0, 0}, {ENGI_FM6, 4, 0}, {6, 2, 0}, {ENGI_DRUM, 0, 0}};
 #else
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,
                                                                        * FM6 PAD (was DIGITAL PAD), LOFI PULSE LD, DRUM KIT */
@@ -321,8 +323,13 @@ static const struct { const char *name; uint8_t bpm, tape, part[NPART][3]; } GB_
                                     * CRYPT CHOIR DIRGE, CAVE WIND PEDAL, TOMB DRUMS TOMBBEAT */
     {"TAVERN", 96, 30, {{ENGI_GURDY, 2, 15}, {ENGI_PHYS, 11, 20}, {ENGI_PHYS, 9, 18}, {ENGI_DRUM, 1, 22}}},   /* DANCE
                                     * GURDY BALLAD, DUNGEON HARP ARPEGGIO, LUTE MARCH, CRYPT KIT TOMBBEAT */
+#if ESPER_SAMPLES
     {"CHAPEL", 66, 40, {{7, 6, 14}, {5, 4, 16}, {ENGI_SAMPLE, 7, 19}, {ENGI_GURDY, 4, 21}}},     /* CATHEDRAL DIRGE,
                                     * MONKS CHANT, TENOR RECORD LAMENT, VIELLE ANTIPHON */
+#else
+    {"CHAPEL", 66, 40, {{7, 6, 14}, {5, 4, 16}, {7, 8, 19}, {ENGI_GURDY, 4, 21}}},             /* (no samples: WHEEL's
+                                    * TOWER FLUTE for the recorder) */
+#endif
     {"BLANK", 72, 40, {{ENGI_GURDY, 0, 0}, {0, 12, 0}, {5, 4, 0}, {ENGI_GURDY, 1, 0}}},         /* DUNGEON's sounds, no
                                     * notes: a clean start */
 };
