@@ -605,7 +605,7 @@ static const page_t PAGES[] = {
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_E7, P_ED_FLT, P_LD_FLT, 0xFF}},
     /* ESPER (2026-11-24): BLADE's third page, CHORDS: PROG LEN POS CAPO (in the FM operators' unused slots:
      * eng_blade.c BL_XPROG ..; ui.c page_visible) */
-    {"CHORDS", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_ATK, P_FM1_DEC, P_FM1_REL, P_FM2_ATK}},
+    {"HAND", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_REL, P_FM2_ATK, 0xFF, 0xFF}},   /* ESPER: BLADE's hand: POS CAPO */
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
@@ -652,6 +652,7 @@ static const page_t PAGES[] = {
      * tapped on it turns it to the other): first in the family */
     {"EUCLID", FAM_SEQ, SC_TRACK, GR_EUC, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"EUCLID 2", FAM_SEQ, SC_TRACK, GR_EUC2, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"CHORDS", FAM_SEQ, SC_TRACK, GR_NONE, {P_FM1_ATK, P_FM1_DEC, 0xFF, 0xFF}},   /* ESPER: BLADE's PROG SPEED (the song's) */
 #endif
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */

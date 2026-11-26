@@ -290,11 +290,14 @@ static const param_desc_t BL_PDESC[10] = {   /* (PROG's knob: its label the fami
     {"CHOIR", F_ENUM, 0, (int16_t)BL_NPROG, 0, N_BLPROG, 0},
     {"FUGUE", F_ENUM, 0, (int16_t)BL_NPROG, 0, N_BLPROG, 0},
 };
-static const char *const N_BLLEN[4] = {"1 BAR", "2 BAR", "4 BAR", "HALF"};
+/* SPEED: a chord how long, in bars (2026-11-25: was LEN, 1 2 4 HALF; 5/4 and 7/4 drift against the bar) */
+static const char *const N_BLLEN[11] = {"1/4", "1/2", "3/4", "1 BAR", "5/4", "3/2", "7/4", "2 BAR", "3 BAR", "4 BAR",
+                                        "8 BAR"};
+static const uint8_t BL_SPEED8[11] = {2, 4, 6, 8, 10, 12, 14, 16, 24, 32, 64};   /* (eighths of a bar) */
 static const char *const N_BLPOS[6] = {"AUTO", "OPEN", "5TH", "7TH", "9TH", "12TH"};
 static const param_desc_t BL_XDESC[4] = {
     {"PROG", F_ENUM, 0, (int16_t)BL_NPROG, 0, N_BLPROG, 0},
-    {"LEN", F_ENUM, 0, 3, 0, N_BLLEN, 0},
+    {"SPEED", F_ENUM, 0, 10, 0, N_BLLEN, 0},
     {"POS", F_ENUM, 0, 5, 0, N_BLPOS, 0},
     {"CAPO", F_INT, 0, 7, 0, 0, 0},
 };
@@ -431,6 +434,7 @@ static int32_t bl_f(int32_t hz) { return hz * 4669 / 1000; }   /* 2 pi hz / 4410
  * into the notes); BLADE's own pattern does not strike again over a note held, its progression does not move by the
  * bar */
 static uint8_t bl_wheel[NTRK];
+static uint8_t bl_key[NTRK], bl_gsub[NTRK][12];         /* (WHEEL: its KEY's root; MUTATE's chords in PROG's places, 1 +) */
 static int bl_hands(const track_t *t) { return bl_wheel[(uint32_t)(t - trk) % NTRK] != 0u; }
 /* STRUM and PROG as they play: turned while the transport runs, they change on the next bar (a band changes
  * together: a pattern or a progression never cut off mid-bar); stopped, at once (bl_quant) */
@@ -439,7 +443,7 @@ static uint32_t bl_strum(const track_t *t)
     const bl_t *B = (const bl_t *)ENG_MEM(t - trk);
     return (uint32_t)clamp(B->sapp ? B->sapp - 1 : t->p[P_E6], 0, BL_STRUM_N - 1);
 }
-static uint32_t bl_mode(const track_t *t) { return bl_hands(t) ? BLS_SINGLE : (uint32_t)clamp(t->p[P_E5], 0, BLS_N_ - 1); }
+static uint32_t bl_mode(const track_t *t) { return bl_hands(t) && seq_strike ? BLS_SINGLE : (uint32_t)clamp(t->p[P_E5], 0, BLS_N_ - 1); }
 static const bl_pat_t *bl_pat(const track_t *t)
 {
     uint32_t s = bl_strum(t);
@@ -511,8 +515,6 @@ static const bl_prog_t *bl_prog(const track_t *t)
 {
     const bl_t *B = (const bl_t *)ENG_MEM(t - trk);
     int32_t k = clamp(B->papp ? B->papp - 1 : t->p[BL_XPROG], 0, (int32_t)BL_NPROG);
-    if (bl_hands(t))
-        return 0;                                /* (WHEEL: the chords are in its notes) */
     return k ? &BL_PROGS[k - 1] : 0;
 }
 static int32_t bl_capo(const track_t *t) { return clamp(t->p[BL_XCAPO], 0, 7); }
@@ -524,7 +526,6 @@ static int32_t bl_posfret(const track_t *t)      /* POS: the neck position held,
 /* the progression's place `off` samples into this block (-1: none); *left samples from there to its next chord */
 static int32_t bl_pstep(const track_t *t, const bl_t *B, uint32_t off, uint32_t *left)
 {
-    static const uint8_t HALVES[4] = {2, 4, 8, 1};
     const bl_prog_t *G = bl_prog(t);
     uint32_t bar = 0, blen = 0, len;
     uint64_t at;
@@ -534,7 +535,7 @@ static int32_t bl_pstep(const track_t *t, const bl_t *B, uint32_t off, uint32_t 
     ph = seq_bar_phase(&bar, &blen);
     if (ph < 0)
         blen = 4u * beat_samples();
-    len = blen * HALVES[clamp(t->p[BL_XLEN], 0, 3)] / 2u;
+    len = blen * BL_SPEED8[clamp(t->p[BL_XLEN], 0, 10)] / 8u;
     len = len < 4410u ? 4410u : len;
     at = (ph >= 0 ? (uint64_t)bar * blen + (uint32_t)ph : B->ppt) + off;
     if (left)
@@ -548,9 +549,49 @@ static void bl_pset(const track_t *t, bl_t *B, int32_t k)   /* the chord at plac
         B->pidx = 0xFF, B->proot = 0, B->pmask = 0;
         return;
     }
-    B->pidx = (uint8_t)k;
-    B->proot = (int8_t)(G->c[k] >> 3);
-    B->pmask = BL_QMASK[G->c[k] & 7u];
+    {
+        uint32_t ti = (uint32_t)(t - trk) % NTRK, c = bl_hands(t) && bl_gsub[ti][k % 12] ? bl_gsub[ti][k % 12] - 1u : G->c[k];
+        B->pidx = (uint8_t)k;                    /* (WHEEL: MUTATE's chord in this place, if it put one) */
+        B->proot = (int8_t)(c >> 3);
+        B->pmask = BL_QMASK[c & 7u];
+    }
+}
+/* WHEEL (2026-11-25, harmony by time): the wheel writes its pattern in the home chord (PROG's first, on KEY); here each
+ * note becomes the chord now: a tone of the home chord the same tone of this one (root, third, fifth, seventh), a note
+ * of the key between them moved with the root and kept in the key; the nearest octave, so the hand moves little */
+static int32_t bl_wmap(const track_t *t, const bl_t *B, int32_t n)
+{
+    const bl_prog_t *G = bl_prog(t);
+    uint32_t ti = (uint32_t)(t - trk) % NTRK, base, bq, iv, k, m, ht[4], nh = 0, ct[4], nc = 0, sc;
+    int32_t sh, out;
+    if (!G || B->pidx == 0xFF)
+        return n;
+    base = (bl_key[ti] + (G->c[0] >> 3)) % 12u, bq = BL_QMASK[G->c[0] & 7u];
+    for (k = 0; k < 12u; k++) {
+        if (((bq >> k) & 1u) && nh < 4u)
+            ht[nh++] = k;
+        if (((B->pmask >> k) & 1u) && nc < 4u)
+            ct[nc++] = k;
+    }
+    if (!nc)
+        return n;
+    iv = (uint32_t)(n - (int32_t)base + 120) % 12u;
+    sh = B->proot - (int32_t)(G->c[0] >> 3);
+    for (m = 0; m < nh && ht[m] != iv; m++)
+        ;
+    if (m < nh)                                  /* a chord tone: this chord's */
+        out = n - (int32_t)iv + sh + (int32_t)ct[m < nc ? m : nc - 1u];
+    else {                                       /* a note of the key: with the root, in the key */
+        sc = (bq >> 3) & 1u ? 0x5ADu : 0xAB5u;
+        out = n + sh;
+        if (!((sc >> ((uint32_t)(out - (int32_t)bl_key[ti] + 120) % 12u)) & 1u))
+            out--;
+    }
+    while (out - n > 6)
+        out -= 12;
+    while (n - out > 6)
+        out += 12;
+    return out;
 }
 
 /* SINGLE / UNISON / PWR 2 / PWR 3: key vi's shape, on the strings nearest the hand */
@@ -559,7 +600,8 @@ static void bl_fret_key(const track_t *t, bl_t *B, uint32_t vi, uint32_t mode)
     static const int8_t SH[4][3] = {{0, 0, 0}, {0, 0, 0}, {0, 7, 0}, {0, 7, 12}};
     static const uint8_t SN[4] = {1, 2, 2, 3};
     bl_voice_t *V = &B->v[vi];
-    int32_t nt = V->note + (B->pidx != 0xFF ? B->proot : 0), best = 0x7FFFFFFF, bs = -1, capo = bl_capo(t);
+    int32_t nt = bl_hands(t) ? bl_wmap(t, B, V->note) : V->note + (B->pidx != 0xFF ? B->proot : 0), best = 0x7FFFFFFF;
+    int32_t bs = -1, capo = bl_capo(t);
     int32_t hand = bl_posfret(t) >= 0 ? bl_posfret(t) : B->pos;
     uint32_t len = SN[mode], s, j, k, use = 0;
     while (nt < BL_OPEN[0])
@@ -909,7 +951,7 @@ static void bl_note_on(track_t *t, voice_t *v)
                       BL_NONE, 1);
         return;
     }
-    if (bl_hands(t)) {                           /* WHEEL: the step's one stroke, as STRUM's style plays that step
+    if (bl_hands(t) && seq_strike) {           /* WHEEL: the step's one stroke, as STRUM's style plays that step
                                                   * (a pattern: its stroke there, its rests the hand's way; a speed:
                                                   * down / up), a few ms loose and a little louder or softer */
         uint32_t sn = bl_strum(t), sl, j = 0;
@@ -974,7 +1016,7 @@ static void bl_changes(const track_t *t, bl_t *B, uint32_t n)
                     bl_fret_key(t, B, k, mode);
         }
         B->gid++;
-        if (!bl_pat(t))                          /* (a pattern: its next stroke strikes the new chord) */
+        if (!bl_pat(t) && !bl_hands(t))          /* (a pattern, a WHEEL: its next stroke strikes the new chord) */
             bl_stroke(t, B, 'D', off, bl_sms(t), B->cvel, BL_NONE, 0);
     }
     B->ppt += n;

@@ -1083,7 +1083,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         for (j = 0; j < BL_NSTR; j++)
             picks += (uint8_t)(bl_of(t)->shit[j] - s0[j]);
         seq_stop(), run_ms(300);
-        ok = bl_wheel[0] && t->p[P_SLEN] == 64 && chords >= 16u && inchord && riffs >= 12u && picks * 10u >= notes * 9u &&
+        ok = bl_wheel[0] && t->p[P_SLEN] == 16 && chords >= 4u && inchord && riffs >= 3u && picks * 10u >= notes * 9u &&
              picks <= notes + 3u;
         snprintf(why, sizeof why, "wheel %u len %d: %u strings picked, %u notes written; %u chords (in PROG's %u), %u riff notes",
                  bl_wheel[0], t->p[P_SLEN], picks, notes, chords, inchord, riffs);
@@ -1092,7 +1092,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             set_engine_of(t, eng0), run_ms(60);
         memcpy(t->step, keep, sizeof keep), memcpy(t->p, p0, sizeof p0), eu[0] = e0;
         go_home(), run_ms(100);
-        result("BLADE on the WHEEL: one stroke a step (no pattern over held notes), PROG's chords a bar each, the riff between",
+        result("BLADE on the WHEEL: one stroke a step (no pattern over held notes), the home chord's pattern, the riff between",
                ok, ok ? 0 : why);
     }
     {   /* EUCLID on a melodic track */
@@ -2606,6 +2606,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
          * (another floor: the camera follows), the view glides from the whole house in to 2x; it closes */
         uint32_t t0 = 5000000u, t, last = 0xFFu, moves = 0, seen = 0, ink = 0, i, j;
         int okv;
+        sc_rng = 20261125u;                              /* (her walk, the same every run: the scenes before move it) */
         dh_open(DH_PAGE, t0);
         dh_frame(t0 + 500u);
         okv = dh.cam == 0;
@@ -2784,7 +2785,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             for (m = 0; m < 2u; m++) {
                 const bl_t *B = bl_of(T);
                 apply_preset_to(T, 0);
-                T->p[BL_XPROG] = 1, T->p[BL_XLEN] = 0;
+                T->p[BL_XPROG] = 1, T->p[BL_XLEN] = 3;   /* (SPEED 1 BAR) */
                 T->p[P_E5] = m ? BLS_POW3 : BLS_C6;
                 run_ms(100);
                 trk_note_on(T, 48, 110);

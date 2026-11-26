@@ -382,6 +382,7 @@ static uint32_t layer_btn(void);
  * sequence and seq.c plays them; the mode picks the page that edits them (the other is hidden). SEQ tapped on the one
  * shown turns the track to the other (open_family); the steps stay as they are */
 static uint8_t esq_wheel[NTRK];
+static void eu_ready(track_t *t);                /* (esper_gen.c) */
 static int esq_main(uint32_t i) { return PAGES[i].scope == SC_STEP || PAGES[i].graph == GR_EUC || PAGES[i].graph == GR_EUC2; }
 static uint32_t esq_page(void)                   /* the selected track's sequencer page */
 {
@@ -405,8 +406,8 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES == 0u;   /* ESPER: ANALOG's FLT (TYPE) and FILTER pages */
     if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] == P_E4 && PAGES[i].id[3] == P_E7)
         return TSEL->eng_req % NENGINES != 0u;   /* (EDIT 2: ANALOG has FLT instead) */
-    if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] == P_FM1_ATK && PAGES[i].id[2] == P_FM1_REL)
-        return TSEL->eng_req % NENGINES == ENGI_DIGITAL;   /* ESPER: BLADE's CHORDS */
+    if (str_eq(PAGES[i].title, "CHORDS") || str_eq(PAGES[i].title, "HAND"))
+        return TSEL->eng_req % NENGINES == ENGI_DIGITAL;   /* ESPER: BLADE's CHORDS (SEQ), HAND (EDIT) */
 #endif
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
@@ -645,6 +646,8 @@ static void open_family(uint32_t fam)
     if (!ui.home && fam == FAM_SEQ && esq_main(ui.page)) {   /* ESPER: SEQ on the track's sequencer: the other one */
         uint32_t k = song.sel % NTRK;
         esq_wheel[k] = (uint8_t)!esq_wheel[k];
+        if (esq_wheel[k])
+            eu_ready(TSEL);                              /* (BLADE: a groove at once) */
         ui.page = (uint8_t)esq_page();
         ui_message(esq_wheel[k] ? "WHEEL: EUCLID" : "QUILL: STEPS");
         ui.fam_last[fam] = ui.page;
@@ -1329,7 +1332,7 @@ static void set_engine_of(track_t *t, uint32_t ei)
 #if BOARD_SMK37
     if (ei % NENGINES == ENGI_DIGITAL && t->eng_req % NENGINES != ENGI_DIGITAL)   /* ESPER: BLADE's CHORDS from their
                                                                                * defaults (the slots a drum track's) */
-        t->p[BL_XPROG] = t->p[BL_XLEN] = t->p[BL_XPOS] = t->p[BL_XCAPO] = 0;
+        t->p[BL_XPROG] = t->p[BL_XLEN] = t->p[BL_XPOS] = t->p[BL_XCAPO] = 0, t->p[BL_XLEN] = 3;   /* (SPEED 1 BAR) */
 #endif
     t->eng_req = (uint8_t)(ei % NENGINES);
     for (i = 0; i < 8u; i++)

@@ -682,18 +682,12 @@ static void eu_prog(const track_t *t, int32_t y, uint16_t tc)   /* a BLADE track
     if (t->eng_req % NENGINES != ENGI_DIGITAL || !eng_mem_is(t, ENGI_DIGITAL))
         return;
     B = (const bl_t *)ENG_MEM(t - trk);
-    if (bl_wheel[ti]) {                                  /* (WHEEL: the chords it wrote, the one at the playhead) */
-        uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP);
-        if (!(G = eu_gprog(t)))
-            return;
-        now = eu_gch[ti][song.playing ? t->seq_idx % len : 0u];
-    } else if (!(G = bl_prog(t)))
+    if (!(G = bl_prog(t)))
         return;
-    else
-        now = B->pidx;
+    now = B->pidx;
     for (k = 0; k < G->n; k++) {
         int32_t w;
-        eu_numeral(b, G->c[k]);
+        eu_numeral(b, bl_wheel[ti] && bl_gsub[ti][k % 12] ? bl_gsub[ti][k % 12] - 1u : G->c[k]);   /* (MUTATE's) */
         w = text_w(&AF_S, b);
         if (x + w > EU_LX)
             break;
@@ -822,8 +816,6 @@ static void esper_seq(uint16_t tc, uint32_t hot)
             int32_t yy = 84 + (int32_t)l * 12;
             if (e->hits[l] > e->steps[l])
                 str_cpy(b, "DRONE", 8);
-            else if (l == 1u && !e->hits[1] && eu_guitar(t))
-                str_cpy(b, "BAR", 8);                    /* (BLADE's CHORD: a chord a bar) */
             else {
                 fmt_int(b, e->hits[l]);
                 str_cpy(b + str_len(b), "/", 2);
