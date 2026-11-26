@@ -640,6 +640,23 @@ static uint32_t esper_fam(uint32_t i) { return PAGES[i].fam == FAM_TRK ? (uint32
  * Cleared by a sound load into it (load_end), a project load, a user preset saved from it */
 static uint8_t esper_mod;
 #endif
+#if ESPER && !BOARD_SMK37
+/* ESPER on the FM-1 (2026-11-26): SELECT off HOME, the family's next (dir 1) or previous (-1) page shown */
+static void esper_page_step(int dir)
+{
+    uint32_t fam = esper_fam(ui.page), n, i = ui.page;
+    for (n = 0; n < NPAGES; n++) {
+        i = (i + NPAGES + (dir > 0 ? 1u : NPAGES - 1u)) % NPAGES;
+        if (esper_fam(i) == fam && page_visible(i) && !esper_skip_page(i))
+            break;
+    }
+    if (i == ui.page)
+        return;
+    ui.page = (uint8_t)i;
+    ui.fam_last[fam] = ui.page;
+    page_entered();
+}
+#endif
 static void open_family(uint32_t fam)
 {
 #if ESPER

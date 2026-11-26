@@ -217,6 +217,18 @@ int main(int argc, char **argv)
     ef_frames(60);
     CHECK(cur_page()->scope == SC_STEP && !esq_wheel[0] && esper_ring_page(), "SEQ: T1's sequencer, QUILL (STEP), on the ring");
     write_ppm(dir, "ESPER", "seq_quill");
+    {                                                    /* (2026-11-26) SELECT: the SEQ pages, along and back */
+        uint32_t p0 = ui.page, p1;
+        ef_turn(EN_SELECT, 1);
+        ef_frames(10);
+        p1 = ui.page;
+        CHECK(p1 != p0 && PAGES[p1].fam == FAM_SEQ && p1 == page_of("STEP 2"), "SELECT: the next SEQ page (STEP 2)");
+        ef_turn(EN_SELECT, 1), ef_frames(10);
+        CHECK(PAGES[ui.page].fam == FAM_SEQ && ui.page != p1, "SELECT: on through the SEQ pages");
+        ef_turn(EN_SELECT, -1), ef_frames(10);
+        ef_turn(EN_SELECT, -1), ef_frames(10);
+        CHECK(ui.page == p0, "SELECT back: STEP again");
+    }
     ui.page = (uint8_t)page_of("STEP 2"), page_entered(), ef_frames(20);
     {
         uint32_t v = TSEL->step[ui.cursor].vel ? TSEL->step[ui.cursor].vel : 100u;

@@ -2207,7 +2207,16 @@ static void ui_input(void)
         presets_turn(s);
     if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* ALGORITHM: the selected track, on every page */
         track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
-    if ((s = glo ? sel : crank_select() ? 0 : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo; */
+    s = glo ? sel : crank_select() ? 0 : panel_enc(EN_SELECT);
+#if ESPER && !BOARD_SMK37
+    if (s && !glo && !ui.home && !ui.menu && !page_over) {   /* ESPER on the FM-1 (2026-11-26): off HOME, SELECT steps
+                                                          * through the family's pages (SEQ on its sequencer turns QUILL /
+                                                          * WHEEL); the tempo: HOME, or GLO + SELECT */
+        esper_page_step(s > 0 ? 1 : -1);
+        s = 0;
+    }
+#endif
+    if (s != 0) {                                       /* SELECT knob = global tempo; */
         if (glo || !(ui_prefs & PREF_BPM_LOCK)) {
             song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + accel(EN_SELECT, s, 200), GP[G_BPM].min, GP[G_BPM].max);
             ui.bpm_t = 40;                              /* the header's BPM lights up; no message over the header */
