@@ -305,6 +305,7 @@ static volatile uint32_t beat_pos, beat_n;      /* samples into the beat, the be
  * never counts in (its Start starts). STOP (seq_stop) cancels it. */
 #define CLK_START 0xFFFFFFFFu
 static uint32_t clk_pos = CLK_START, clk_step;  /* samples into the 1/16 step, the step of the bar (0..15) */
+static uint32_t clk_bar;                        /* ESPER: bars since the transport started (BLADE's CHORDS) */
 static volatile uint8_t cin_left, cin_total;    /* the count-in's beats still to come (0: none), of how many */
 static volatile uint32_t cin_pos;               /* samples into its beat playing */
 static uint8_t cin_flush;                       /* the count-in ended in this block: record what was kept */
@@ -1341,12 +1342,14 @@ static void click_tick(uint32_t adv)
     if (clk_pos == CLK_START) {
         clk_pos = 0;
         clk_step = 0;
+        clk_bar = 0;
         beat = 2;
     } else {
         clk_pos += adv;
         while (clk_pos >= p) {                      /* (as seq_tick: the remainder kept) */
             clk_pos -= p;
             clk_step = (clk_step + 1u) & 15u;
+            clk_bar += !clk_step;
             if (!(clk_step & 3u))
                 beat = clk_step ? 1u : 2u;
         }
@@ -1365,6 +1368,20 @@ static int32_t click_beat_now(void)
         return -1;
     return clk_pos == CLK_START ? 0 : (int32_t)(clk_step >> 2);
 }
+#if ESPER_BLADE
+/* ESPER (2026-11-24): BLADE's strumming hand and its CHORDS: samples into the transport's bar (its 1/16 steps), -1
+ * stopped; *bar its number since the start, *len its length */
+static int32_t seq_bar_phase(uint32_t *bar, uint32_t *len)
+{
+    if (!song.playing || clk_pos == CLK_START)
+        return -1;
+    if (bar)
+        *bar = clk_bar;
+    if (len)
+        *len = 16u * div_samples(2);
+    return (int32_t)(clk_step * div_samples(2) + clk_pos);
+}
+#endif
 
 /* everything that happens between two rendered blocks */
 #if BOARD_SMK37

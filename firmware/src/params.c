@@ -286,6 +286,10 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
         const param_desc_t *d = e->desc ? e->desc(t, id - P_E0) : 0;   /* a mode-dependent label / names */
         return d ? d : &e->edit[id - P_E0];
     }
+#if ESPER_BLADE
+    if (eng_idx(t->eng_req) == ENGI_DIGITAL && bl_xdesc(id))   /* ESPER: BLADE's CHORDS (eng_blade.c) */
+        return bl_xdesc(id);
+#endif
     return &TP[id];
 }
 
@@ -598,6 +602,9 @@ static const page_t PAGES[] = {
      * partner, ui_input.c esper_pair), and the FILTER page: KTR, ENV and LFO into the filter */
     {"FLT", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_FTYPE}},
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_E7, P_ED_FLT, P_LD_FLT, 0xFF}},
+    /* ESPER (2026-11-24): BLADE's third page, CHORDS: PROG LEN POS CAPO (in the FM operators' unused slots:
+     * eng_blade.c BL_XPROG ..; ui.c page_visible) */
+    {"CHORDS", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_ATK, P_FM1_DEC, P_FM1_REL, P_FM2_ATK}},
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
