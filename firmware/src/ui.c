@@ -406,7 +406,7 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES == 0u;   /* ESPER: ANALOG's FLT (TYPE) and FILTER pages */
     if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] == P_E4 && PAGES[i].id[3] == P_E7)
         return TSEL->eng_req % NENGINES != 0u;   /* (EDIT 2: ANALOG has FLT instead) */
-    if (str_eq(PAGES[i].title, "CHORDS") || str_eq(PAGES[i].title, "HAND"))
+    if (str_eq(PAGES[i].title, "CHORDS") || str_eq(PAGES[i].title, "HAND") || str_eq(PAGES[i].title, "HAND 2"))
         return TSEL->eng_req % NENGINES == ENGI_DIGITAL;   /* ESPER: BLADE's CHORDS (SEQ), HAND (EDIT) */
 #endif
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
@@ -1333,6 +1333,8 @@ static void set_engine_of(track_t *t, uint32_t ei)
     if (ei % NENGINES == ENGI_DIGITAL && t->eng_req % NENGINES != ENGI_DIGITAL)   /* ESPER: BLADE's CHORDS from their
                                                                                * defaults (the slots a drum track's) */
         t->p[BL_XPROG] = t->p[BL_XLEN] = t->p[BL_XPOS] = t->p[BL_XCAPO] = 0, t->p[BL_XLEN] = 3;   /* (SPEED 1 BAR) */
+    if (ei % NENGINES == ENGI_DIGITAL && t->eng_req % NENGINES != ENGI_DIGITAL)   /* (the HAND: from its defaults) */
+        t->p[BL_XTUNE] = t->p[BL_XBODY] = t->p[BL_XCHIME] = t->p[BL_XPINCH] = t->p[BL_XPICKUP] = 0, t->p[BL_XFEEL] = 5;
 #endif
     t->eng_req = (uint8_t)(ei % NENGINES);
     for (i = 0; i < 8u; i++)

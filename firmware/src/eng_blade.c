@@ -62,7 +62,15 @@
 #define BL_NSTR 6                                /* the guitar's strings: the part's */
 #define BL_NONE 255u                             /* (a string no key frets) */
 #define BL_BUFN 2006u                            /* the strings' lines, end to end (BL_SLEN's sum) */
-static const uint8_t BL_OPEN[BL_NSTR] = {40, 45, 50, 55, 59, 64};   /* E2 A2 D3 G3 B3 E4 */
+static const uint8_t BL_OPEN0[BL_NSTR] = {40, 45, 50, 55, 59, 64};   /* E2 A2 D3 G3 B3 E4 */
+/* TUNE (2026-11-25): each string from standard, two semitones down at most (the lines' floor, BL_SLEN) */
+static const int8_t BL_TUNES[6][BL_NSTR] = {{0, 0, 0, 0, 0, 0},       /* NORM   E A D G B E */
+                                            {-2, 0, 0, 0, 0, 0},      /* DROP D D A D G B E */
+                                            {-2, 0, 0, 0, -2, -2},    /* DADGAD */
+                                            {-2, -2, 0, 0, 0, -2},    /* OPEN G D G D G B D */
+                                            {-2, 0, 0, -1, -2, -2},   /* OPEN D D A D F# A D */
+                                            {-2, -2, -2, -2, -2, -2}};   /* DOOM   D G C F A D */
+static uint8_t BL_OPEN[BL_NSTR] = {40, 45, 50, 55, 59, 64};   /* the open strings now, the track's TUNE (bl_tuning) */
 /* each line: its open note's period and two semitones more (44100 / f x 1.1225, rounded up) */
 static const uint16_t BL_SLEN[BL_NSTR] = {604, 452, 340, 255, 203, 152};
 static const uint16_t BL_SOFS[BL_NSTR] = {0, 604, 1056, 1396, 1651, 1854};
@@ -128,6 +136,18 @@ static const char *const N_BLSTRUM[BL_STRUM_N] = {"0ms", "2ms", "4ms", "6ms", "8
 #define BL_XLEN P_FM1_DEC
 #define BL_XPOS P_FM1_REL
 #define BL_XCAPO P_FM2_ATK
+/* the HAND (2026-11-25): TUNE CAPO NECK BODY | CHIME PINCH PICKUP FEEL; kept by a preset, as CHORDS */
+#define BL_XTUNE P_FM1_SUS
+#define BL_XBODY P_FM2_DEC
+#define BL_XCHIME P_FM2_SUS
+#define BL_XPINCH P_FM2_REL
+#define BL_XPICKUP P_FM3_ATK
+#define BL_XFEEL P_FM3_DEC
+static int32_t bl_hv(const track_t *t, uint32_t id, int32_t max, int32_t def)   /* a HAND value (out of its range: def) */
+{
+    int32_t v = t->p[id];
+    return v < 0 || v > max ? def : v;
+}
 enum { BQ_MAJ, BQ_MIN, BQ_DOM7, BQ_MIN7, BQ_MAJ7, BQ_SUS4, BQ_DIM, BQ_SUS2 };
 static const uint16_t BL_QMASK[8] = {0x091, 0x089, 0x491, 0x489, 0x891, 0x0A1, 0x049, 0x085};   /* (bit i: i semitones up) */
 #define BC(r, q) (uint8_t)((r) << 3 | (q))
@@ -298,14 +318,46 @@ static const char *const N_BLPOS[6] = {"AUTO", "OPEN", "5TH", "7TH", "9TH", "12T
 static const param_desc_t BL_XDESC[4] = {
     {"PROG", F_ENUM, 0, (int16_t)BL_NPROG, 0, N_BLPROG, 0},
     {"SPEED", F_ENUM, 0, 10, 0, N_BLLEN, 0},
-    {"POS", F_ENUM, 0, 5, 0, N_BLPOS, 0},
+    {"NECK", F_ENUM, 0, 5, 0, N_BLPOS, 0},
     {"CAPO", F_INT, 0, 7, 0, 0, 0},
 };
-/* (params.c track_desc) BLADE's CHORDS page: the descriptor of parameter id, 0 none of its */
+static const char *const N_BLTUNE[6] = {"NORM", "DROP D", "DADGAD", "OPEN G", "OPEN D", "DOOM"};
+/* PICKUP (2026-11-25): where the pickup hears the string (a comb: the harmonics with a node there gone). AUTO: TONE
+ * places it (as it was); NECK WAIST BACK; BOTH neck and bridge; QUACK the two out of phase; PIEZO at the saddle;
+ * HALF the string's middle (no even harmonics: hollow); SPLIT each string its own (the low at the neck, the high at the
+ * bridge); GHOST drifting along the string; THIRD a third of it (every third harmonic gone: reedy) */
+static const char *const N_BLPICKUP[11] = {"AUTO", "NECK", "WAIST", "BACK", "BOTH", "QUACK", "PIEZO", "HALF", "SPLIT",
+                                           "GHOST", "THIRD"};
+static const char *const N_BLBODY[10] = {"SOLID", "OAK", "HIDE", "GOURD", "BONE", "IRON", "CRYPT", "VOID", "SKULL", "STONE"};
+/* BODY (2026-11-25): what the guitar is made of, before the amp: two resonances (Hz, Q, level x 1000) and the dry
+ * strings' share (x 1000); SOLID none. GOURD buzzes too (a jawari: its peaks sizzle) */
+static const uint16_t BL_BODY[10][7] = {
+    {0, 0, 0, 0, 0, 0, 1000},                    /* SOLID: the strings, as they were */
+    {105, 3, 1000, 420, 3, 600, 550},            /* OAK: a warm box, a soft low boom */
+    {320, 3, 700, 2400, 3, 1000, 300},           /* HIDE: a banjo's skin, twangy, quick */
+    {190, 4, 800, 1150, 5, 1000, 300},           /* GOURD: a sitar's, nasal, buzzing */
+    {820, 9, 1000, 2650, 10, 800, 200},          /* BONE: dry, a hollow knock, clicky */
+    {515, 14, 900, 1355, 16, 800, 350},          /* IRON: a resonator's clang, its overtones not quite true */
+    {85, 8, 1000, 170, 6, 1000, 250},            /* CRYPT: a vast dark boom, slow to bloom */
+    {233, 16, 1000, 471, 16, 900, 250},          /* VOID: a ghost of the note swelling after it */
+    {450, 5, 1000, 820, 6, 1000, 150},           /* SKULL: a hollow moan, "aw" */
+    {160, 2, 900, 620, 2, 400, 250},             /* STONE: dense, dark, short */
+};
+static const param_desc_t BL_HDESC[6] = {
+    {"TUNE", F_ENUM, 0, 5, 0, N_BLTUNE, 0},
+    {"BODY", F_ENUM, 0, 9, 0, N_BLBODY, 0},
+    {"CHIME", F_INT, 0, 10, 0, 0, 0},
+    {"PINCH", F_INT, 0, 10, 0, 0, 0},
+    {"COIL", F_ENUM, 0, 10, 0, N_BLPICKUP, 0},
+    {"FEEL", F_INT, 0, 10, 0, 0, 0},
+};
+/* (params.c track_desc) BLADE's CHORDS and HAND pages: the descriptor of parameter id, 0 none of its */
 static const param_desc_t *bl_xdesc(uint32_t id)
 {
     return id == BL_XPROG ? &BL_XDESC[0] : id == BL_XLEN ? &BL_XDESC[1] : id == BL_XPOS ? &BL_XDESC[2] :
-           id == BL_XCAPO ? &BL_XDESC[3] : 0;
+           id == BL_XCAPO ? &BL_XDESC[3] : id == BL_XTUNE ? &BL_HDESC[0] : id == BL_XBODY ? &BL_HDESC[1] :
+           id == BL_XCHIME ? &BL_HDESC[2] : id == BL_XPINCH ? &BL_HDESC[3] : id == BL_XPICKUP ? &BL_HDESC[4] :
+           id == BL_XFEEL ? &BL_HDESC[5] : 0;
 }
 /* .. on track t: PROG's knob named by the family its value is in ("LAMENT" 3), "PROG" at OFF */
 static const param_desc_t *bl_xdesc_of(const track_t *t, uint32_t id)
@@ -382,7 +434,12 @@ typedef struct {
                                                   * counted (a ghost's not) */
     int32_t pslot;                               /* the pattern's step a key struck this block (pfresh) */
     uint8_t dir, gid, sgid, pos, pfresh;
-    uint8_t wc;                                  /* (WHEEL: the stroke the style gave this step) */         /* down / up; the chord now; the chord last struck; the hand's
+    uint8_t wc;                                  /* (WHEEL: the stroke the style gave this step) */
+    uint32_t pzph, pzinc;                        /* PINCH: its squeal's phase, pitch */
+    uint32_t ghph;                               /* PICKUP GHOST: its drift's phase */
+    int32_t ghf;                                 /* .. where it is now (Q15 of the string) */
+    int32_t pzamp, cdc;                          /* PINCH's level; CHIME's octave, its DC */
+    int32_t bod[4];                              /* BODY: its two resonances' states */         /* down / up; the chord now; the chord last struck; the hand's
                                                   * fret */
     uint32_t ppt;                                /* CHORDS: samples into the progression (the transport stopped) */
     uint16_t pmask;                              /* .. the chord now: its tones above its root; */
@@ -887,9 +944,16 @@ static int bl_tap(bl_t *B, uint32_t from, uint32_t vi, int32_t d, int32_t vel)
     return 1;
 }
 
+static void bl_tuning(const track_t *t, bl_t *B)  /* the track's TUNE (each note on, each block) */
+{
+    uint32_t s, k = (uint32_t)bl_hv(t, BL_XTUNE, 5, 0);
+    for (s = 0; s < BL_NSTR; s++)
+        BL_OPEN[s] = (uint8_t)(BL_OPEN0[s] + BL_TUNES[k][s]);
+}
 static void bl_note_on(track_t *t, voice_t *v)
 {
     bl_t *B = bl_of(t);
+    bl_tuning(t, B);
     const bl_pat_t *P = bl_pat(t);
     uint32_t vi = (uint32_t)(v - t->v), k, fresh = 1, elapsed = 0, chord = bl_mode(t) >= BLS_C4;
     bl_voice_t *V;
@@ -955,7 +1019,8 @@ static void bl_note_on(track_t *t, voice_t *v)
                                                   * (a pattern: its stroke there, its rests the hand's way; a speed:
                                                   * down / up), a few ms loose and a little louder or softer */
         uint32_t sn = bl_strum(t), sl, j = 0;
-        int32_t ph = seq_bar_phase(0, 0), c = B->dir ? 'D' : 'U', off = (bl_rand(B) + 32768) % 265;
+        int32_t fe = bl_hv(t, BL_XFEEL, 10, 5), ph = seq_bar_phase(0, 0), c = B->dir ? 'D' : 'U';
+        int32_t off = fe ? (bl_rand(B) + 32768) % (53 * fe + 1) : 0;   /* (FEEL: 5, up to 6 ms late; 10, 12) */
         if (sn >= BL_NSPR) {
             const bl_pat_t *W = &BL_PAT[sn - BL_NSPR];
             sl = bl_pslot(W);
@@ -964,7 +1029,7 @@ static void bl_note_on(track_t *t, voice_t *v)
             if (W->s[j % W->len] != '.')
                 c = W->s[j % W->len];
         }
-        vel = bl_m(vel, 29491 + (bl_rand(B) + 32768) % 6554);
+        vel = bl_m(vel, 32768 - 655 * fe + (bl_rand(B) + 32768) % (1311 * fe + 1));   /* (FEEL 5: 90 .. 110 %) */
         B->wc = (uint8_t)c;
         bl_stroke(t, B, c, off, sn >= BL_NSPR ? bl_psms(&BL_PAT[sn - BL_NSPR]) : bl_sms(t), vel,
                   (c >= '1' && c <= '6') || c == 'B' || c == 'b' ? BL_NONE : vi, 0);
@@ -1063,7 +1128,7 @@ static void bl_string(bl_t *B, uint32_t si, const track_t *t, int32_t *y, uint32
     int16_t *buf = B->buf + BL_SOFS[si];
     int32_t len = BL_SLEN[si];
     int32_t pick = t->p[P_E0] * 258, bloom = t->p[P_E3] * 258;
-    uint32_t q, r, L16, i, dpk, dpu, fin, fmin;
+    uint32_t q, r, L16, i, dpk, dpu, dpu2, pc, fin, fmin;
     int32_t loss, cut, bright, lim, fres_a, fres_b, fres_c, th, imp, mut;
     fres_t R;
     /* its period (Q16), the twang taking it sharp; its detune */
@@ -1099,6 +1164,19 @@ static void bl_string(bl_t *B, uint32_t si, const track_t *t, int32_t *y, uint32
     lim = rect;
     dpk = (L16 >> 16) * (uint32_t)(5243 + ((32767 - pick) * 7209 >> 15)) >> 15;   /* the pick's place: 0.16 .. 0.38 */
     dpu = (L16 >> 16) * (uint32_t)(8192 - (t->p[P_E1] * 5570 >> 7)) >> 15;          /* the pickup: 0.25 .. 0.08 */
+    {                                            /* PICKUP: where (and the second one, BOTH QUACK) */
+        static const uint16_t PF[11] = {0, 8192, 4915, 2621, 8192, 8192, 655, 16384, 0, 0, 10923};
+        uint32_t per = L16 >> 16;
+        pc = (uint32_t)bl_hv(t, BL_XPICKUP, 10, 0);
+        if (pc == 8u)
+            dpu = per * (8192u - si * 1100u) >> 15;
+        else if (pc == 9u)
+            dpu = per * (uint32_t)B->ghf >> 15;
+        else if (pc)
+            dpu = per * PF[pc] >> 15;
+        dpu2 = per * 2621u >> 15;
+        dpu = dpu < 1u ? 1u : dpu;
+    }
     /* BLOOM: grows while held (RECTIFY's softer), its resonator at the octave */
     if (bloom && S->held && !S->damp && !S->delay && !S->gh) {   /* (only once struck: a slow strum's last string
                                                    * waits, and must not arrive howling; a hand on it stops it) */
@@ -1156,7 +1234,14 @@ static void bl_string(bl_t *B, uint32_t si, const track_t *t, int32_t *y, uint32
             int32_t w0 = (int32_t)S->w;
             int32_t ik = w0 - (int32_t)dpk, iu = w0 - (int32_t)dpu, iku = w0 - (int32_t)(dpk + dpu);
             ik += ik < 0 ? len : 0, iu += iu < 0 ? len : 0, iku += iku < 0 ? len : 0;
-            o = x - ((buf[ik] << 2) * 27 >> 5) - ((buf[iu] << 2) * 22 >> 5) + ((buf[iku] << 2) * 19 >> 5);
+            int32_t wu = pc ? 31 : 22, wk = pc ? 26 : 19;   /* (PICKUP chosen: its comb nearly whole) */
+            o = x - ((buf[ik] << 2) * 27 >> 5) - ((buf[iu] << 2) * wu >> 5) + ((buf[iku] << 2) * wk >> 5);
+            if (pc == 4u || pc == 5u) {          /* (BOTH, QUACK: the bridge pickup too; summed, or against) */
+                int32_t iv = w0 - (int32_t)dpu2, ikv = w0 - (int32_t)(dpk + dpu2), o2;
+                iv += iv < 0 ? len : 0, ikv += ikv < 0 ? len : 0;
+                o2 = x - ((buf[ik] << 2) * 27 >> 5) - ((buf[iv] << 2) * wu >> 5) + ((buf[ikv] << 2) * wk >> 5);
+                o = pc == 4u ? (o + o2) >> 1 : (o - o2) * 3 >> 1;
+            }
         }
         S->w = (uint16_t)(S->w + 1 < len ? S->w + 1 : 0);
         y[i] = o;
@@ -1246,6 +1331,18 @@ static void bl_strings(track_t *t, bl_t *B, int32_t *out, uint32_t n)
     int32_t y[CTL], s[CTL];
     int32_t pick = t->p[P_E0] * 258, scra, bloomvis = 0;
     uint32_t k, i, rect = (uint32_t)t->p[P_E4] % BLA_N_ == BLA_RECT, any = 0;
+    int32_t hs[CTL], pz, ch, bd;
+    bl_tuning(t, B);
+    pz = bl_hv(t, BL_XPINCH, 10, 0), ch = bl_hv(t, BL_XCHIME, 10, 0);
+    bd = bl_hv(t, BL_XBODY, 9, 0);
+    {                                            /* (PICKUP GHOST: the drift, 6 s along the string and back) */
+        uint32_t ps;
+        int32_t tri;
+        B->ghph = (B->ghph + n) % 264600u, ps = B->ghph;
+        tri = (int32_t)(ps * 65534u / 264600u);
+        tri = tri < 32767 ? tri : 65534 - tri;
+        B->ghf = 1638 + bl_m(tri, 9175);
+    }
     for (k = 0; k < BL_NSTR; k++) {
         bl_str_t *S = &B->s[k];
         if (S->own != BL_NONE && !S->damp) {      /* (a damped string keeps the pitch it had: its key may be
@@ -1265,20 +1362,25 @@ static void bl_strings(track_t *t, bl_t *B, int32_t *out, uint32_t n)
     bl_changes(t, B, n);
     bl_pattern(t, B, n);
     for (i = 0; i < n; i++)
-        s[i] = 0;
+        s[i] = hs[i] = 0;
     for (k = 0; k < BL_NSTR; k++) {
         bl_str_t *S = &B->s[k];
         int32_t pk = 0;
         B->sv[k] = 0;
         if (!S->on)
             continue;
-        if (S->pend && S->delay < (int32_t)n)     /* (the scene: its pick heard this block) */
+        if (S->pend && S->delay < (int32_t)n) {   /* (the scene: its pick heard this block) */
             S->pend = 0, B->shit[k]++;
+            if (pz && (uint32_t)(bl_rand(B) + 32768) % 10u < (uint32_t)pz)   /* PINCH: a harmonic squeals */
+                B->pzinc = S->inc * (bl_rand(B) & 1 ? 3u : 4u), B->pzamp = 5000;
+        }
         if (S->choke && !S->delay && !(S->choke = S->choke > (int32_t)n ? S->choke - (int32_t)n : 0))
             S->damp = 1;                          /* (choked: the hand on it) */
         bl_string(B, k, t, y, n, (int)rect);
         for (i = 0; i < n; i++) {
             s[i] += y[i] >> 1;
+            if (k >= 3u)
+                hs[i] += y[i] >> 1;                  /* (CHIME: the three high strings) */
             pk = y[i] > pk ? y[i] : -y[i] > pk ? -y[i] : pk;
         }
         bloomvis = S->fb > bloomvis ? S->fb : bloomvis;
@@ -1297,6 +1399,29 @@ static void bl_strings(track_t *t, bl_t *B, int32_t *out, uint32_t n)
     scra = pick > 13107 ? bl_m((pick - 13107) * 5 / 3, B->scrv) / 6 : 0;   /* the scrape: PICK past 40 % */
     for (i = 0; i < n; i++) {
         int32_t x = s[i];
+        if (ch) {                                /* CHIME: the high strings an octave up (rectified), a 12-string */
+            int32_t a = hs[i] < 0 ? -hs[i] : hs[i];
+            B->cdc += (a - B->cdc) >> 8;
+            x += (a - B->cdc) * ch >> 4;
+        }
+        if (B->pzamp > 16) {                     /* PINCH: the squeal, fading */
+            int32_t v = (int32_t)(B->pzph >> 16) - 32768;
+            B->pzph += B->pzinc;
+            x += bl_m((v < 0 ? -v : v) * 2 - 32768, B->pzamp);
+            B->pzamp -= B->pzamp >> 12;
+        }
+        if (bd) {                                /* BODY: the strings through what the guitar is made of */
+            const uint16_t *M = BL_BODY[bd];
+            int32_t b1, b2, q1 = 32768 / M[1], q2 = 32768 / M[4];
+            (void)bl_svf(&B->bod[0], x, bl_f(M[0]), q1, &b1);
+            (void)bl_svf(&B->bod[2], x, bl_f(M[3]), q2, &b2);
+            x = x * M[6] / 1000 + (bl_m(b1, q1) * M[2] + bl_m(b2, q2) * M[5]) * 3 / 1000;   /* (x 3: the body's own
+                                                  * voice, not an EQ's bump) */
+            if (bd == 3) {                       /* (GOURD: the jawari, its peaks buzzing) */
+                int32_t th = 2400, ex = x > th ? x - th : x < -th ? x + th : 0;
+                x += bl_m(ex, 22000) - (ex >> 2);
+            }
+        }
         if (B->scr > 0) {                                        /* the pick scraping the strings' winding */
             B->scr--;
             if (scra && B->scr < BL_SCR) {

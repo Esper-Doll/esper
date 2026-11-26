@@ -1579,6 +1579,7 @@ static const char *const ESPER_PAIRS[][2] = {
     {"REVERB", "REVERB 2"}, {"CHORUS", "CHORUS 2"}, {"SCL", "CHORD"},
     {"EDIT 1", "EDIT 2"}, {"LANES", "LANES 2"}, {"OP1 ENV", "OP2 ENV"}, {"OP3 ENV", "OP4 ENV"}, {"VOICE", "VOICE 2"},
     {"ARP", "ARP 2"}, {"CLOCK", "KEYS"}, {"DRUM LAYER", "DRUM LAYER 2"}, {"DRUM PART", "DRUM PART 2"}, {"DRUM MIX", "DRUM MIX 2"}, {"EUCLID", "EUCLID 2"},
+    {"HAND", "HAND 2"},
 };
 #define ESPER_NONE 0xFFu
 #define ESPER_SECOND 0x80u                      /* (| the first's index: this page is the partner of that one) */

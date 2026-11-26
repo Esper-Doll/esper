@@ -13,6 +13,9 @@
  * held length as TIE steps (rec_note, rec_hold, rec_release). With the ARP on, the notes the arp
  * plays are recorded, not the keys held (what plays back is what was heard). A key or MIDI note plays a
  * chord when the track's CHRD is on (chord.c): its notes go through the same input as so many keys. */
+#if BOARD_SMK37
+static int esper_wheel_key(uint32_t tr, uint32_t note);   /* (esper_gen.c) */
+#endif
 static const uint16_t SCALE_MASK[] = {
     0xFFF,                                   /* CHR */
     (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11),   /* MAJ */
@@ -935,6 +938,10 @@ static void keyboard_block(void)
                     key_on_to(&trk[keys_trk()], n2, kb_chord2[k], &kb_chn2[k]);
                 }
             }
+#if BOARD_SMK37
+            if (kb_note[k] != KB_SILENT && k < 12u && esper_wheel_key(kb_trk[k], kb_note[k]))
+                kb_note[k] = KB_SILENT;           /* ESPER: a BLADE track on its WHEEL: the lowest octave sets its KEY */
+#endif
             if (kb_note[k] == KB_SILENT)
                 continue;
             key_on(k, &trk[kb_trk[k]]);

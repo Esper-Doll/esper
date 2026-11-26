@@ -912,6 +912,24 @@ static void eu_ready(track_t *t)
     e->lane = 0, e->hits[0] = 5;
     eu_write(t);
 }
+/* a BLADE track on its WHEEL: a key in the keys' lowest octave sets its KEY, on the next bar (seq.c; it does not
+ * sound) */
+static uint8_t eu_kpend[NTRK];                           /* (1 + the root waiting for the bar) */
+static uint32_t eu_kbar[NTRK];
+static int esper_wheel_key(uint32_t tr, uint32_t note)
+{
+    char b[12];
+    tr %= NTRK;
+    if (!bl_wheel[tr])
+        return 0;
+    eu_kpend[tr] = (uint8_t)(1u + note % 12u);
+    if (seq_bar_phase(&eu_kbar[tr], 0) < 0)
+        eu_kbar[tr] = 0xFFFFFFFFu;
+    str_cpy(b, "KEY ", 6);
+    str_cpy(b + 4, N_NOTE[note % 12u], 4);
+    ui_message(b);
+    return 1;
+}
 /* every pass (mu_poll): the BLADE tracks a WHEEL drives (eng_blade.c bl_wheel) */
 static void eu_hands(void)
 {
@@ -919,6 +937,13 @@ static void eu_hands(void)
     for (k = 0; k < NTRK; k++)
     {
         bl_wheel[k] = (uint8_t)(esq_wheel[k] && eu[k].on && eu_guitar(&trk[k]));
+        if (eu_kpend[k]) {                               /* (a KEY from the keys: on the bar) */
+            uint32_t bar = 0;
+            if (seq_bar_phase(&bar, 0) < 0 || bar != eu_kbar[k]) {
+                eu[k].root = (uint8_t)(eu_kpend[k] - 1u), eu[k].kfix = 1, eu_kpend[k] = 0;
+                eu_write(&trk[k]);
+            }
+        }
         bl_key[k] = (uint8_t)(eu[k].root % 12u);         /* (its KEY, MUTATE's chords: BLADE plays them) */
         memcpy(bl_gsub[k], eu[k].gsub, sizeof bl_gsub[k]);
     }

@@ -605,7 +605,9 @@ static const page_t PAGES[] = {
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_E7, P_ED_FLT, P_LD_FLT, 0xFF}},
     /* ESPER (2026-11-24): BLADE's third page, CHORDS: PROG LEN POS CAPO (in the FM operators' unused slots:
      * eng_blade.c BL_XPROG ..; ui.c page_visible) */
-    {"HAND", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_REL, P_FM2_ATK, 0xFF, 0xFF}},   /* ESPER: BLADE's hand: POS CAPO */
+    {"HAND", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_SUS, P_FM2_ATK, P_FM1_REL, P_FM2_DEC}},   /* ESPER: BLADE's hand: TUNE CAPO
+                                                                                          * NECK BODY */
+    {"HAND 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM2_SUS, P_FM2_REL, P_FM3_ATK, P_FM3_DEC}},   /* .. CHIME PINCH PICKUP FEEL */
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
