@@ -437,6 +437,7 @@ static const preset_t FM6_PRESETS[] = {
 
 static const engine_t ENG_FM6 = {
     .name = "FM6",
+    .knobs = (const uint8_t[8]){7, 0, 3, 2, 4, 5, 1, 6},   /* (ESPER: K1..K8's order, core.h) */
     .page_title = {"OPS", "PATCH"},
     .edit = {
         {"ALG", F_INT, 0, 32, 0, N_FM6_ALG, 0},

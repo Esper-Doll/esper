@@ -8,7 +8,7 @@ static const char *const N_LSYNC[] = {"OFF", "4BAR", "2BAR", "1/1", "1/2", "1/4"
 static const uint8_t LSYNC_DIV[11] = {0, 9, 8, 7, 6, 0, 1, 4, 2, 5, 3};
 static const char *const N_LTRIG[] = {"NOTE", "FREE"};
 static const char *const N_LPOL[] = {"BI", "UNI"};
-static const char *const N_AMODE[] = {"OFF", "UP", "DN", "UPDN", "RND", "ORD", "REPEAT",   /* (append-only: seq.c AM_*) */
+static const char *const N_AMODE[] = {"OFF", "UP", "DN", "UPDN", "RND", "ORD", ESPER ? "AGAIN" : "REPEAT",   /* (append-only: seq.c AM_*) */
                                        "DNUP", "UP+8", "CONV", "DIVG", "PINKY", "THUMB", "WALK", "CHORD"};
 static const char *const N_DIV[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR"};
 static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", "MPEN", "HARM",
@@ -58,7 +58,7 @@ static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", 
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "DIST", "CHO", "DLY", "REV", "RATE",
                                      "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "DEPTH"};
 #if ESPER
-static const char *const N_FTYPE[] = {"SVF", "LADDER"};   /* ESPER: ANALOG's filter (P_FTYPE) */
+static const char *const N_FTYPE[] = {"SVF", "STEEP"};   /* (2026-11-25: five letters: the ladder, 24 dB) */   /* ESPER: ANALOG's filter (P_FTYPE) */
 #endif
 static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : ESPER_BLADE ? "BLADE" : "-", "PHASE", ESPER ? "SOLMIZED" : "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS",
                                              "DRUM", "NOISE", "FM6",
@@ -286,6 +286,10 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
         const param_desc_t *d = e->desc ? e->desc(t, id - P_E0) : 0;   /* a mode-dependent label / names */
         return d ? d : &e->edit[id - P_E0];
     }
+#if ESPER_BLADE
+    if (eng_idx(t->eng_req) == ENGI_DIGITAL && bl_xdesc(id))   /* ESPER: BLADE's CHORDS (eng_blade.c) */
+        return bl_xdesc_of(t, id);
+#endif
     return &TP[id];
 }
 
@@ -503,7 +507,8 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
         *unit = "st";
         break;
     case F_ENUM:
-        str_cpy(val, d->names[v < d->min ? d->min : v > d->max ? d->max : v], 6);
+        str_cpy(val, d->names[v < d->min ? d->min : v > d->max ? d->max : v], 7);   /* (ESPER: six at most; its names
+                                                                                    * are words of five that fit, 2026-11-25) */
         if (d->unit)
             *unit = d->unit;
         break;
@@ -598,6 +603,11 @@ static const page_t PAGES[] = {
      * partner, ui_input.c esper_pair), and the FILTER page: KTR, ENV and LFO into the filter */
     {"FLT", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_FTYPE}},
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_E7, P_ED_FLT, P_LD_FLT, 0xFF}},
+    /* ESPER (2026-11-24): BLADE's third page, CHORDS: PROG LEN POS CAPO (in the FM operators' unused slots:
+     * eng_blade.c BL_XPROG ..; ui.c page_visible) */
+    {"HAND", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_SUS, P_FM2_ATK, P_FM1_REL, P_FM2_DEC}},   /* ESPER: BLADE's hand: TUNE CAPO
+                                                                                          * NECK BODY */
+    {"HAND 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM2_SUS, P_FM2_REL, P_FM3_ATK, P_FM3_DEC}},   /* .. CHIME PINCH PICKUP FEEL */
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
@@ -639,13 +649,21 @@ static const page_t PAGES[] = {
     {"ARP", FAM_ARP, SC_TRACK, GR_ARP, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}},
     {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}},
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
+#if ESPER && !BOARD_SMK37
+    {"STEP 2", FAM_SEQ, SC_STEP, GR_ROLL, {4, 5, 6, 7}},   /* ESPER on the FM-1: the step's FORCE ODDS ROLL, the SPAN */
+#endif
+#if ESPER
+    /* ESPER (2026-11-25): a track's sequencer, STEP (QUILL) or EUCLID (WHEEL), whichever it has (ui.c esq_wheel; SEQ
+     * tapped on it turns it to the other): first in the family */
+    {"EUCLID", FAM_SEQ, SC_TRACK, GR_EUC, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"EUCLID 2", FAM_SEQ, SC_TRACK, GR_EUC2, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"CHORDS", FAM_SEQ, SC_TRACK, GR_NONE, {P_FM1_ATK, P_FM1_DEC, 0xFF, 0xFF}},   /* ESPER: BLADE's PROG SPEED (the song's) */
+#endif
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
 #if ESPER
     /* ESPER: the generative pages, after JIANT's (esper_gen.c): MUTATE, every track's; EUCLID, the drum track's */
     {"MUTATE", FAM_SEQ, SC_TRACK, GR_MUT, {0xFF, 0xFF, 0xFF, 0xFF}},
-    {"EUCLID", FAM_SEQ, SC_TRACK, GR_EUC, {0xFF, 0xFF, 0xFF, 0xFF}},
-    {"EUCLID 2", FAM_SEQ, SC_TRACK, GR_EUC2, {0xFF, 0xFF, 0xFF, 0xFF}},
 #endif
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
@@ -673,6 +691,10 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     }
     if (pg->graph == GR_MOD)                          /* SRC DST AMT of the slot shown */
         id += 3u * mod_ui_slot;
+#if ESPER
+    if (id >= P_E0 && id <= P_E7 && ENGINES[TSEL->eng_req % NENGINES]->knobs)   /* ESPER: the engine's knob order */
+        id = P_E0 + ENGINES[TSEL->eng_req % NENGINES]->knobs[(id - P_E0) & 7u];
+#endif
     *valp = &TSEL->p[id];
 #if ESPER
     if (pg->fam == FAM_EDIT && pg->id[0] == P_E7 && (id == P_ED_FLT || id == P_LD_FLT)) {   /* ESPER: ANALOG's FILTER

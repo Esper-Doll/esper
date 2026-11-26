@@ -376,17 +376,38 @@ static uint32_t layer_btn(void);
 /* FM operator pages belong to DIGITAL; they never appear on other instruments (without FELUCCA_FM4: never). SLICES:
  * a SLICE track's (ui_slice.c); LANES / LANES 2 a DRUM track's (its lane levels); OPERATOR, OP ENV, OPERATOR 2 an FM6
  * track's (its patch's operators, ui_fm6op.c) */
+#if ESPER
+/* ESPER (2026-11-25): each track's sequencer, one or the other: QUILL, SEQ > STEP (GHOULBOX's: its steps, played in from
+ * the keys or set by hand), or WHEEL, SEQ > EUCLID (EUCLID writes them; esper_gen.c). Either way the steps are the
+ * sequence and seq.c plays them; the mode picks the page that edits them (the other is hidden). SEQ tapped on the one
+ * shown turns the track to the other (open_family); the steps stay as they are */
+static uint8_t esq_wheel[NTRK];
+static void eu_ready(track_t *t);                /* (esper_gen.c) */
+static int esq_main(uint32_t i) { return PAGES[i].scope == SC_STEP || PAGES[i].graph == GR_EUC || PAGES[i].graph == GR_EUC2; }
+static uint32_t esq_page(void)                   /* the selected track's sequencer page */
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES; i++)
+        if (esq_wheel[song.sel % NTRK] ? PAGES[i].graph == GR_EUC : PAGES[i].scope == SC_STEP)
+            return i;
+    return 0;
+}
+#endif
 static int page_visible(uint32_t i)
 {
 #if ESPER
     if (PAGES[i].graph == GR_SLCR)
         return 0;                                /* ESPER: no SLICER (slicer.c sl_mode) */
+    if (esq_main(i))                             /* ESPER: STEP or EUCLID, the track's sequencer */
+        return PAGES[i].scope == SC_STEP ? !esq_wheel[song.sel % NTRK] : esq_wheel[song.sel % NTRK];
 #endif
 #if ESPER
     if (PAGES[i].fam == FAM_EDIT && (PAGES[i].id[3] == P_FTYPE || PAGES[i].id[0] == P_E7))
         return TSEL->eng_req % NENGINES == 0u;   /* ESPER: ANALOG's FLT (TYPE) and FILTER pages */
     if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] == P_E4 && PAGES[i].id[3] == P_E7)
         return TSEL->eng_req % NENGINES != 0u;   /* (EDIT 2: ANALOG has FLT instead) */
+    if (str_eq(PAGES[i].title, "CHORDS") || str_eq(PAGES[i].title, "HAND") || str_eq(PAGES[i].title, "HAND 2"))
+        return TSEL->eng_req % NENGINES == ENGI_DIGITAL;   /* ESPER: BLADE's CHORDS (SEQ), HAND (EDIT) */
 #endif
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
@@ -622,6 +643,17 @@ static uint8_t esper_mod;
 static void open_family(uint32_t fam)
 {
 #if ESPER
+    if (!ui.home && fam == FAM_SEQ && esq_main(ui.page)) {   /* ESPER: SEQ on the track's sequencer: the other one */
+        uint32_t k = song.sel % NTRK;
+        esq_wheel[k] = (uint8_t)!esq_wheel[k];
+        if (esq_wheel[k])
+            eu_ready(TSEL);                              /* (BLADE: a groove at once) */
+        ui.page = (uint8_t)esq_page();
+        ui_message(esq_wheel[k] ? "WHEEL: EUCLID" : "QUILL: STEPS");
+        ui.fam_last[fam] = ui.page;
+        page_entered();
+        return;
+    }
     if (!ui.home && esper_fam(ui.page) == fam) {      /* same button again: next page */
 #else
     if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
@@ -1241,7 +1273,11 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     pi = preset_orig(e, pi % e->npresets);
     t->preset = (uint8_t)pi;
     for (i = 0; i < P_E0; i++)                        /* the rest of the sound to its defaults: a preset */
-        if (!param_kept(i))                           /* sounds the same after any edit */
+        if (!param_kept(i)                            /* sounds the same after any edit */
+#if ESPER_BLADE
+            && !(t->eng_req % NENGINES == ENGI_DIGITAL && bl_xdesc(i))   /* (ESPER: BLADE's CHORDS kept, as CHORD is) */
+#endif
+           )
             t->p[i] = TP[i].def;
     for (i = 0; i < 8u; i++)
         t->p[P_E0 + i] = (int16_t)e->presets[pi].e[i];
@@ -1264,6 +1300,15 @@ static void apply_preset_to(track_t *t, uint32_t pi)
                     t->p[q[0]] = (int16_t)param_fit(q[0] >= (int16_t)P_E0 && q[0] <= (int16_t)P_E7 ?
                                                     param_desc_of(t->eng_req, (uint32_t)q[0]) : &TP[q[0]], q[1]);
         }
+        {   /* ESPER (2026-11-25): a factory sound comes clean, its effects low (DIST, FOLD 20 %, CHORUS, DELAY 10 %,
+             * REVERB 15 %): the player adds the rest. A user preset keeps its own (upreset.c) */
+            static const uint8_t CAP[4] = {25, 13, 13, 19};
+            for (i = 0; i < 4u; i++)
+                if (t->p[P_DIST + i] > CAP[i])
+                    t->p[P_DIST + i] = CAP[i];
+            if (t->p[P_ITYPE] > 25)
+                t->p[P_ITYPE] = 25;
+        }
 #endif
     }
     fm6_track_loaded(t);                              /* FM6: the preset's patch (its SLOT) */
@@ -1284,6 +1329,13 @@ static void set_engine_of(track_t *t, uint32_t ei)
 #endif
     load_begin(t, UNDO_SOUND);
     fm1_irq_off();
+#if ESPER_BLADE
+    if (ei % NENGINES == ENGI_DIGITAL && t->eng_req % NENGINES != ENGI_DIGITAL)   /* ESPER: BLADE's CHORDS from their
+                                                                               * defaults (the slots a drum track's) */
+        t->p[BL_XPROG] = t->p[BL_XLEN] = t->p[BL_XPOS] = t->p[BL_XCAPO] = 0, t->p[BL_XLEN] = 3;   /* (SPEED 1 BAR) */
+    if (ei % NENGINES == ENGI_DIGITAL && t->eng_req % NENGINES != ENGI_DIGITAL)   /* (the HAND: from its defaults) */
+        t->p[BL_XTUNE] = t->p[BL_XBODY] = t->p[BL_XCHIME] = t->p[BL_XPINCH] = t->p[BL_XPICKUP] = 0, t->p[BL_XFEEL] = 5;
+#endif
     t->eng_req = (uint8_t)(ei % NENGINES);
     for (i = 0; i < 8u; i++)
         t->p[P_E0 + i] = e->edit[i].def;
@@ -1343,7 +1395,8 @@ static void gb_scene_load(uint32_t s)
  * its default (main.c felucca_init) */
 static void esper_power_on(void)
 {
-    static const uint8_t DEF[NPART][2] = {{0, 4}, {ENGI_FM6, 4}, {6, 2}, {ENGI_DRUM, 0}};   /* (TRIO 6: SYNC LEAD) */
+    static const uint8_t DEF[NPART][2] = {{ENGI_DIGITAL, 0}, {ENGI_FM6, 4}, {6, 2}, {ENGI_DRUM, 0}};   /* (TRIO 6: SYNC LEAD;
+                                                  * 2026-11-25: T1 BLADE's GRAM, was ANALOG's ACID) */
     uint32_t i;
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;

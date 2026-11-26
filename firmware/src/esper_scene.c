@@ -23,7 +23,8 @@
 #define SC_X0 92                                 /* the sprite on the screen */
 #define SC_Y0 114
 #define SC_STEP_MS 17u
-enum { SC_BG, SC_R1, SC_R2, SC_R3, SC_R4, SC_R5, SC_TC, SC_HOT, SC_WH, SC_BK, SC_NPAL };
+enum { SC_BG, SC_R1, SC_R2, SC_R3, SC_R4, SC_R5, SC_TC, SC_HOT, SC_WH, SC_BK, SC_AC, SC_ACH, SC_ACD, SC_NPAL };   /* (AC: the theme's
+                                                  * main colour, out of the track's ramp: BLADE's evil sword) */
 static uint8_t sc_buf[SC_H][SC_W / 2];
 static uint16_t sc_pal[SC_NPAL];
 static uint8_t sc_pulse;                         /* the scene's action frame (the star and the studs flash) */
@@ -1443,7 +1444,12 @@ static void sc_fx_chorus(uint32_t now)
  * an axe, an amp stack; she plays air guitar on an evil sword, one boot up on a horned skull. A note: she strums at the
  * guard and her head whips down, hair flung back, the racks rattle. BLOOM (the engine's, bl_t.vis): the blade glows
  * hot and flickers, a haze crawls along it, the eye in its guard opens and burns, her eyes close and she keeps banging
- * on her own, the amp's light goes hot. SPARK: each hot drop of static the amp spits (bl_t.sparks) falls off the blade */
+ * on her own, the amp's light goes hot. SPARK: each hot drop of static the amp spits (bl_t.sparks) falls off the blade.
+ * (2026-11-25) The six hung weapons are the six strings, low E on the left: each shakes while its string rings (bl_t.sv),
+ * slow and wide low, a fast shiver high, still once it is muted; a glint at its point when it is picked (bl_t.shit: a
+ * strum runs across the racks). The crest is the chord's diagram (its dots the frets held, the top edge the nut). CHORDS:
+ * a candle a chord of the progression along the floor, the one now lit. BLOOM: a thread of feedback from the amp to
+ * the evil sword, shimmering */
 typedef struct { int32_t x, y, vx, vy, l; } sc_bsp_t;   /* Q8 */
 static sc_bsp_t sc_bsp[12] __attribute__((section(".pool")));
 static uint32_t sc_bsparks;
@@ -1456,28 +1462,69 @@ static void sc_bl_emit(int32_t x, int32_t y)
         sc_bsp[i].x = x * 256, sc_bsp[i].y = y * 256, sc_bsp[i].vx = sc_r(400) - 200, sc_bsp[i].vy = -sc_r(300) - 60,
         sc_bsp[i].l = 10 + sc_r(14);
 }
-static void sc_bl_hung(int32_t x, int32_t len, int kind)   /* a weapon on a rack, point down */
+static void sc_bl_hung(int32_t x, int32_t len, int kind, int32_t sw, int glint, int lit)   /* a weapon on a rack,
+                                                  * point down; sw: its point swung (pixels; the hilt half as far);
+                                                  * lit 0..3: how hot it glows (its string ringing) */
 {
+    static const uint8_t BC[4] = {SC_R2, SC_R4, SC_TC, SC_HOT}, EC[4] = {SC_R3, SC_R4, SC_R5, SC_HOT};
+    int32_t h = sw / 2, px, py;
+    uint32_t bc = BC[lit & 3], ec = EC[lit & 3];
     if (kind == 2) {                                     /* an axe: its haft, a crescent head */
-        sc_line(x, 8, x, 12 + len, SC_R2);
-        sc_line(x + 1, 10, x + 3, 9, SC_R3), sc_line(x + 3, 9, x + 4, 12, SC_R3), sc_line(x + 4, 12, x + 3, 15, SC_R3);
-        sc_line(x + 3, 15, x + 1, 14, SC_R3);
-        return;
+        sc_line(x + h, 8, x + sw, 12 + len, lit ? SC_R3 : SC_R2);
+        sc_line(x + h + 1, 10, x + h + 3, 9, ec), sc_line(x + h + 3, 9, x + h + 4, 12, bc);
+        sc_line(x + h + 4, 12, x + h + 3, 15, bc), sc_line(x + h + 3, 15, x + h + 1, 14, ec);
+        if (lit >= 2)                                    /* (its edge's glow) */
+            sc_line(x + h + 5, 10, x + h + 5, 14, lit == 3 ? SC_R5 : SC_R3);
+        px = x + h + 4, py = 12;                         /* (its glint on the edge) */
+    } else {
+        sc_px(x, 8, SC_R3), sc_px(x + h, 9, SC_R2), sc_line(x - 2 + h, 10, x + 2 + h, 10, SC_R3);
+        if (kind == 1) {
+            if (lit >= 2)                                /* (the glow beside it, as the evil sword's) */
+                sc_line(x + h + 1, 11, x + 2 + (h + sw) / 2, 11 + len / 2, ec), sc_line(x + 2 + (h + sw) / 2, 11 + len / 2, sw + x, 11 + len, ec);
+            sc_line(x + h, 11, x + 1 + (h + sw) / 2, 11 + len / 2, bc), sc_line(x + 1 + (h + sw) / 2, 11 + len / 2, x - 1 + sw, 11 + len, bc);
+        } else {
+            if (lit >= 2)
+                sc_line(x + h + 1, 11, x + sw + 1, 11 + len, ec);
+            sc_line(x + h, 11, x + sw, 11 + len, bc), sc_px(x + sw, 12 + len, lit ? ec : SC_R1);
+        }
+        sc_px(x + h, 12, SC_R4);
+        px = x + sw - (kind == 1), py = 12 + len - (kind == 1);
     }
-    sc_px(x, 8, SC_R3), sc_px(x, 9, SC_R2), sc_line(x - 2, 10, x + 2, 10, SC_R3);
-    if (kind == 1)
-        sc_line(x, 11, x + 1, 11 + len / 2, SC_R2), sc_line(x + 1, 11 + len / 2, x - 1, 11 + len, SC_R2);
-    else
-        sc_line(x, 11, x, 11 + len, SC_R2), sc_px(x, 12 + len, SC_R1);
-    sc_px(x, 12, SC_R4);
+    if (glint) {                                         /* picked: a glint at its point */
+        sc_px(px, py, SC_HOT);
+        if (glint > 1)
+            sc_px(px - 1, py, SC_R5), sc_px(px + 1, py, SC_R5), sc_px(px, py - 1, SC_R5), sc_px(px, py + 1, SC_R5);
+    }
 }
-static void sc_bl_shield(int32_t cx)
+static void sc_bl_shield(int32_t cx, const int8_t *fr)   /* fr: the six strings' frets (-1 none), 0: the lis */
 {
     static const char *const F[7] = {"..x..", ".xxx.", "x.x.x", "x.x.x", "xxxxx", "..x..", ".x.x."};
-    int32_t i, j;
+    int32_t i, j, lo = 99, hi = 0, base;
+    sc_line(cx - 8, 0, cx + 8, 14, SC_R2), sc_line(cx + 8, 0, cx - 8, 14, SC_R2);
     sc_line(cx - 5, 2, cx + 5, 2, SC_R3), sc_line(cx - 5, 2, cx - 5, 7, SC_R3), sc_line(cx + 5, 2, cx + 5, 7, SC_R3);
     sc_line(cx - 5, 7, cx, 12, SC_R3), sc_line(cx + 5, 7, cx, 12, SC_R3);
-    sc_line(cx - 8, 0, cx + 8, 14, SC_R2), sc_line(cx + 8, 0, cx - 8, 14, SC_R2);
+    if (fr) {                                            /* the chord: a string a column (low E left), a fret a row */
+        for (j = 3; j < 12; j++)                         /* (the field cleared of the swords behind: the strings) */
+            for (i = cx - 4; i <= cx + 4; i++)
+                if (j < 7 || (i - cx < 12 - j && cx - i < 12 - j))
+                    sc_px(i, j, (i - cx + 5) % 2 || j > 9 ? SC_BG : SC_R1);
+        for (i = 0; i < 6; i++)
+            if (fr[i] > 0)
+                lo = fr[i] < lo ? fr[i] : lo, hi = fr[i] > hi ? fr[i] : hi;
+        base = hi <= 4 ? 1 : lo;                         /* (in open position the top edge is the nut) */
+        if (base == 1)
+            sc_line(cx - 5, 2, cx + 5, 2, SC_R5);
+        for (i = 0; i < 6; i++) {
+            int32_t x = cx - 5 + i * 2, f = fr[i];
+            if (f < 0)
+                continue;
+            if (f == 0)
+                sc_px(x, 1, SC_R5);                      /* (open: over the nut) */
+            else if (f - base < 4)
+                sc_px(x, 3 + (f - base) * 2, SC_HOT), sc_px(x, 4 + (f - base) * 2, SC_HOT);
+        }
+        return;
+    }
     for (j = 0; j < 7; j++)
         for (i = 0; i < 5; i++)
             if (F[j][i] == 'x')
@@ -1485,65 +1532,168 @@ static void sc_bl_shield(int32_t cx)
 }
 static void sc_blade(uint32_t now)
 {
-    static const int8_t LX[3] = {4, 10, 16}, LL[3] = {11, 14, 10}, LK[3] = {0, 1, 0};
-    static const int8_t RX[3] = {39, 45, 51}, RL[3] = {10, 13, 9}, RK[3] = {2, 0, 0};
+    static const int8_t WX[6] = {4, 10, 16, 39, 45, 51}, WL[6] = {11, 14, 10, 10, 13, 9}, WK[6] = {0, 1, 0, 0, 1, 0};   /* (all swords, two curved) */
+    static uint8_t seen[6];
+    static uint32_t gl[6];
+    int8_t fr[6];
     const bl_t *B = bl_of(TSEL);
     int own = eng_mem_is(TSEL, ENGI_DIGITAL);   /* (its state, once claimed) */
     uint32_t k = now - sc.t, i, ns;
-    int32_t bloom = own ? B->vis >> 7 : 0, gx = 28, gy = 32, tx = 8, ty = 21, j, b, hx, hy;
+    int32_t bloom = own ? B->vis >> 7 : 0, gx = 28, gy = 32, tx = 8, ty = 21, j, b, hx, hy, back, cy0 = 26;
     int strum = k < 90u, rattle = k < 260u;
-    uint32_t bc = (bloom > 128 && now / 60u % 2u) || bloom > 200 ? SC_HOT : SC_TC;
+    uint32_t bc = (bloom > 128 && now / 60u % 2u) || bloom > 200 ? SC_AC : SC_TC;    /* (the evil sword: the track's, flaring in the main colour) */
     sc_fig_t f;
+    int any = 0, picked = 0;
     sc_floor();
-    sc_bl_shield(28);
+    for (i = 0; i < 6u; i++) {                           /* the chord held: each string's fret (-1: not in it) */
+        const bl_str_t *S = &B->s[i];
+        fr[i] = (int8_t)(own && S->on && !S->damp && S->own != BL_NONE ? (int32_t)S->note - BL_OPEN[i] : -1);
+        any |= fr[i] >= 0;
+    }
+    sc_bl_shield(28, any ? fr : 0);
     sc_line(1, 7, 19, 7, SC_R2), sc_line(36, 7, 54, 7, SC_R2);
-    for (i = 0; i < 3u; i++) {
-        int32_t s = rattle ? ((int32_t)(i + now / 50u) % 2 ? 1 : -1) : 0;
-        sc_px(LX[i], 6, SC_R3), sc_px(RX[i], 6, SC_R3);
-        sc_bl_hung(LX[i] + s, LL[i], LK[i]);
-        sc_bl_hung(RX[i] - s, RL[i], RK[i]);
+    for (i = 0; i < 6u; i++) {                           /* the racks: the six strings */
+        int32_t sw, g = 0, lit = 0;
+        sc_px(WX[i], 6, SC_R3);
+        if (own) {                                       /* ringing: it shakes, by its level, at its pitch */
+            int32_t lv = B->sv[i], amp = lv > 150 && i < 2u ? 2 : lv > 40 ? 1 : 0, per;   /* (a pixel; the low two
+                                                  * strings two when loud) */
+            per = clamp(300 - ((int32_t)B->s[i].note - 40) * 6, 70, 300);
+            sw = amp * esper_sin((int32_t)(((now + i * 41u) % (uint32_t)per) * 360u / (uint32_t)per)) / 200;
+            sw = clamp(sw, -2, 2);
+            if (B->shit[i] != seen[i])                   /* picked since the last frame: its glint */
+                seen[i] = B->shit[i], gl[i] = now, picked = 1;
+            g = now - gl[i] < 70u ? 2 : now - gl[i] < 170u ? 1 : 0;
+            lit = lv > 110 ? 3 : lv > 45 ? 2 : lv > 10 ? 1 : 0;   /* (it glows while it rings, as the one she holds) */
+            lit = g == 2 ? 3 : lit;
+        } else {                                         /* (its state not claimed yet: the racks rattle on a note) */
+            sw = rattle ? ((int32_t)(i % 3u + now / 50u) % 2 ? 1 : -1) * (i < 3u ? 1 : -1) : 0;
+        }
+        sc_bl_hung(WX[i], WL[i], WK[i], sw, g, (int)lit);
     }
-    sc_line(42, 26, 54, 26, SC_R4), sc_line(42, 26, 42, 44, SC_R4), sc_line(54, 26, 54, 44, SC_R4);   /* the amp */
-    sc_line(42, 29, 54, 29, SC_R4), sc_line(42, 44, 54, 44, SC_R3);
-    sc_px(44, 27, bloom > 100 ? SC_HOT : SC_TC), sc_px(46, 27, SC_R3), sc_px(48, 27, SC_R3), sc_px(50, 27, SC_R3);
-    sc_ring(45, 34, 2, SC_R3), sc_ring(51, 34, 2, SC_R3), sc_ring(45, 40, 2, SC_R3), sc_ring(51, 40, 2, SC_R3);
-    if (strum)
-        sc_ring(45, 34, 1, SC_R5), sc_ring(51, 40, 1, SC_R5);
+    if (own && B->pidx != 0xFF && bl_prog(TSEL)) {       /* CHORDS: a candle a chord, the one now lit */
+        uint32_t n = bl_prog(TSEL)->n, c;
+        for (c = 0; c < n; c++) {
+            int32_t x = 2 + (int32_t)(c * 38u / (n > 1u ? n - 1u : 1u));   /* (left of the amp) */
+            if (c == B->pidx) {
+                uint32_t f = (now / 110u + c) % 3u;
+                sc_line(x, 47, x, 46, SC_WH), sc_px(x, 45, SC_HOT), sc_px(x + (f == 2u), 44, SC_HOT);
+                sc_px(x - 1, 45, SC_R4), sc_px(x + 1, 45, SC_R4);
+                if (!f)
+                    sc_px(x, 43, SC_R5);
+            } else {
+                sc_line(x, 47, x, 46, SC_R4), sc_px(x, 45, SC_R2);
+            }
+        }
+    }
+    {                                                    /* the amp: its cab by CAB (a practice amp, a 1x12 combo, a
+                                                          * 2x12, the 4x12), its speakers kick on a strum */
+        static const int8_t AX[4] = {46, 43, 42, 42}, AY[4] = {36, 31, 31, 26};
+        uint32_t c = own ? (uint32_t)clamp(TSEL->p[P_E7], 0, 127) / 32u : 3u, sp, lit = bloom > 100 ? SC_HOT : SC_TC;
+        int32_t ax = AX[c], ay = AY[c];
+        sc_line(ax, ay, 54, ay, SC_R4), sc_line(ax, ay, ax, 44, SC_R4), sc_line(54, ay, 54, 44, SC_R4);
+        sc_line(ax, ay + 3, 54, ay + 3, SC_R4), sc_line(ax, 44, 54, 44, SC_R3);
+        sc_px(ax + 2, ay + 1, lit);
+        for (sp = 0; sp < (c ? 3u : 1u); sp++)          /* (its knobs) */
+            sc_px(ax + 4 + (int32_t)sp * 2, ay + 1, SC_R3);
+        if (c == 0u) {
+            sc_ring(50, 41, 2, SC_R3);
+            if (strum)
+                sc_px(50, 41, SC_R5);
+        } else if (c == 1u) {
+            sc_ring(48, 39, 4, SC_R3), sc_ring(48, 39, 1, SC_R2);
+            if (strum)
+                sc_ring(48, 39, 3, SC_R5);
+        } else if (c == 2u) {
+            sc_ring(45, 39, 2, SC_R3), sc_ring(51, 39, 2, SC_R3);
+            if (strum)
+                sc_ring(45, 39, 1, SC_R5), sc_ring(51, 39, 1, SC_R5);
+        } else {
+            sc_ring(45, 34, 2, SC_R3), sc_ring(51, 34, 2, SC_R3), sc_ring(45, 40, 2, SC_R3), sc_ring(51, 40, 2, SC_R3);
+            if (strum)
+                sc_ring(45, 34, 1, SC_R5), sc_ring(51, 40, 1, SC_R5);
+        }
+        cy0 = ay;
+    }
+    if (bloom > 60)                                      /* BLOOM: the thread of feedback, amp to the evil sword */
+        for (j = 0; j <= 24; j++) {
+            int32_t u = j * 256 / 24, v = 256 - u, wob = sc_sinr((int32_t)now + j * 70, 25);
+            int32_t x = (v * v * 48 + 2 * u * v * 30 + u * u * 10) >> 16, y = (v * v * cy0 + 2 * u * v * 3 + u * u * 20) >> 16;
+            if (bloom > 120 || sc_r(120) < bloom)        /* (whole once it is deep, broken while it builds) */
+                sc_px(x, y + wob, (uint32_t)(j + 24 - (int32_t)(now / 40u % 24u)) % 6u < 2u ? SC_HOT : SC_R4);
+        }
+    if (picked && k > 140u)                              /* (a strum the pattern played, no key: she bangs to it too) */
+        sc.t = now, k = 0, strum = 1;
     sc_skull(29, 39, SC_R3, 1);                          /* (her boot's) */
-    b = k < 80u ? 4 : k < 160u ? 3 : k < 240u ? 1 : 0;  /* the headbang: down on the note, deep in a bloom on her own */
-    if (bloom > 120) {
-        int32_t ph = (int32_t)(now % 420u), c = ph < 140 ? 4 : ph < 260 ? 2 : 0;
-        b = b > c ? b : c;
+    b = k < 80u ? 4 : k < 160u ? 3 : k < 240u ? 1 : 0;  /* the headbang: down on the note */
+    back = bloom > 120 && b < 3;                         /* deep in a bloom: her head thrown back (a note still bangs) */
+    if (back) {
+        hx = 21, hy = 18;                                /* (behind her neck, tipped up) */
+        sc_line(hx - 3, hy + 1, hx - 3, hy + 5, sc_wh);  /* the hair hanging straight down her back (a pixel wide) */
+        b = 0;
+    } else {
+        hx = 24 + b, hy = 20 + b / 2;                    /* (the head ahead of her neck: the collar under it) */
     }
-    hx = 24 + b, hy = 20 + b / 2;                        /* (the head ahead of her neck: the collar under it) */
-    if (b >= 2) {                                        /* her hair flung back (behind her) */
-        sc_line(hx - 3, hy, hx - 7 - b / 2, hy - 1 - b / 4, sc_wh);
-        sc_line(hx - 3, hy - 1, hx - 6 - b / 2, hy - 3 - b / 4, sc_wh);
-        sc_line(hx - 2, hy - 2, hx - 5 - b / 2, hy - 4 - b / 4, sc_wh);
-    }
-    f.h = P(hx, hy), f.n = P(24 + b / 3, 23 + (b + 1) / 2 + 1), f.hip = P(23, 33);
+    if (b >= 2)                                          /* her hair flung back: one strand, a pixel wide */
+        sc_line(hx - 3, hy - 1, hx - 5 - b / 2, hy - 2 - b / 2, sc_wh);
+    f.h = P(hx, hy), f.n = P(back ? 23 : 24 + b / 3, back ? 23 : 23 + (b + 1) / 2 + 1), f.hip = P(23, 33);
     f.kl = P(20, 38), f.fl = P(18, 44), f.kr = P(28, 34), f.fr = P(30, 38);
     f.el = P(19, 27), f.hl = P(15, 25), f.er = P(29, 28), f.hr = strum ? P(30, 35) : P(30, 30);
-    f.eye = bloom > 170 ? 0 : 1;
+    f.eye = bloom > 170 || back ? 0 : 1;
     sc_girl(&f, 1);
-    sc_line(gx, gy, tx, ty, bc), sc_line(gx, gy + 1, tx + 1, ty + 1, bloom > 60 ? SC_HOT : SC_R4);   /* the evil sword */
-    sc_px(tx - 1, ty - 1, SC_R5);
-    sc_line(gx, gy, gx + 4, gy + 2, SC_R3), sc_px(gx + 5, gy + 3, SC_R4);
-    sc_line(gx + 2, gy - 3, gx - 2, gy + 3, SC_R5), sc_px(gx + 3, gy - 4, SC_R4), sc_px(gx - 3, gy + 4, SC_R4);
+    {                                                    /* the evil sword, all one piece in the track's colour, glowing in
+                                                          * the theme's main colour as it blooms; its blade by
+                                                          * AMP: TUBE straight, FUZZ a flamberge's waves, RECTFY
+                                                          * serrated, LEAD a long thin rapier, HEX barbed and hooked
+                                                          * (horns on its guard), GLASS a slim curved katana, VELVET
+                                                          * broad and smooth */
+        static const int8_t WV[4] = {0, -1, 0, 1};
+        uint32_t am = own ? (uint32_t)TSEL->p[P_E4] % BLA_N_ : BLA_TUBE, top = bloom > 60 ? SC_AC : SC_R4;
+        uint32_t low = bloom > 60 ? SC_ACD : SC_R5;
+        int32_t L = am == BLA_LEAD ? 24 : 20, x = gx, y = gy, w = 0;
+        for (j = 0; j <= L; j++) {
+            int32_t r = am == BLA_FUZZ && j > 1 && j < L - 1 ? WV[(j / 2) % 4] : 0;   /* (a flamberge: its edges ripple) */
+            x = gx - j, y = gy - (j * 11 + 10) / 20, w = 0;
+            if (am == BLA_GLASS)                                 /* (its curve) */
+                w = j > L / 4 && j < L * 3 / 4 ? -1 : 0;
+            if (am != BLA_LEAD && j < L - 1)
+                sc_px(x, y - 1 + w + (r < 0 ? -1 : 0), am == BLA_GLASS ? (bloom > 60 ? SC_AC : SC_HOT) : top);
+            if (r < 0)
+                sc_px(x, y - 1, top);
+            sc_px(x, y + w, bc);
+            if ((j < L - 1 || am == BLA_LEAD) && am != BLA_GLASS)
+                sc_px(x, y + 1 + w + (r > 0 ? 1 : 0), low);
+            if (r > 0)
+                sc_px(x, y + 1, low);
+            if (am == BLA_VELVET && j > 1 && j < L - 3)          /* (broad) */
+                sc_px(x, y + 2, bloom > 60 ? SC_ACD : SC_R3);
+            if (am == BLA_RECT && j % 3 == 1 && j > 2 && j < L - 2)   /* (its teeth) */
+                sc_px(x, y - 2, top);
+            if (am == BLA_HEX && j % 4 == 2 && j > 3 && j < L - 2)   /* (its barbs, raked back to the hilt) */
+                sc_px(x, y - 2, top), sc_px(x + 1, y - 3, low);
+        }
+        tx = x, ty = y + w;
+        sc_px(tx - 1, ty - 1, bloom > 60 ? SC_AC : SC_R5);
+        if (am == BLA_HEX)                                       /* (its hooked point, its horns) */
+            sc_px(tx - 1, ty + 1, top), sc_px(tx, ty + 2, low), sc_px(gx + 4, gy - 6, top),
+            sc_px(gx + 3, gy - 5, SC_R5), sc_px(gx - 4, gy + 6, top), sc_px(gx - 3, gy + 5, SC_R5);
+    }
+    sc_line(gx, gy, gx + 4, gy + 2, SC_R3), sc_px(gx + 5, gy + 3, SC_R4);   /* its grip, its pommel */
+    sc_line(gx + 2, gy - 3, gx - 2, gy + 3, SC_R5), sc_px(gx + 3, gy - 4, SC_TC), sc_px(gx - 3, gy + 4, SC_TC);   /* its guard */
     if (bloom < 70) {                                    /* its eye: shut, open, burning */
         sc_px(gx - 1, gy, SC_R3), sc_px(gx, gy, SC_R3), sc_px(gx + 1, gy, SC_R3);
     } else {
-        sc_px(gx - 1, gy, SC_HOT), sc_px(gx + 1, gy, SC_HOT), sc_px(gx, gy - 1, SC_HOT), sc_px(gx, gy + 1, SC_HOT);
+        sc_px(gx - 1, gy, SC_AC), sc_px(gx + 1, gy, SC_AC), sc_px(gx, gy - 1, SC_AC), sc_px(gx, gy + 1, SC_AC);
         sc_px(gx, gy, SC_BK);
         if (bloom > 200 && now / 90u % 2u)
-            sc_ring(gx, gy, 3, SC_R5);
+            sc_ring(gx, gy, 3, SC_AC);
     }
     if (bloom > 60)                                      /* the haze along the blade */
         for (j = 0; j < 10; j++) {
             int32_t t = (j * 26 + (int32_t)(now / 40u) * 7) % 256, x = gx + (tx - gx) * t / 256, y = gy + (ty - gy) * t / 256;
             int32_t o = sc_r(3) - 1 + (j % 2 ? 2 : -2);
             if (sc_r(256) < bloom)
-                sc_px(x + o / 2, y - o, j % 3 ? SC_R5 : SC_HOT);
+                sc_px(x + o / 2, y - o, j % 3 ? SC_ACD : SC_AC);    /* (the main colour's haze) */
         }
     ns = own ? B->sparks - sc_bsparks : 0;               /* the static the amp spat since the last frame */
     sc_bsparks = own ? B->sparks : sc_bsparks;
@@ -1581,11 +1731,15 @@ static void sc_palette(uint16_t tc)
     sc_pal[SC_HOT] = (uint16_t)((r + (31u - r) * 140u / 256u) << 11 | (g + (63u - g) * 140u / 256u) << 5 | (b + (31u - b) * 140u / 256u));
     sc_pal[SC_WH] = 0xFFFF;
     sc_pal[SC_BK] = 0;
+    sc_pal[SC_AC] = ec.red;                       /* (the theme main colour, its frame: lit toward white, dimmed) */
+    sc_pal[SC_ACH] = ux_mix(ec.red, 0xFFFF, 55);
+    sc_pal[SC_ACD] = esper_dim(ec.red, 150u);
     if (ux.light) {                               /* ESPER: a light theme (VELLUM): she in its ink, her shadows the
                                                    * page, the hot things darker (legible on the paper) */
         sc_pal[SC_WH] = ec.white;
         sc_pal[SC_BK] = ec.black;
         sc_pal[SC_HOT] = ux_mix(tc, ec.white, 45);
+        sc_pal[SC_ACH] = ux_mix(ec.red, ec.white, 35);
     }
 }
 
@@ -1613,7 +1767,8 @@ static uint32_t sc_bus_non(uint32_t send)
  * hits lit (the lane picked bright, the others dim; ALL: all of them), accents a dot more, ghosts dim, ratchets a dot
  * outward; melodic one ring of the steps, each note a dot set in by its pitch (higher further in). The playhead goes
  * round while it plays, the step it is on white */
-static void sc_euclid(uint32_t now)
+__attribute__((unused)) static void sc_euclid(uint32_t now)   /* (2026-11-25: the sequencer's screen shows the track's
+                                                  * own scene, its Toiler at work; kept) */
 {
     const track_t *t = TSEL;
     const eu_t *e = &eu[song.sel % NTRK];
@@ -1678,8 +1833,6 @@ static void esper_scene_frame(uint32_t now)
     bn = sc_bus_non(fxp == 2u ? P_REV : fxp == 3u ? P_CHOR : P_DLY);   /* (every frame: the counts kept up) */
     if (fxp < 4u)
         eng = SC_FX0 + fxp;
-    if (eu_page())                                       /* (EUCLID's ring) */
-        eng = SC_FX0 + 5u;
     if (eng != sc.eng || tr != sc.tr) {          /* another scene: from rest */
         for (i = 0; i < 64u; i++)                /* (CHORUS: her pose, at rest) */
             sc_pose[i][0] = 40, sc_pose[i][1] = 50, sc_pose[i][2] = 2;
@@ -1956,6 +2109,17 @@ static void esper_scene_blit2(int32_t x0, int32_t y0)   /* the FM-1's Rose: the 
         }
 }
 #endif
+static void esper_scene_blit_at(int32_t x0, int32_t y0)   /* the scene with its corner at x0, y0 (the sequencer's window) */
+{
+    int32_t y, x;
+    for (y = 0; y < SC_H; y++)
+        for (x = 0; x < SC_W;) {
+            uint32_t c = (sc_buf[y][x >> 1] >> ((x & 1) * 4)) & 15u, xs = (uint32_t)x;
+            while (++x < SC_W && ((sc_buf[y][x >> 1] >> ((x & 1) * 4)) & 15u) == c)
+                ;
+            cv_rect(x0 + (int32_t)xs, y0 + y, x - (int32_t)xs, 1, sc_pal[c]);
+        }
+}
 static void esper_scene_blit(int32_t y0, int32_t y1)
 {
     int32_t y, x;

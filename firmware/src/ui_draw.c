@@ -906,6 +906,9 @@ static void engine_columns(void)
     draw_column(2, "FAV", preset_favorite() ? "ON" : "OFF", "", VAL(2u), -1, ICON_X_STAR);
     draw_column(3, "", "", "", T_THEME, -1, ICON_NONE);
 }
+#if ESPER && !BOARD_SMK37
+static void esper_step_lo(void);                /* (esper_ring.c) */
+#endif
 static void draw_columns(void)
 {
     uint32_t c;
@@ -1179,6 +1182,12 @@ static void draw_columns(void)
         }
         return;
     }
+#if ESPER && !BOARD_SMK37
+    if (cur_page()->scope == SC_STEP && cur_page()->id[0] == 4u) {   /* ESPER on the FM-1: STEP 2 */
+        esper_step_lo();
+        return;
+    }
+#endif
     if (cur_page()->scope == SC_STEP && drum_track(TSEL)) {   /* the grid: STEP LANE HIT ACC */
         const step_t *st = &seq_steps(TSEL)[ui.cursor];
         uint32_t b = 1u << ui.lane, on = (step_lanes(st) & b) != 0u, ac = (step_accents(st) & b) != 0u;
@@ -1535,6 +1544,13 @@ static void ui_draw_page(uint32_t counting)
         ui.force = 0;
         return;
     }
+#if ESPER
+    if (!ui.home && !page_visible(ui.page) && esq_main(ui.page)) {   /* ESPER: STEP / EUCLID of a track that has the
+                                                         * other (another track selected): its own */
+        ui.page = (uint8_t)esq_page();
+        page_entered();
+    }
+#endif
     if (!ui.home && !page_visible(ui.page)) {          /* an OP page of a track that is not DIGITAL (without
                                                          * FELUCCA_FM4: any track): EDIT 1 */
         ui.page = (uint8_t)page_first(FAM_EDIT);

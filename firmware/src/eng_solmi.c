@@ -33,11 +33,12 @@
  * State: the part's engine memory (sm_t): a synthesizer and a syllable per voice, the hexachord, the ison */
 
 enum { SM_FASOLA, SM_AIKIN, SM_CURWEN, SM_GUIDO, SM_GRAUN, SM_BYZ, SM_N_ };
-static const char *const N_SMSYS[SM_N_] = {"FASOLA", "AIKIN", "CURWEN", "GUIDO", "GRAUN", "BYZANT"};
+static const char *const N_SMSYS[SM_N_] = {"HARP", "AIKIN", "HANDS", "GUIDO", "GRAUN", "GREEK"};   /* (2026-11-25, five letters: FASOLA the Sacred
+                                                  * Harp's, CURWEN the hand signs, BYZANTine the Greek chant) */
 enum { SMD_MOVE, SMD_MVDO, SMD_FIXED, SMD_N_ };
 static const char *const N_SMDO[SMD_N_] = {"MOVE", "MV DO", "FIXED"};
 enum { SMT_EQUAL, SMT_JUST, SMT_PYTH, SMT_KIRN, SMT_MORIA, SMT_N_ };
-static const char *const N_SMTUNE[SMT_N_] = {"EQUAL", "JUST", "PYTHAG", "KIRNB", "MORIA"};
+static const char *const N_SMTUNE[SMT_N_] = {"EQUAL", "JUST", "FIFTH", "KIRNB", "MORIA"};   /* (PYTHAGorean: pure fifths) */
 enum { SMI_OFF, SMI_ISON, SMI_FIFTH, SMI_DEEP, SMI_FULL, SMI_N_ };
 static const char *const N_SMISON[SMI_N_] = {"OFF", "ISON", "FIFTH", "DEEP", "FULL"};
 
@@ -535,13 +536,14 @@ static const preset_t SOLMI_PRESETS[] = {
 };
 static const engine_t ENG_SOLMI = {
     .name = "SOLMIZED",
+    .knobs = (const uint8_t[8]){4, 5, 6, 7, 0, 1, 3, 2},   /* (ESPER: K1..K8's order, core.h) */
     .page_title = {"VOICES", "SYSTEM"},
     .edit = {
         {"SHIFT", F_SEMI, -12, 12, 0, 0, 0},
-        {"BRIGHT", F_PCT, 0, 127, 80, 0, 0},
+        {"PRESS", F_PCT, 0, 127, 80, 0, 0},     /* (BRIGHT: the glottis pressed) */
         {"VIB", F_PCT, 0, 127, 12, 0, 0},
         {"BRTH", F_PCT, 0, 127, 10, 0, 0},
-        {"SYSTEM", F_ENUM, 0, SM_N_ - 1, 0, N_SMSYS, 0},
+        {"SOLFA", F_ENUM, 0, SM_N_ - 1, 0, N_SMSYS, 0},   /* (the SYSTEM) */
         {"DO", F_ENUM, 0, SMD_N_ - 1, 0, N_SMDO, 0},
         {"TUNE", F_ENUM, 0, SMT_N_ - 1, 0, N_SMTUNE, 0},
         {"ISON", F_ENUM, 0, SMI_N_ - 1, 0, N_SMISON, 0},

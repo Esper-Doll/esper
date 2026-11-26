@@ -13,6 +13,9 @@
  * held length as TIE steps (rec_note, rec_hold, rec_release). With the ARP on, the notes the arp
  * plays are recorded, not the keys held (what plays back is what was heard). A key or MIDI note plays a
  * chord when the track's CHRD is on (chord.c): its notes go through the same input as so many keys. */
+#if BOARD_SMK37
+static int esper_wheel_key(uint32_t tr, uint32_t note);   /* (esper_gen.c) */
+#endif
 static const uint16_t SCALE_MASK[] = {
     0xFFF,                                   /* CHR */
     (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11),   /* MAJ */
@@ -305,6 +308,7 @@ static volatile uint32_t beat_pos, beat_n;      /* samples into the beat, the be
  * never counts in (its Start starts). STOP (seq_stop) cancels it. */
 #define CLK_START 0xFFFFFFFFu
 static uint32_t clk_pos = CLK_START, clk_step;  /* samples into the 1/16 step, the step of the bar (0..15) */
+static uint32_t clk_bar;                        /* ESPER: bars since the transport started (BLADE's CHORDS) */
 static volatile uint8_t cin_left, cin_total;    /* the count-in's beats still to come (0: none), of how many */
 static volatile uint32_t cin_pos;               /* samples into its beat playing */
 static uint8_t cin_flush;                       /* the count-in ended in this block: record what was kept */
@@ -936,6 +940,10 @@ static void keyboard_block(void)
                     key_on_to(&trk[keys_trk()], n2, kb_chord2[k], &kb_chn2[k]);
                 }
             }
+#if BOARD_SMK37
+            if (kb_note[k] != KB_SILENT && k < 12u && esper_wheel_key(kb_trk[k], kb_note[k]))
+                kb_note[k] = KB_SILENT;           /* ESPER: a BLADE track on its WHEEL: the lowest octave sets its KEY */
+#endif
             if (kb_note[k] == KB_SILENT)
                 continue;
             key_on(k, &trk[kb_trk[k]]);
@@ -1029,6 +1037,19 @@ static void seq_stop(void)
 #define SEQ_REP (1u << 16)
 #define SEQ_ROLLED (1u << 17)   /* seq_tick rolled the chance already (before the step's parameter locks): it passed */
 #define SEQ_MISS (1u << 18)     /* .. it failed: nothing plays */
+/* ESPER (2026-11-25): let it ring. On an engine that is a string or a bar (engine_t.ring: BLADE, PHYS) the sequencer
+ * plays as a player's hand does: a note is held past its GATE and through the empty steps after it (REST, as they are
+ * stored), until the next note, a missed chance or the transport's stop; a guitar's chord rings (its pattern strumming on) to the
+ * next chord, not cut into gaps. GHOULBOX's FM-1 build: as ever */
+static int seq_ring(const track_t *t)
+{
+#if ESPER
+    return ENGINES[eng_idx(t->eng_req)]->ring;
+#else
+    (void)t;
+    return 0;
+#endif
+}
 static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint32_t idx, uint32_t period, uint32_t skip)
 {
     uint32_t i, j, gate = period * (uint32_t)t->p[P_SGATE] / 128u;
@@ -1066,6 +1087,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         return;
     }
     if (s->time == ST_REST || (!s->n && !s->hit)) {
+        if (!s->n && !s->hit && seq_ring(t))        /* (an empty step, REST as stored: what rings rings on) */
+            return;
         seq_release(t);
         return;
     }
@@ -1247,10 +1270,11 @@ static __attribute__((noinline)) void seq_nd_start(track_t *t, uint32_t period, 
     }
 }
 
+static int seq_ring(const track_t *t);
 static void seq_tick(track_t *t, uint32_t n)
 {
     uint32_t period, len;
-    if (t->seq_n && !t->seq_hold) {
+    if (t->seq_n && !t->seq_hold && !seq_ring(t)) {   /* (ESPER: a ringing engine's notes last to the next) */
         if (t->seq_off <= n)
             seq_release(t);
         else
@@ -1341,12 +1365,14 @@ static void click_tick(uint32_t adv)
     if (clk_pos == CLK_START) {
         clk_pos = 0;
         clk_step = 0;
+        clk_bar = 0;
         beat = 2;
     } else {
         clk_pos += adv;
         while (clk_pos >= p) {                      /* (as seq_tick: the remainder kept) */
             clk_pos -= p;
             clk_step = (clk_step + 1u) & 15u;
+            clk_bar += !clk_step;
             if (!(clk_step & 3u))
                 beat = clk_step ? 1u : 2u;
         }
@@ -1365,6 +1391,20 @@ static int32_t click_beat_now(void)
         return -1;
     return clk_pos == CLK_START ? 0 : (int32_t)(clk_step >> 2);
 }
+#if ESPER
+/* ESPER (2026-11-24): BLADE's strumming hand and its CHORDS: samples into the transport's bar (its 1/16 steps), -1
+ * stopped; *bar its number since the start, *len its length */
+static int32_t seq_bar_phase(uint32_t *bar, uint32_t *len)
+{
+    if (!song.playing || clk_pos == CLK_START)
+        return -1;
+    if (bar)
+        *bar = clk_bar;
+    if (len)
+        *len = 16u * div_samples(2);
+    return (int32_t)(clk_step * div_samples(2) + clk_pos);
+}
+#endif
 
 /* everything that happens between two rendered blocks */
 #if BOARD_SMK37

@@ -105,6 +105,7 @@ int main(int argc, char **argv)
     /* EDIT on ANALOG (T1): EDIT 1, then the page that was its partner (FLT), a page of its own */
     boot();
     song.sel = 0;
+    set_engine_of(&trk[0], 0);                           /* (T1 is BLADE at power-on since 2026-11-25: ANALOG here) */
     ef_press(B_EDIT);
     CHECK(!ui.home && ui.page == page_of("EDIT 1"), "EDIT: EDIT 1");
     v0 = TSEL->p[P_E0];
@@ -163,6 +164,7 @@ int main(int argc, char **argv)
     /* EUCLID (the drum track): one row of four cards, EUCLID 2 a page of its own */
     boot();
     song.sel = 3;
+    esq_wheel[3] = 1;                                    /* (EUCLID: a WHEEL track's, 2026-11-25) */
     song.playing = 1;
     go_page(GR_EUC);
     ef_frames(20);
@@ -207,6 +209,32 @@ int main(int argc, char **argv)
         settings.palette = 0; palette_set(0);
     }
 
+    /* (2026-11-25) the sequencer, as the SMK's: QUILL (STEP; STEP 2 the SMK's K5..K8) and WHEEL (EUCLID) on one screen,
+     * its cards one row of four; SEQ on it turns the track from one to the other (a WHEEL on BLADE: a groove at once) */
+    boot();
+    song.sel = 0;
+    ef_press(B_SEQ);
+    ef_frames(60);
+    CHECK(cur_page()->scope == SC_STEP && !esq_wheel[0] && esper_ring_page(), "SEQ: T1's sequencer, QUILL (STEP), on the ring");
+    write_ppm(dir, "ESPER", "seq_quill");
+    ui.page = (uint8_t)page_of("STEP 2"), page_entered(), ef_frames(20);
+    {
+        uint32_t v = TSEL->step[ui.cursor].vel ? TSEL->step[ui.cursor].vel : 100u;
+        ef_turn(EN_K1, -3);
+        ef_frames(20);
+        CHECK(cur_page()->id[0] == 4u && esper_k[0].used && TSEL->step[ui.cursor].vel != v, "STEP 2: K1 the step's FORCE");
+    }
+    write_ppm(dir, "ESPER", "seq_quill_step2");
+    ui.page = (uint8_t)page_of("STEP"), page_entered(), ef_frames(60);
+    ef_press(B_SEQ);
+    ef_frames(60);
+    CHECK(cur_page()->graph == GR_EUC && esq_wheel[0] == 1u && eu[0].on, "SEQ again: WHEEL (EUCLID), BLADE grooving at once");
+    CHECK(!esper_k[4].used, "WHEEL: its four cards, one row");
+    song.playing = 1;
+    ef_frames(60);
+    write_ppm(dir, "ESPER", "seq_wheel_blade");
+    song.playing = 0, esq_wheel[0] = 0;
+
     /* BLADE plays; a SAMPLE and a GRAIN sound from before play their sine, no crash */
     boot();
     {
@@ -222,7 +250,7 @@ int main(int argc, char **argv)
             song.master_q12 = 4096;                            /* (MASTER: the host has no pot) */
             peak_of(40);
             trk_note_on(t, 60, 100);
-            CHECK(peak_of(60) > 1000, W[k]);
+            CHECK(peak_of(60) > 500, W[k]);   /* (2026-11-25: GRAIN's sine ~950 with the presets' effects capped) */
             trk_note_off(t, 60);
             peak_of(200);
         }

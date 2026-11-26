@@ -932,6 +932,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         if (song.playing)
             tap(16);
         song.sel = 3;
+        esq_wheel[3] = 1;                               /* (the track on WHEEL: its EUCLID page shown) */
         for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "EUCLID"); i++)
             ;
         ui.home = 0;
@@ -991,6 +992,109 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                "DENSITY 0 the sequence back", ok, why);
         go_home();
     }
+    {   /* (2026-11-25) a track's sequencer: QUILL (STEP) or WHEEL (EUCLID), one shown, SEQ turning it; each track its own;
+         * the steps kept; QUILL's K5..K8 the step's FORCE ODDS ROLL and SPAN */
+        uint32_t i, ok = 1, w0 = esq_wheel[1], w2 = esq_wheel[2], len0;
+        step_t keep;
+        char why[160] = "";
+        if (song.playing)
+            tap(16);
+        go_home(), run_ms(60);
+        while (song.sel != 1u)
+            tap(SMK_BTN_KNOB_BANK);
+        esq_wheel[1] = 0, esq_wheel[2] = 0;
+        tap(15), run_ms(60); run_ms(700);                           /* (past the double tap: that locks SEQ's layer) */
+        ok &= cur_page()->scope == SC_STEP && esper_ring_page();
+        for (i = 0; i < NPAGES; i++)
+            if (esq_main(i))
+                ok &= page_visible(i) == (PAGES[i].scope == SC_STEP);
+        if (!ok) snprintf(why, sizeof why, "QUILL: page %s", cur_page()->title);
+        keep = TSEL->step[ui.cursor], len0 = (uint32_t)TSEL->p[P_SLEN];
+        step_edit_lo(0, -5), step_edit_lo(1, -4), step_edit_lo(2, 2), step_edit_lo(3, -2);
+        ok &= TSEL->step[ui.cursor].vel == (keep.vel ? keep.vel : 100u) - 10u && step_chance(&TSEL->step[ui.cursor]) == 80u &&
+              step_ratchet(&TSEL->step[ui.cursor]) == 2u && (uint32_t)TSEL->p[P_SLEN] == len0 - 2u;
+        if (!ok && !why[0]) snprintf(why, sizeof why, "K5..K8: vel %u odds %u roll %u span %d", TSEL->step[ui.cursor].vel,
+                                     step_chance(&TSEL->step[ui.cursor]), step_ratchet(&TSEL->step[ui.cursor]), TSEL->p[P_SLEN]);
+        TSEL->step[ui.cursor] = keep, TSEL->p[P_SLEN] = (int16_t)len0;
+        tap(15), run_ms(60);                            /* SEQ again: WHEEL */
+        ok &= cur_page()->graph == GR_EUC && esq_wheel[1] == 1u && esper_ring_page();
+        if (!ok && !why[0]) snprintf(why, sizeof why, "WHEEL: page %s", cur_page()->title);
+        tap(SMK_BTN_KNOB_BANK), run_ms(80);             /* T3, QUILL: its STEP page */
+        ok &= song.sel == 2u && cur_page()->scope == SC_STEP;
+        if (!ok && !why[0]) snprintf(why, sizeof why, "T3: page %s", cur_page()->title);
+        while (song.sel != 1u)
+            tap(SMK_BTN_KNOB_BANK);
+        run_ms(80);                                     /* T2 again: still WHEEL */
+        ok &= cur_page()->graph == GR_EUC;
+        if (!ok && !why[0]) snprintf(why, sizeof why, "T2 again: page %s", cur_page()->title);
+        esq_wheel[1] = (uint8_t)w0, esq_wheel[2] = (uint8_t)w2;
+        go_home(), run_ms(60);
+        result("SEQ: each track's sequencer QUILL (STEP) or WHEEL (EUCLID), SEQ turns it, the ring draws both; K5..K8 FORCE ODDS ROLL SPAN",
+               ok, ok ? 0 : why);
+    }
+    {   /* (2026-11-25) BLADE on the WHEEL: the euclid is the hands: one stroke a step (its pattern does not strike again
+         * over the held notes: GRAM's SWAY), each note a string of its own; the chords PROG's, a bar each; the riff in
+         * the strokes' gaps */
+        track_t *t = &trk[0];
+        static step_t keep[NSTEP];
+        int16_t p0[P_COUNT];
+        uint32_t i, j, ok, picks = 0, notes = 0, chords = 0, inchord = 1, riffs = 0, bar = beat_samples() * 10u / 441u * 4u;
+        uint8_t s0[BL_NSTR];
+        eu_t e0;
+        char why[160] = "";
+        if (song.playing)
+            tap(16);
+        uint32_t eng0 = t->eng_req;
+        memcpy(keep, t->step, sizeof keep), memcpy(p0, t->p, sizeof p0), e0 = eu[0];
+        go_home(), run_ms(60);
+        while (song.sel != 0u)
+            tap(SMK_BTN_KNOB_BANK);
+        set_engine_of(t, ENGI_DIGITAL), apply_preset_to(t, 0), run_ms(100);   /* BLADE's GRAM (STRUM: a pattern) */
+        esq_wheel[0] = 1, eu_reset(&eu[0]);
+        for (i = 0; i < NPAGES && PAGES[i].graph != GR_EUC; i++)
+            ;
+        ui.home = 0, ui.page = (uint8_t)i, page_entered(), run_ms(60);
+        eu_knob(5, 51 - t->p[BL_XPROG]);                /* PROG GRIEF 1, SHAPE 6 STR */
+        eu_knob(6, 6);
+        eu[0].lane = 0, eu_knob(0, 5);                  /* STRUM 5 / 16, RIFF 5 / 16 */
+        eu[0].lane = 2, eu_knob(0, 5), eu[0].lane = 0;
+        t->p[P_E6] = 4;                                 /* (STRUM a speed: every step its whole stroke) */
+        run_ms(60);
+        for (i = 0; i < (uint32_t)t->p[P_SLEN]; i++) {
+            const step_t *st = &t->step[i];
+            uint32_t pc, qm;
+            if (st->time != ST_NOTE || !st->n)
+                continue;
+            if (!(i && (t->step[i - 1u].flags & SF_SLIDE)))
+                notes += st->n;
+            if (st->n < 4u) {
+                riffs += (eu_lm[0][i] & 4u) != 0u;
+                continue;
+            }
+            chords++;
+            pc = eu_gchord(t, &eu[0], eu_gch[0][i], &qm);
+            for (j = 0; j < st->n; j++)
+                inchord &= (qm >> ((st->note[j] + 12u - pc) % 12u)) & 1u;
+        }
+        seq_start(), run_ms(bar);
+        for (j = 0; j < BL_NSTR; j++)
+            s0[j] = bl_of(t)->shit[j];
+        run_ms(bar * (uint32_t)t->p[P_SLEN] / 16u);
+        for (j = 0; j < BL_NSTR; j++)
+            picks += (uint8_t)(bl_of(t)->shit[j] - s0[j]);
+        seq_stop(), run_ms(300);
+        ok = bl_wheel[0] && t->p[P_SLEN] == 16 && chords >= 4u && inchord && riffs >= 3u && picks * 10u >= notes * 9u &&
+             picks <= notes + 3u;
+        snprintf(why, sizeof why, "wheel %u len %d: %u strings picked, %u notes written; %u chords (in PROG's %u), %u riff notes",
+                 bl_wheel[0], t->p[P_SLEN], picks, notes, chords, inchord, riffs);
+        esq_wheel[0] = 0, run_ms(30);
+        if (eng0 != t->eng_req)
+            set_engine_of(t, eng0), run_ms(60);
+        memcpy(t->step, keep, sizeof keep), memcpy(t->p, p0, sizeof p0), eu[0] = e0;
+        go_home(), run_ms(100);
+        result("BLADE on the WHEEL: one stroke a step (no pattern over held notes), the home chord's pattern, the riff between",
+               ok, ok ? 0 : why);
+    }
     {   /* EUCLID on a melodic track */
         static step_t mine[NSTEP];
         track_t *t = &trk[0];
@@ -999,6 +1103,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         uint32_t seen[128] = {0};
         char why[200] = "", ttl[16], sub[16];
         song.sel = 0;
+        esq_wheel[0] = 1;                               /* (the track on WHEEL: its EUCLID page shown) */
         for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, "EUCLID"); i++)
             ;
         ui.home = 0;
@@ -2263,8 +2368,8 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
     }
     {   /* the scenes: each engine's, on HOME, a note held (shots 30_scene_*); DRUM-X on T4 with the pads */
         static const struct { uint8_t e; const char *nm; } SCN[] = {{12, "fm6"}, {14, "gurdy"}, {7, "organ"}, {5, "vox"},
-                                                                   {11, "noise"}, {0, "analog"}, {2, "phase"}, {4, "sample"},
-                                                                   {6, "trio"}, {8, "grain"}, {9, "phys"}};
+                                                                   {11, "noise"}, {0, "analog"}, {2, "phase"},
+                                                                   {6, "trio"}, {9, "phys"}};   /* (no SAMPLE, GRAIN) */
         uint32_t i, ok = 1, e0 = trk[0].eng_req;
         int16_t keep[P_COUNT];
         char nm[40];
@@ -2305,7 +2410,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         run_ms(200);
         while (song.sel != 0u)
             tap(SMK_BTN_KNOB_BANK);
-        result("scenes: each engine's scene on HOME (all twelve that can be picked, DRUM-X)", ok, 0);
+        result("scenes: each engine's scene on HOME (all that can be picked, DRUM-X)", ok, 0);
     }
     {   /* FLUTE and SAX retired (gen_samples.py --esper): their SET values play RECORDER, no data of their own */
         uint32_t i, ok = SMP_SET_ORIG[2] == 7u && SMP_SET_ORIG[3] == 7u && SMP_SETS[2].z0 == SMP_SETS[7].z0 &&
@@ -2501,6 +2606,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
          * (another floor: the camera follows), the view glides from the whole house in to 2x; it closes */
         uint32_t t0 = 5000000u, t, last = 0xFFu, moves = 0, seen = 0, ink = 0, i, j;
         int okv;
+        sc_rng = 20261125u;                              /* (her walk, the same every run: the scenes before move it) */
         dh_open(DH_PAGE, t0);
         dh_frame(t0 + 500u);
         okv = dh.cam == 0;
@@ -2621,7 +2727,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         }
         result("BLADE: every preset sounds, bounded", ok, why[0] ? why : 0);
         for (k = 0; k < 2u; k++) {                 /* CLEAN NECK, its BLOOM off, then on (a fuzz sustains on its own) */
-            apply_preset_to(T, 0);
+            apply_preset_to(T, 2);
             T->p[P_E3] = k ? 110 : 0;
             run_ms(100);
             trk_note_on(T, 40, 120);
@@ -2642,19 +2748,105 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         snprintf(why, sizeof why, "no BLOOM %.1f -> %.1f dB, BLOOM %.1f -> %.1f dB", lv[0][0], lv[0][1], lv[1][0], lv[1][1]);
         result("BLADE: BLOOM holds a held note on (it feeds back); without it the string dies away",
                lv[1][1] > lv[1][0] - 6 && lv[0][1] < lv[0][0] - 10, why);
-        apply_preset_to(T, 1);                     /* TUBE CHUG: POWER */
-        run_ms(100);
-        trk_note_on(T, 40, 120);
-        run_ms(80);
-        {
-            const bl_t *B = bl_of(T);
-            uint32_t n = 0;
-            for (i = 0; i < BL_POLY; i++)
-                n = B->v[i].n > n ? B->v[i].n : n;
-            result("BLADE: POWER plays three strings (root, fifth, octave)", n == 3u, 0);
+        {   /* (v5, 2026-11-24) one guitar: PWR 3 frets three strings (root, fifth, octave); 6 STR a chord on all six,
+             * its bass the root (moved up a string or two where the shape is better: C x32010), the scale's triad on
+             * one key */
+            static const uint8_t MODE[3] = {BLS_POW3, BLS_C6, BLS_C5};
+            static const uint8_t WANT[3] = {3, 6, 5};
+            uint32_t ok = 1, m;
+            char w2[96] = "";
+            for (m = 0; m < 3u; m++) {
+                const bl_t *B = bl_of(T);
+                uint32_t n = 0, lo = 99, tones = 0, s;
+                apply_preset_to(T, 1);
+                T->p[P_E5] = MODE[m];
+                T->p[P_E6] = 6;
+                run_ms(100);
+                trk_note_on(T, 48, 120);           /* C3 */
+                run_ms(120);
+                for (s = 0; s < BL_NSTR; s++)
+                    if (B->s[s].on && !B->s[s].damp && B->s[s].own != BL_NONE) {
+                        n++;
+                        lo = B->s[s].note < lo ? B->s[s].note : lo;
+                        tones |= 1u << (B->s[s].note % 12u);
+                    }
+                if ((m ? n + 2u < WANT[m] || n > WANT[m] : n != WANT[m]) || lo % 12u != 0u || (m && !(tones & (1u << 4))))
+                    ok = 0, snprintf(w2, sizeof w2, "mode %u: %u strings, bass %u, tones %03x", MODE[m], n, lo, tones);
+                trk_note_off(T, 48);
+                run_ms(400);
+            }
+            result("BLADE: one guitar: PWR 3 three strings, 6 STR / 5 STR a chord (up to two fewer) on the root, its third in", ok, w2[0] ? w2 : 0);
         }
-        trk_note_off(T, 40);
-        run_ms(500);
+        {   /* (2026-11-24) CHORDS: PROG POP from one key held (the transport stopped: from the key), a bar a chord:
+             * C G Am F, the bass on each root; PWR 3 moves its power chord with it; kept when a preset loads */
+            static const uint8_t WANT[4] = {0, 7, 9, 5};
+            uint32_t ok = 1, m, bar, kept;
+            char w2[96] = "";
+            for (m = 0; m < 2u; m++) {
+                const bl_t *B = bl_of(T);
+                apply_preset_to(T, 0);
+                T->p[BL_XPROG] = 1, T->p[BL_XLEN] = 3;   /* (SPEED 1 BAR) */
+                T->p[P_E5] = m ? BLS_POW3 : BLS_C6;
+                run_ms(100);
+                trk_note_on(T, 48, 110);
+                for (bar = 0; bar < 4u; bar++) {
+                    uint32_t s, lo = 99;
+                    run_ms(bar ? 2000 : 300);
+                    for (s = 0; s < BL_NSTR; s++)
+                        if (B->s[s].own != BL_NONE && !B->s[s].damp)
+                            lo = B->s[s].note < lo ? B->s[s].note : lo;
+                    if (lo % 12u != WANT[bar])
+                        ok = 0, snprintf(w2, sizeof w2, "%s bar %u: bass %u", m ? "PWR 3" : "6 STR", bar + 1u, lo);
+                }
+                trk_note_off(T, 48);
+                run_ms(400);
+            }
+            apply_preset_to(T, 3);
+            kept = T->p[BL_XPROG] == 1;
+            T->p[BL_XPROG] = 0;
+            result("BLADE: CHORDS: PROG walks C G Am F from one key, a bar each (6 STR, PWR 3); kept by a preset",
+                   ok && kept, w2[0] ? w2 : kept ? 0 : "not kept");
+        }
+        {   /* (2026-11-25) let it ring: a chord on steps 1 and 9 only holds through the empty steps (seq.c seq_ring);
+             * STRUM turned mid-bar plays on to the bar line */
+            step_t *st = seq_steps(T), keep[16];
+            uint32_t k, gaps = 0, gn = 0, bar0 = 0, bar1 = 0, mid, after, ok;
+            int16_t slen = T->p[P_SLEN];
+            char w2[96] = "";
+            memcpy(keep, st, sizeof keep);
+            apply_preset_to(T, 0), run_ms(200);
+            for (k = 0; k < 16u; k++)
+                st[k].n = 0, st[k].time = ST_REST, st[k].hit = 0;
+            st[0].n = 1, st[0].note[0] = 50, st[0].time = ST_NOTE, st[0].vel = 100;
+            st[8].n = 1, st[8].note[0] = 46, st[8].time = ST_NOTE, st[8].vel = 100;
+            T->p[P_SLEN] = 16;
+            seq_start();
+            for (k = 0; k < 32u; k++) {
+                const bl_t *B = bl_of(T);
+                uint32_t s2, n = 0;
+                run_ms(beat_samples() * 10u / 441u / 4u);
+                for (s2 = 0; s2 < BL_NSTR; s2++)
+                    n += B->sv[s2] > 6u;
+                if (k % 8u >= 2u)
+                    gaps += n, gn++;
+            }
+            run_ms(beat_samples() * 10u / 441u * 2u);   /* (mid-bar) */
+            seq_bar_phase(&bar0, 0);
+            T->p[P_E6] = BL_NSPR + 31;
+            run_ms(20);
+            mid = bl_strum(T);
+            run_ms(beat_samples() * 10u / 441u * 2u + 50u);
+            seq_bar_phase(&bar1, 0);
+            after = bl_strum(T);
+            seq_stop(), run_ms(300);
+            ok = gaps * 10u / gn >= 30u && mid != BL_NSPR + 31u && after == BL_NSPR + 31u && bar1 == bar0 + 1u;
+            snprintf(w2, sizeof w2, "%u.%u strings in the gaps; STRUM mid-bar %s, next bar %s", gaps / gn, gaps * 10u / gn % 10u,
+                     N_BLSTRUM[mid], N_BLSTRUM[after]);
+            result("BLADE: lets ring through the empty steps (seq_ring); STRUM turned mid-bar waits for the bar", ok,
+                   ok ? 0 : w2);
+            memcpy(st, keep, sizeof keep);
+            T->p[P_SLEN] = slen;
+        }
         set_engine_of(T, e0);
         run_ms(300);
     }

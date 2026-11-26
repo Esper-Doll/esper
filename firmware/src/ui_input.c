@@ -915,8 +915,33 @@ static void nudge_turn(uint64_t held, int32_t steps)
     ui_message(b);
 }
 
+#if ESPER
+/* SEQ > STEP's K5..K8 (esper_ring.c esper_step_lo): the step's FORCE (velocity), ODDS (its chance), ROLL (its ratchet),
+ * the track's SPAN (LEN) */
+static void step_edit_lo(uint32_t j, int32_t s)
+{
+    step_t *st = &TSEL->step[ui.cursor % NSTEP];
+    if (j == 0u)
+        st->vel = (uint8_t)clamp((int32_t)(st->vel ? st->vel : 100u) + s * 2, 1, 127);
+    else if (j == 1u)
+        step_set_chance(st, (uint32_t)clamp((int32_t)step_chance(st) + s * 5, 0, 100));
+    else if (j == 2u)
+        step_set_ratchet(st, (uint32_t)clamp((int32_t)step_ratchet(st) + (s > 0 ? 1 : -1), 1, 4));
+    else {
+        TSEL->p[P_SLEN] = (int16_t)clamp(TSEL->p[P_SLEN] + s, 1, NSTEP);
+        cursor_set(ui.cursor);
+    }
+}
+#endif
 static void step_edit(uint32_t slot, int32_t steps)
 {
+#if ESPER && !BOARD_SMK37
+    if (cur_page()->id[0] == 4u) {                       /* ESPER on the FM-1: STEP 2, the step's FORCE ODDS ROLL,
+                                                          * the SPAN (the SMK: STEP's K5..K8) */
+        step_edit_lo(slot, steps);
+        return;
+    }
+#endif
     step_t *st = &TSEL->step[ui.cursor];
     uint32_t i;
     if (drum_track(TSEL)) {
@@ -1589,6 +1614,7 @@ static const char *const ESPER_PAIRS[][2] = {
     {"REVERB", "REVERB 2"}, {"CHORUS", "CHORUS 2"}, {"SCL", "CHORD"},
     {"EDIT 1", "EDIT 2"}, {"LANES", "LANES 2"}, {"OP1 ENV", "OP2 ENV"}, {"OP3 ENV", "OP4 ENV"}, {"VOICE", "VOICE 2"},
     {"ARP", "ARP 2"}, {"CLOCK", "KEYS"}, {"DRUM LAYER", "DRUM LAYER 2"}, {"DRUM PART", "DRUM PART 2"}, {"DRUM MIX", "DRUM MIX 2"}, {"EUCLID", "EUCLID 2"},
+    {"HAND", "HAND 2"},
 };
 #define ESPER_NONE 0xFFu
 #define ESPER_SECOND 0x80u                      /* (| the first's index: this page is the partner of that one) */
@@ -1679,6 +1705,16 @@ static void esper_knobs_lo(uint32_t quiet)
             tracks_edit(j, s);                   /* MIXER's: LEVEL PAN REV MUTE of the selected track */
             ui.hot_col = (uint8_t)(4u + j);     /* (the ring lights knob 5..8) */
             ui.hot_t = 40;
+            continue;
+        }
+        if (cur_page()->scope == SC_STEP) {      /* SEQ > STEP (QUILL): the step's FORCE ODDS ROLL, the SPAN */
+            if (chain_busy())
+                ui_message("STOP TO EDIT");
+            else
+                step_edit_lo(j, s);
+            ui.hot_col = (uint8_t)(4u + j);
+            ui.hot_t = 40;
+            ui.force = 1;
             continue;
         }
         p = esper_pair(ui.page);
