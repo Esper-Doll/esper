@@ -289,6 +289,8 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
 #if BOARD_SMK37
     if (eng_idx(t->eng_req) == ENGI_DIGITAL && bl_xdesc(id))   /* ESPER: BLADE's CHORDS (eng_blade.c) */
         return bl_xdesc_of(t, id);
+    if (eng_idx(t->eng_req) == 13u && spk_xdesc(id))   /* ESPER: VOICE's LYRIC (eng_speak.c: RHYME) */
+        return spk_xdesc(id);
 #endif
     return &TP[id];
 }
@@ -608,6 +610,7 @@ static const page_t PAGES[] = {
     {"HAND", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_SUS, P_FM2_ATK, P_FM1_REL, P_FM2_DEC}},   /* ESPER: BLADE's hand: TUNE CAPO
                                                                                           * NECK BODY */
     {"HAND 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM2_SUS, P_FM2_REL, P_FM3_ATK, P_FM3_DEC}},   /* .. CHIME PINCH PICKUP FEEL */
+    {"LYRIC", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_ATK, 0xFF, 0xFF, 0xFF}},   /* ESPER (2026-11-27): VOICE's RHYME */
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
