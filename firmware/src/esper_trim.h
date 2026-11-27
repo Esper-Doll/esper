@@ -2,7 +2,7 @@
  * the others of its kind (written by tests/esper_loud.c table: BS.1770 loudness of a phrase of its kind, to its
  * kind's target). Index: ESPER_PTRIM[ESPER_PTRIM_OFS[engine] + preset]; a user preset's sound, or a preset past
  * an engine's row, takes ESPER_ETRIM[engine] (its presets' median). A new preset: run it again */
-#define ESPER_PTRIM_ROWS 210
+#define ESPER_PTRIM_ROWS 213
 static const uint16_t ESPER_PTRIM_FILE[ESPER_PTRIM_ROWS ? ESPER_PTRIM_ROWS : 1] = {
     /* ANALOG */
     1978, 809, 4117, 845, 5756, 2920, 1854, 3313, 3881, 2928, 1135, 711,
@@ -39,13 +39,13 @@ static const uint16_t ESPER_PTRIM_FILE[ESPER_PTRIM_ROWS ? ESPER_PTRIM_ROWS : 1] 
     2061, 2493, 4905, 3557, 2687, 5756, 5181, 4793, 3457, 3117, 1576, 1534,
     3259, 2851, 5217, 2452, 2606, 4626, 1457,
     /* VOICE */
-    1669, 577, 2124, 1192, 889, 536, 860, 1400, 808, 1464, 555, 1085,
-    502, 501, 1126,
+    1599, 1556, 1214, 1516, 1566, 843, 1694, 1298, 2301, 1218, 1068, 1253,
+    2144, 1219, 2158, 1535, 1786, 1411,
     /* GURDY */
     2364, 1292, 2410, 2068, 2390, 2144, 1674,
 };
-static const uint16_t ESPER_PTRIM_OFS_FILE[NENGINES + 1] = {0, 31, 46, 58, 68, 77, 94, 108, 119, 127, 145, 159, 169, 188, 203, 210};
-static const uint16_t ESPER_ETRIM_FILE[NENGINES] = {2391, 566, 1356, 3826, 1607, 748, 2095, 2484, 707, 4797, 2708, 3341, 2851, 889, 2144};
+static const uint16_t ESPER_PTRIM_OFS_FILE[NENGINES + 1] = {0, 31, 46, 58, 68, 77, 94, 108, 119, 127, 145, 159, 169, 188, 206, 213};
+static const uint16_t ESPER_ETRIM_FILE[NENGINES] = {2744, 644, 1454, 4319, 2123, 982, 2442, 3689, 866, 5756, 2738, 4545, 3546, 1535, 2528};
 #ifdef ESPER_TRIM_TOOL                  /* (tests/esper_loud.c: its own, to write) */
 #define ESPER_PTRIM_N 512u
 static uint16_t ESPER_PTRIM[ESPER_PTRIM_N], ESPER_PTRIM_OFS[NENGINES + 1], ESPER_ETRIM[NENGINES];

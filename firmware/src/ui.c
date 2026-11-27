@@ -410,6 +410,8 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES != 0u;   /* (EDIT 2: ANALOG has FLT instead) */
     if (str_eq(PAGES[i].title, "CHORDS") || str_eq(PAGES[i].title, "HAND") || str_eq(PAGES[i].title, "HAND 2"))
         return TSEL->eng_req % NENGINES == ENGI_DIGITAL;   /* ESPER: BLADE's CHORDS (SEQ), HAND (EDIT) */
+    if (str_eq(PAGES[i].title, "LYRIC"))
+        return TSEL->eng_req % NENGINES == 13u;     /* ESPER: VOICE's RHYME */
 #endif
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
