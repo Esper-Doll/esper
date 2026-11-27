@@ -16,6 +16,9 @@
 #if BOARD_SMK37
 static int esper_wheel_key(uint32_t tr, uint32_t note);   /* (esper_gen.c) */
 #endif
+#if ESPER
+static void gd_step(track_t *t, uint32_t idx, uint32_t period);   /* (esper_gen.c: the CRANK wheel's step) */
+#endif
 static const uint16_t SCALE_MASK[] = {
     0xFFF,                                   /* CHR */
     (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11),   /* MAJ */
@@ -1213,6 +1216,9 @@ static __attribute__((noinline)) void seq_play(track_t *t, uint32_t idx, uint32_
         skip = SEQ_MISS;
     if (m)
         motion_step(t, idx, m, skip == SEQ_ROLLED);
+#if ESPER
+    gd_step(t, idx, period);                            /* (ESPER: a GURDY's CRANK wheel: its wrist, before the note) */
+#endif
     if (t->rskip_n && t->rskip_idx == idx) {
         for (k = 0; k < t->rskip_n; k++) {
             for (i = 0; i < s->n; i++)

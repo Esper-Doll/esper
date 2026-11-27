@@ -577,7 +577,8 @@ static void esper_window(uint16_t tc, uint32_t hot)
 #define EU_LX 73                                 /* the left column's right edge */
 static const char *const EU_LANE_AB[NLANE] = {"BD", "SD", "CP", "CH", "OH", "TM", "RS", "CB"};
 static int32_t eu_lane_r(uint32_t l) { return EU_RMAX - (int32_t)l * EU_RSTEP; }
-static int32_t eu_mlane_r(uint32_t l) { return EU_RMAX - (int32_t)l * EU_MSTEP; }
+static int32_t eu_mst = EU_MSTEP;                /* (LINE's five lanes: closer) */
+static int32_t eu_mlane_r(uint32_t l) { return EU_RMAX - (int32_t)l * eu_mst; }
 static void eu_at_a(int32_t a, int32_t r, int32_t *x, int32_t *y)   /* a degrees from 12 o'clock on a circle of r */
 {
     *x = EU_CX + esper_cos(a - 90) * r / 256, *y = EU_CY + esper_sin(a - 90) * r / 256;
@@ -585,6 +586,35 @@ static void eu_at_a(int32_t a, int32_t r, int32_t *x, int32_t *y)   /* a degrees
 static void eu_at(uint32_t i, uint32_t len, int32_t r, int32_t *x, int32_t *y)   /* step i of len on a circle of r */
 {
     eu_at_a((int32_t)(i * 360u / len), r, x, y);
+}
+/* (POLYMETER, 2026-11-27) a lane's ring in its own STEPS: its hits where its euclid puts them, the one under its dot
+ * white, a tick where it stands now (the lanes drift against the loop, and meet); fig: its figure too */
+static void eu_own(const track_t *t, const eu_t *e, uint32_t l, int32_t r, int32_t rad, uint16_t c, uint16_t dimc, int fig,
+                   uint32_t ph)
+{
+    uint32_t n = e->steps[l] ? e->steps[l] : 16u, k = e->hits[l], j, m = 0, pos = eu_lpos(t, l, ph);
+    int32_t x, y, x0 = 0, y0 = 0, xf = 0, yf = 0;
+    for (j = 0; j < n && fig; j++) {
+        if (!eu_pm(j, n, k, e->rot[l]))
+            continue;
+        eu_at(j, n, r, &x, &y);
+        if (m++)
+            cv_line(x0, y0, x, y, dimc);
+        else
+            xf = x, yf = y;
+        x0 = x, y0 = y;
+    }
+    if (m > 2)
+        cv_line(x0, y0, xf, yf, dimc);
+    if (song.playing) {                          /* (its tick: where it stands) */
+        eu_at(pos, n, r - 3, &x0, &y0), eu_at(pos, n, r + 3, &x, &y);
+        cv_line(x0, y0, x, y, E_RIP1);
+    }
+    for (j = 0; j < n; j++)
+        if (eu_pm(j, n, k, e->rot[l])) {
+            eu_at(j, n, r, &x, &y);
+            esper_disc(x, y, rad, song.playing && j == pos ? E_WHITE : c);
+        }
 }
 static uint8_t eu_star = 0;                      /* (the star over the lanes' circles; 0: the circles alone) */
 static int esq_on(void)                          /* the sequencer's screen: SEQ > STEP, EUCLID, EUCLID 2 */
@@ -690,17 +720,22 @@ static void eu_prog(const track_t *t, int32_t y, uint16_t tc)   /* a BLADE track
     const bl_prog_t *G;
     const bl_t *B;
     uint32_t k, ti = (uint32_t)(t - trk) % NTRK, now;
-    int32_t x = 2;
+    int32_t x = 2, pn = eu_pnow(t, t->seq_idx % (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP));
+    const uint8_t *gs;
     char b[8];
-    if (t->eng_req % NENGINES != ENGI_DIGITAL || !eng_mem_is(t, ENGI_DIGITAL))
-        return;
-    B = (const bl_t *)ENG_MEM(t - trk);
-    if (!(G = bl_prog(t)))
-        return;
-    now = B->pidx;
+    if (pn >= 0) {                                       /* (a PLAYER's: the wheel's) */
+        G = eu_gprog(t), now = (uint32_t)pn, gs = eu[ti].gsub;
+    } else {
+        if (t->eng_req % NENGINES != ENGI_DIGITAL || !eng_mem_is(t, ENGI_DIGITAL))
+            return;
+        B = (const bl_t *)ENG_MEM(t - trk);
+        if (!(G = bl_prog(t)))
+            return;
+        now = B->pidx, gs = bl_wheel[ti] ? bl_gsub[ti] : 0;
+    }
     for (k = 0; k < G->n; k++) {
         int32_t w;
-        eu_numeral(b, bl_wheel[ti] && bl_gsub[ti][k % 12] ? bl_gsub[ti][k % 12] - 1u : G->c[k]);   /* (MUTATE's) */
+        eu_numeral(b, gs && gs[k % 12] ? gs[k % 12] - 1u : G->c[k]);   /* (MUTATE's) */
         w = text_w(&AF_S, b);
         if (x + w > EU_LX)
             break;
@@ -718,9 +753,10 @@ static void esper_seq(uint16_t tc, uint32_t hot)
     int32_t x, y, x0 = 0, y0 = 0, xf = 0, yf = 0, lo = 127, hi = 0;
     uint16_t dimc = esper_dim(tc, 70u), midc = esper_dim(tc, 150u), st = sc_pulse ? E_WHITE : ec.rose1;
     char b[20];
+    eu_mst = !drum && eu_nl(t) > 4u ? 9 : EU_MSTEP;
     esper_circ(EU_CX, EU_CY, EU_ECHO, E_DARK, 1);        /* the rim's echo */
     eu_orbits(t, len);
-    for (l = 0; l < (drum ? (uint32_t)NLANE : (uint32_t)EU_NML); l++)   /* the lanes' circles, faint, solid */
+    for (l = 0; l < (drum ? (uint32_t)NLANE : eu_nl(t)); l++)   /* the lanes' circles, faint, solid */
         esper_circ(EU_CX, EU_CY, drum ? eu_lane_r(l) : eu_mlane_r(l), esper_dim(E_RED, 46u), 0);
     for (i = 0; i < 8u && eu_star; i++) {                /* the star: eight sharp points, the rim to the rose */
         int32_t xa, ya, xb, yb;
@@ -747,7 +783,9 @@ static void esper_seq(uint16_t tc, uint32_t hot)
         uint32_t pick = quill ? ui.lane % NLANE + 1u : e->lane;   /* (QUILL: STEP's lane) */
         if (pick)                                        /* the picked lane's ring, in the track's colour */
             esper_circ(EU_CX, EU_CY, eu_lane_r(pick - 1u), midc, 0);
-        if (pick && !quill) {                            /* the picked lane's figure (an euclid is a regular one) */
+        if (pick && !quill && e->on && ((e->drv >> (pick - 1u)) & 1u) && e->steps[pick - 1u] != len)
+            ;                                            /* (its own STEPS: drawn with its ring, below) */
+        else if (pick && !quill) {                       /* the picked lane's figure (an euclid is a regular one) */
             uint32_t n = 0;
             l = pick - 1u;
             for (i = 0; i < len; i++)
@@ -762,10 +800,15 @@ static void esper_seq(uint16_t tc, uint32_t hot)
             if (n > 2)
                 cv_line(x0, y0, xf, yf, dimc);
         }
-        for (l = 0; l < NLANE; l++)                      /* the beads */
+        for (l = 0; l < NLANE; l++) {                    /* the beads */
+            uint32_t lit = !pick || quill || pick == l + 1u;
+            if (!quill && e->on && ((e->drv >> l) & 1u) && e->steps[l] != len) {   /* (POLYMETER: its own STEPS) */
+                eu_own(t, e, l, eu_lane_r(l), 1, lit ? tc : dimc, dimc, pick == l + 1u, ph);
+                continue;
+            }
             for (i = 0; i < len; i++) {
                 const step_t *s = &t->step[i];
-                uint32_t lit = !pick || quill || pick == l + 1u, acc = (s->acc >> l) & 1u, now = playing && i == ph;
+                uint32_t acc = (s->acc >> l) & 1u, now = playing && i == ph;
                 uint16_t c;
                 if (s->time != ST_NOTE || !((s->hit >> l) & 1u))
                     continue;
@@ -780,6 +823,7 @@ static void esper_seq(uint16_t tc, uint32_t hot)
                     cv_pset(x, y, now ? E_WHITE : midc);
                 }
             }
+        }
         for (l = 0; l < NLANE; l++) {                    /* the lanes: WHEEL HITS / STEPS, QUILL the hits in the lane */
             uint32_t on = pick == l + 1u, drv = (e->drv >> l) & 1u, n = 0;
             int32_t yy = 80 + (int32_t)l * 10;
@@ -795,16 +839,18 @@ static void esper_seq(uint16_t tc, uint32_t hot)
             cv_text(2, yy, &AF_S, EU_LANE_AB[l], on ? tc : quill || drv ? E_RED : E_DARK);
             cv_text_r(EU_LX, yy, &AF_S, b, on ? tc : E_MID, E_BLACK);
         }
-    } else if (!quill && (e->lane % EU_NML || e->hits[1] || e->hits[2] || e->hits[3] || (eu_guitar(t) && e->on))) {
-        /* melodic, its lanes (ESPER 2026-11-22): MELODY outermost, then the 3RD, 5TH, 7TH inward, as DRUM-X's rings; the
-         * picked lane brighter, its figure drawn; the melody's held steps trailing along its ring */
+    } else if (!quill && (e->on || e->lane || e->hits[1] || e->hits[2] || e->hits[3] || e->hits[4])) {
+        /* melodic, its lanes (ESPER 2026-11-27, POLYMETER): the first outermost, the rest inward, as DRUM-X's rings. The
+         * first ring the steps as written (VARY's moves, the held steps trailing along it); each other ring its own
+         * STEPS, its hits where its euclid puts them and a tick where it stands now (LINE's PITCH: by the notes), so
+         * they drift against the loop, and meet; the picked lane brighter, its figure drawn */
         const char *const *AB = eu_lane_names(t);
-        const uint8_t *lmk = eu_lm[song.sel % NTRK];
-        uint32_t pl = e->lane % EU_NML, n = 0;
+        const uint8_t *lmk = eu_mk[song.sel % NTRK];
+        uint32_t nl = eu_nl(t), pl = e->lane % nl, n = 0;
         esper_circ(EU_CX, EU_CY, eu_mlane_r(pl), midc, 0);   /* (the picked lane's ring) */
-        for (i = 0; i < len; i++)                        /* (the picked lane's figure) */
-            if ((lmk[i] >> pl) & 1u) {
-                eu_at(i, len, eu_mlane_r(pl), &x, &y);
+        for (i = 0; i < len && !pl; i++)                 /* (the first lane's figure) */
+            if (lmk[i] & 1u) {
+                eu_at(i, len, eu_mlane_r(0), &x, &y);
                 if (n++)
                     cv_line(x0, y0, x, y, dimc);
                 else
@@ -819,16 +865,18 @@ static void esper_seq(uint16_t tc, uint32_t hot)
                 eu_at(i, len, eu_mlane_r(0), &x, &y);
                 cv_pset(x, y, midc);
             }
-            for (l = 0; l < EU_NML; l++)
-                if ((lmk[i] >> l) & 1u) {
-                    eu_at(i, len, eu_mlane_r(l), &x, &y);
-                    esper_disc(x, y, pl == l ? 3 : 2, now ? E_WHITE : pl == l ? tc : midc);
-                }
+            if (lmk[i] & 1u) {
+                eu_at(i, len, eu_mlane_r(0), &x, &y);
+                esper_disc(x, y, pl == 0u ? 3 : 2, now ? E_WHITE : pl == 0u ? tc : midc);
+            }
         }
-        for (l = 0; l < EU_NML; l++) {                   /* the lanes: HITS / STEPS (DRONE) */
-            int32_t yy = 84 + (int32_t)l * 12;
+        for (l = 1; l < nl; l++)                         /* (the others, each its own STEPS) */
+            if (e->hits[l])
+                eu_own(t, e, l, eu_mlane_r(l), pl == l ? 3 : 2, pl == l ? tc : midc, dimc, pl == l, ph);
+        for (l = 0; l < nl; l++) {                       /* the lanes: HITS / STEPS (DRONE, ALL) */
+            int32_t yy = nl > 4u ? 80 + (int32_t)l * 10 : 84 + (int32_t)l * 12;
             if (e->hits[l] > e->steps[l])
-                str_cpy(b, "DRONE", 8);
+                str_cpy(b, l ? "ALL" : "DRONE", 8);
             else {
                 fmt_int(b, e->hits[l]);
                 str_cpy(b + str_len(b), "/", 2);
