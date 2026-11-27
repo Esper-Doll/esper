@@ -384,6 +384,7 @@ static uint32_t layer_btn(void);
 static uint8_t esq_wheel[NTRK];
 static void eu_ready(track_t *t);                /* (esper_gen.c) */
 static void eu_unquant(track_t *t);
+static const char *eu_kname(const track_t *t);
 static int esq_main(uint32_t i) { return PAGES[i].scope == SC_STEP || PAGES[i].graph == GR_EUC || PAGES[i].graph == GR_EUC2; }
 static uint32_t esq_page(void)                   /* the selected track's sequencer page */
 {
@@ -652,7 +653,7 @@ static void open_family(uint32_t fam)
         else
             eu_unquant(TSEL);                            /* (QUILL: QUANTIZE as it was) */
         ui.page = (uint8_t)esq_page();
-        ui_message(esq_wheel[k] ? "WHEEL: EUCLID" : "QUILL: STEPS");
+        ui_message(esq_wheel[k] ? eu_kname(TSEL) : "QUILL: STEPS");
         ui.fam_last[fam] = ui.page;
         page_entered();
         return;

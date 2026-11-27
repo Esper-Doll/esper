@@ -71,6 +71,16 @@ static void crank_idle(uint32_t now)                   /* no click since the las
     }
 }
 
+/* ESPER (2026-11-27) the CRANK wheel (esper_gen.c, a GURDY track's WHEEL): its rings play the wheel as a player's
+ * wrist does. gd_step (seq.c, each step as it plays) counts BUZZ's strokes (each a trompette burst, as COUP CRANK's
+ * wrist strokes), holds SWELL's push (the wheel's pressure up for a step and a half, easing back to a lighter bow
+ * between: the tone breathes) and DRONE's cut (the drones lifted for most of the step). While a wheel drives the
+ * track its strokes stand for COUP's; BUZZ, WHL (the full pressure's tone), the drones' levels are the track's */
+static volatile uint8_t gd_wheel[NTRK], gd_buzz[NTRK], gd_bnow[NTRK], gd_swon[NTRK];
+static volatile int32_t gd_swl[NTRK], gd_cut[NTRK];      /* samples left of the push, of the cut */
+static int32_t gd_dc[NTRK];                              /* the drones' cut now (Q15, 0: sounding) */
+#define GD_LIGHT 17000                                   /* the bow's pressure between SWELL's pushes */
+
 /* a track that cranks: GURDY at COUP CRANK (ui_input.c: SELECT is the crank while there is one) */
 static int crank_track(const track_t *t)
 {
@@ -89,8 +99,12 @@ static int32_t crank_pressure(int32_t gear)
 
 static void gurdy_note_on(track_t *t, voice_t *v)
 {
+    uint32_t ti = (uint32_t)(t - trk) % NTRK;
     v->s[6] = 0;                                        /* the strokes start with the note */
-    if (t->p[P_E5] == (int16_t)GURDY_CRANK)             /* the crank: the wheel's pressure now (already turning: */
+    if (gd_wheel[ti])                                   /* (the CRANK wheel: its pressure, its strokes but this step's) */
+        v->s[6] = (gd_swon[ti] && gd_swl[ti] <= 0 ? GD_LIGHT : 32767) |
+                  (int32_t)((uint32_t)(uint8_t)(gd_buzz[ti] - gd_bnow[ti]) << 24);
+    else if (t->p[P_E5] == (int16_t)GURDY_CRANK)             /* the crank: the wheel's pressure now (already turning: */
         v->s[6] = crank_pressure(t->p[P_E3]) | (int32_t)((uint32_t)crank.strokes << 24);   /* at once), no burst */
     if (!v->s[4])
         v->s[4] = 0x5EED1234 + (int32_t)v->age;
@@ -112,7 +126,7 @@ static void gurdy_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     const int16_t *p = t->p;
     int32_t drn = 36 + clamp(p[P_E0], 0, 11), dlvl = p[P_E1] * 200, flvl = p[P_E2] * 170, whl = p[P_E3];
     int32_t buzz = p[P_E4] * 258, body = p[P_E6] * 258, wobl = p[P_E7];
-    uint32_t coup = (uint32_t)clamp(p[P_E5], 0, 5), i;
+    uint32_t coup = (uint32_t)clamp(p[P_E5], 0, 5), i, ti = (uint32_t)(t - trk) % NTRK, wh = gd_wheel[ti];
     int32_t dd, fd, df = temper(p, (uint32_t)drn, &dd) - v->tfine, ff = temper(p, (uint32_t)drn + 7u, &fd) - v->tfine;
     uint32_t inc = m->inc, dinc = cents_inc(drn * 16 + dd, 0, m->fine + df), finc = cents_inc((drn + 7) * 16 + fd, 0, m->fine + ff);
                                                         /* GHOULBOX: the drones on TEMP's own degrees, not the note's */
@@ -126,21 +140,36 @@ static void gurdy_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     w = (wob * wobl) >> 10;                             /* +-~32000 at the extremes */
     inc += (uint32_t)((int32_t)(inc >> 12) * (w >> 10));
     /* the trompette's strokes: its envelope at this block's start and end, linear between */
-    if (coup == GURDY_CRANK) {                          /* the crank: the pressure (to the speed's, ~15 ms up, ~60 ms
-                                                         * down), the strokes' envelope (a burst fading over ~90 ms) */
+    if (wh) {                                           /* (the CRANK wheel's DRONE: lifted, ~4 ms either way) */
+        int32_t tg = gd_cut[ti] > 0 ? 32767 : 0, c = gd_dc[ti];
+        c += (tg - c) / 3;
+        if (c - tg < 300 && tg - c < 300)
+            c = tg;
+        gd_dc[ti] = c;
+        dlvl = (dlvl * (32767 - c)) >> 15, flvl = (flvl * (32767 - c)) >> 15;
+        if (gd_cut[ti] > 0)
+            gd_cut[ti] -= (int32_t)n;
+    }
+    if (coup == GURDY_CRANK || wh) {                    /* the crank: the pressure (to the speed's, ~15 ms up, ~60 ms
+                                                         * down), the strokes' envelope (a burst fading over ~90 ms);
+                                                         * the CRANK wheel: SWELL's push (~40 ms up, ~400 ms back) */
         uint32_t st = (uint32_t)cnt, ev = (st >> 15) & 0x1FFu, seen = st >> 24, fall = n * 511u / (FS * 90u / 1000u);
-        int32_t pa = (int32_t)(st & 0x7FFFu), pb = crank_pressure(whl);
-        int32_t d = ((pb - pa) * (int32_t)(n * 32768u / (FS * (pb > pa ? 15u : 60u) / 1000u))) >> 15;
+        uint32_t src = wh ? gd_buzz[ti] : crank.strokes;
+        int32_t pa = (int32_t)(st & 0x7FFFu), pb = wh ? (!gd_swon[ti] || gd_swl[ti] > 0 ? 32767 : GD_LIGHT) : crank_pressure(whl);
+        int32_t d = ((pb - pa) * (int32_t)(n * 32768u / (FS * (pb > pa ? (wh ? 40u : 15u) : (wh ? 400u : 60u)) / 1000u))) >> 15;
         pb = d ? pa + d : pb;                           /* (the last step below -50 dB: at once) */
-        if (seen != crank.strokes) {
-            seen = crank.strokes;
+        if (seen != (src & 0xFFu)) {
+            seen = src & 0xFFu;
             ev = 511u;
         }
+        if (wh && gd_swl[ti] > 0)
+            gd_swl[ti] -= (int32_t)n;
         e0 = buzz ? (int32_t)ev << 6 : 0;
         ev -= ev < fall ? ev : fall;
         e1 = buzz ? (int32_t)ev << 6 : 0;
         cnt = (int32_t)((uint32_t)pb | ev << 15 | seen << 24);
-        whl = (pa * 127) >> 15;                         /* the pressure is the wheel's: the tone and the rosin */
+        whl = (pa * (wh ? whl : 127)) >> 15;            /* the pressure is the wheel's: the tone and the rosin (the
+                                                         * CRANK wheel: WHL at full pressure) */
         kp = 6000 + whl * 200;
         fric = whl * 24;
         pr = pa;
@@ -179,7 +208,7 @@ static void gurdy_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         r = gurdy_bp(&box, x, &b1, &b2) + (gurdy_bp(&nose, x, &n1, &n2) >> 1);
         x += mulq15(r - x, body);
         x = soft_knee(x, 20000);
-        if (coup == GURDY_CRANK) {                      /* the crank's pressure: the strings the wheel bows, and the */
+        if (coup == GURDY_CRANK || wh) {                /* the crank's pressure: the strings the wheel bows, and the */
             x = mulq15(x, pr);                          /* body with them (still: silent, the body's ring too) */
             pr += dpr;
         }
@@ -195,7 +224,7 @@ static void gurdy_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     v->s[3] = n2;
     v->s[4] = nst;
     v->s[5] = wob;
-    v->s[6] = coup == GURDY_CRANK ? cnt : cnt + (int32_t)n;
+    v->s[6] = coup == GURDY_CRANK || wh ? cnt : cnt + (int32_t)n;
     v->s[7] = lp;
 }
 

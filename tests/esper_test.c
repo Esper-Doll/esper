@@ -1129,25 +1129,24 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         e->on = 1, e->drum = 1, e->drv = (1u << EU_LBD) | (1u << EU_LRS);
         e->hits[EU_LBD] = 4, e->steps[EU_LBD] = 16;      /* the kick: 4 in 16, the loop */
         e->hits[EU_LRS] = 2, e->steps[EU_LRS] = 5;       /* the rim: 2 in 5, its own */
-        for (ep = 0; ep < 3u && ok; ep++) {              /* (POLYRHYTHM: E(2,5) over 16, every pass the same: its
-                                                          * steps at 0 and 9.6, so 0 and 10 nudged 7/16 early) */
+        for (ep = 0; ep < 5u && ok; ep++) {              /* (POLYMETER: E(2,5) runs on across the passes) */
             eu_epoch = ep, eu_gen(t, e, pass, &pl);
             for (i = 0; i < 16u && ok; i++) {
-                got = (pass[i].hit >> EU_LRS) & 1u, want = i == 0u || i == 10u;
-                if (pl != 16u || got != want || (i == 10u && step_nudge(&pass[i]) != -7))
-                    ok = 0, snprintf(why, sizeof why, "pass %u step %u: len %u, rim %u (wants %u), nudge %d", ep, i, pl, got,
-                                     want, (int)step_nudge(&pass[i]));
+                got = (pass[i].hit >> EU_LRS) & 1u, want = (uint32_t)euclid((ep * 16u + i) % 5u, 2, 5, 0);
+                if (pl != 16u || got != want || step_nudge(&pass[i]))
+                    ok = 0, snprintf(why, sizeof why, "pass %u step %u: len %u, rim %u (its place %u wants %u), nudge %d", ep,
+                                     i, pl, got, (ep * 16u + i) % 5u, want, (int)step_nudge(&pass[i]));
             }
         }
         eu_epoch = 0;
         eu_write(t);
         seq_start();                                     /* (playing: eu_roll writes the passes ahead) */
         run_ms(beat_samples() * 10u / 441u * 4u * 2u + 200u);
-        if (ok && !(eu_ep[3] >= 1u && t->p[P_SLEN] == 16 && t->p[P_SQNT] == 0))
-            ok = 0, snprintf(why, sizeof why, "playing: pass %u, len %d, QUANTIZE %d", eu_ep[3], t->p[P_SLEN], t->p[P_SQNT]);
+        if (ok && !(eu_ep[3] >= 1u && t->p[P_SLEN] == 16))
+            ok = 0, snprintf(why, sizeof why, "playing: pass %u, len %d", eu_ep[3], t->p[P_SLEN]);
         seq_stop(), run_ms(200);
         esq_wheel[3] = 0, eu_reset(e), memcpy(t->step, keep, sizeof keep), t->p[P_SLEN] = (int16_t)len0;
-        result("POLYRHYTHM: a lane of 5 spread over a loop of 16, nudged to its exact time; QUANTIZE OFF; the loop stays 16",
+        result("POLYMETER: a lane of 5 against a loop of 16 runs on across the passes, on the grid; the loop stays 16",
                ok, ok ? 0 : why);
     }
     {   /* EUCLID on a melodic track */
@@ -1166,6 +1165,8 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         page_entered();
         run_ms(60);
         ok = page_visible(ui.page);
+        int16_t vce0 = t->p[P_VOICE];
+        t->p[P_VOICE] = V_MONO;                         /* (a MONO voice: the wheel a LINE) */
         e = eu_of(t);
         eu_reset(e);
         for (i = 0; i < NSTEP; i++)                     /* (an empty track: EUCLID's own notes) */
@@ -1200,25 +1201,47 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             }
         if (ok && !(n == 5u && pitches > 1u))
             ok = 0, snprintf(why, sizeof why, "MOTION 70: notes %u pitches %u", n, pitches);
-        web_smk_knob(3, 1), run_ms(30);                 /* K4: LANE 3RD; K1: its HITS 3, K2: STEPS 6 (16 against 6: POLYRHYTHM, its 6 spread over the 16, so 3 thirds) */
+        web_smk_knob(3, 1), run_ms(30);                 /* K4: LANE PITCH; K1: its HITS 3, K2: STEPS 4 (a loop of
+                                                          * 4 notes over TUNE's 5: it lands anew each pass) */
         for (i = 0; i < 3u; i++) web_smk_knob(0, 1), run_ms(30);
-        for (i = 0; i < 10u; i++) web_smk_knob(1, -1), run_ms(30);
+        for (i = 0; i < 12u; i++) web_smk_knob(1, -1), run_ms(30);
         {
-            uint32_t mel = 0, thr = 0, both = 0, tin = 1, len = (uint32_t)t->p[P_SLEN];
-            for (i = 0; i < len; i++) {
-                uint32_t m = eu_lm[0][i];
-                mel += m & 1u, thr += (m >> 1) & 1u, both += (m & 3u) == 3u;
-                if ((m >> 1) & 1u)                     /* (the third: in the key, a step with notes) */
-                    for (j = 0; j < t->step[i].n; j++)
-                        tin &= (SCALE_MASK[e->scale] >> ((t->step[i].note[j] + 120u - e->root) % 12u)) & 1u;
+            static step_t ps[NSTEP];
+            uint32_t ep, pl, sq[40], nq = 0, loop = 1, tin = 1, pit = 0, moved = 0;
+            for (ep = 0; ep < 5u; ep++) {
+                eu_epoch = ep, eu_gen(t, e, ps, &pl);
+                for (i = 0; i < pl && nq < 40u; i++)
+                    if (ps[i].time == ST_NOTE && ps[i].n) {
+                        sq[nq++] = ps[i].note[0];
+                        tin &= (SCALE_MASK[e->scale] >> ((ps[i].note[0] + 120u - e->root) % 12u)) & 1u;
+                    }
             }
+            eu_epoch = 0, eu_write(t);
+            for (i = 0; i + 4u < nq; i++)
+                loop &= sq[i] == sq[i + 4u];
+            for (i = 1; i < 4u; i++)
+                pit |= sq[i] != sq[0];
+            for (i = 0; i < 5u; i++)
+                moved |= sq[i] != sq[i + 5u];
             shot("17b_euclid_lanes");
-            if (ok && !(e->lane == 1u && e->hits[1] == 3u && e->steps[1] == 6u && len == 16u && mel == 5u && thr == 3u &&
-                        tin && t->step[0].n >= 1u))
-                ok = 0, snprintf(why, sizeof why, "LANE 3RD 3/6: lane %u hits %u steps %u len %u melody %u thirds %u (both %u) "
-                                 "in key %u", e->lane, e->hits[1], e->steps[1], len, mel, thr, both, tin);
+            if (ok && !(e->lane == 1u && e->hits[1] == 3u && e->steps[1] == 4u && nq == 25u && loop && pit && moved && tin))
+                ok = 0, snprintf(why, sizeof why, "PITCH 3/4: lane %u hits %u steps %u: notes %u, a loop of 4 %u, moving %u, "
+                                 "anew each pass %u, in key %u", e->lane, e->hits[1], e->steps[1], nq, loop, pit, moved, tin);
         }
-        for (i = 0; i < 4u; i++) web_smk_knob(0, -1), run_ms(30);   /* the 3RD's HITS 0, LANE MELODY */
+        web_smk_knob(3, 1), run_ms(30);                 /* K4: LANE PUNCH; HITS 3, STEPS 7 */
+        for (i = 0; i < 3u; i++) web_smk_knob(0, 1), run_ms(30);
+        for (i = 0; i < 9u; i++) web_smk_knob(1, -1), run_ms(30);
+        {
+            uint32_t loud = 0, soft = 0, nn = 0;
+            for (i = 0; i < 16u; i++)
+                if (t->step[i].time == ST_NOTE && t->step[i].n)
+                    nn++, loud += t->step[i].vel == 124u, soft += t->step[i].vel == 78u;
+            if (ok && !(e->hits[2] == 3u && e->steps[2] == 7u && nn == 5u && loud && soft && loud + soft == 5u))
+                ok = 0, snprintf(why, sizeof why, "PUNCH 3/7: notes %u (TUNE's alone), loud %u, soft %u", nn, loud, soft);
+        }
+        for (i = 0; i < 4u; i++) web_smk_knob(0, -1), run_ms(30);   /* PUNCH's HITS 0, LANE PITCH, its HITS 0, LANE TUNE */
+        web_smk_knob(3, -1), run_ms(30);
+        for (i = 0; i < 4u; i++) web_smk_knob(0, -1), run_ms(30);
         web_smk_knob(3, -1), run_ms(30);
         for (i = 0; i < 8u; i++) web_smk_knob(0, -1), run_ms(30);   /* HITS 0: the sequence back */
         e->mode[EU_MOTION] = 0, e->vary = 0;
@@ -1241,9 +1264,126 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             ok = 0, snprintf(why, sizeof why, "HITS 0: your sequence not back");
         if (ok)
             snprintf(why, sizeof why, "the key %s (%s)", ttl, sub);
-        result("EUCLID on a melodic track: HITS exactly the notes, in the key; MOTION 0 one pitch; LANE 3RD its own euclid "
-               "(16 against 6: the third's 6 steps spread over MELODY's 16); your notes kept; HITS 0 the sequence back", ok, why);
+        t->p[P_VOICE] = vce0;
+        result("EUCLID LINE (a MONO voice): HITS exactly the notes, in the key; DRIFT 0 one pitch; PITCH a loop of 4 notes over "
+               "TUNE's 5 (anew each pass); PUNCH loud and soft, no notes added; your notes kept; HITS 0 the sequence back", ok, why);
         go_home();
+    }
+    {   /* (2026-11-27) PLAYER: a POLY voice's wheel, CHORD BASS ARP HOLD over PROG; the LINE's settings kept apart, the
+         * kind turned while playing at the next touch */
+        track_t *t = &trk[0];
+        static step_t keep[NSTEP], ps[NSTEP];
+        eu_t *e;
+        const bl_prog_t *G;
+        int16_t vce0 = t->p[P_VOICE], len0 = t->p[P_SLEN];
+        uint32_t ok = 1, ep, i, j, pl, pc, qm, inch = 1, chords = 0, bass = 0, arps = 0, nchg = 0, sig;
+        uint32_t pc0 = 99;
+        char why[200] = "";
+        if (song.playing)
+            tap(16);
+        memcpy(keep, t->step, sizeof keep);
+        song.sel = 0, esq_wheel[0] = 1;
+        t->p[P_VOICE] = V_MONO;
+        e = eu_of(t), eu_reset(e), e = eu_of(t);
+        e->hits[0] = 6, e->hits[1] = 2, e->steps[1] = 5;  /* (a LINE's settings, to come back) */
+        t->p[P_VOICE] = V_POLY;
+        e = eu_of(t);
+        if (!(e->kind == EU_KPLAY && e->hits[0] == 0u && e->bank[EU_KLINE].hits[0] == 6u))
+            ok = 0, snprintf(why, sizeof why, "to POLY: kind %u hits %u, LINE's kept %u", e->kind, e->hits[0],
+                             e->bank[EU_KLINE].hits[0]);
+        e->prog = 1, e->speed = 3;                       /* (HYMN 1, a bar a chord) */
+        e->hits[0] = 4, e->hits[1] = 3, e->steps[1] = 7, e->hits[2] = 5, e->steps[2] = 6, e->order = 0;
+        eu_write(t);
+        G = eu_gprog(t);
+        for (ep = 0; ep < 4u && ok && G; ep++) {
+            eu_epoch = ep, eu_gen(t, e, ps, &pl);
+            pc = eu_gchord(t, e, (ep * 16u / 16u) % G->n, &qm);
+            if (pc != pc0)
+                nchg += ep > 0u, pc0 = pc;
+            for (i = 0; i < pl; i++) {
+                if (ps[i].time != ST_NOTE || !ps[i].n)
+                    continue;
+                chords += eu_lm[0][i] & 1u, bass += (eu_lm[0][i] >> 1) & 1u, arps += (eu_lm[0][i] >> 2) & 1u;
+                for (j = 0; j < ps[i].n; j++)
+                    inch &= (qm >> ((ps[i].note[j] + 12u - pc) % 12u)) & 1u;
+                if (((eu_lm[0][i] >> 1) & 1u) != (uint32_t)eu_pm(ep * 16u + i, 7, 3, 0))
+                    ok = 0, snprintf(why, sizeof why, "pass %u step %u: BASS %u, its 3 / 7 wants %u", ep, i,
+                                     (eu_lm[0][i] >> 1) & 1u, eu_pm(ep * 16u + i, 7, 3, 0));
+            }
+        }
+        eu_epoch = 0, eu_write(t);
+        if (ok && !(G && chords == 16u && bass && arps && inch && nchg >= 1u))
+            ok = 0, snprintf(why, sizeof why, "PROG %u: chords %u (4 a pass), bass %u, arp %u, all in the chord %u, changes %u",
+                             G != 0, chords, bass, arps, inch, nchg);
+        sig = steps_sig(t);
+        t->p[P_VOICE] = V_MONO, eu_hands();             /* (turned while it plays: told, the pattern stays) */
+        if (ok && !(e->kind == EU_KPLAY && e->kmsg && steps_sig(t) == sig))
+            ok = 0, snprintf(why, sizeof why, "MONO, untouched: kind %u told %u, pattern kept %u", e->kind, e->kmsg,
+                             steps_sig(t) == sig);
+        eu_knob(7, 1);                                   /* (a touch: the LINE, as it was) */
+        if (ok && !(e->kind == EU_KLINE && e->hits[0] == 6u && e->hits[1] == 2u && e->bank[EU_KPLAY].hits[0] == 4u && e->on))
+            ok = 0, snprintf(why, sizeof why, "touched: kind %u hits %u %u, PLAYER's kept %u, on %u", e->kind, e->hits[0],
+                             e->hits[1], e->bank[EU_KPLAY].hits[0], e->on);
+        esq_wheel[0] = 0, eu_reset(e), memcpy(t->step, keep, sizeof keep), t->p[P_SLEN] = len0, t->p[P_VOICE] = vce0;
+        go_home(), run_ms(60);
+        result("PLAYER (a POLY voice): CHORD 4 a pass in PROG's chord, BASS its own 3 / 7 running on, ARP in the chord; "
+               "LINE's settings kept apart, the kind turned at the next touch", ok, ok ? 0 : why);
+    }
+    {   /* (2026-11-27) CRANK: a GURDY's wheel, the melody legato in the drone's key, BUZZ SWELL DRONE the wrist's (no
+         * notes): the strokes counted as it plays, the push and the cut held; KEY turns the drone */
+        track_t *t = &trk[1];
+        static step_t keep[NSTEP];
+        int16_t p0[P_COUNT];
+        uint32_t eng0 = t->eng_req, ok = 1, i, nn = 0, rests = 0, inkey = 1, b0, sw = 0, cut = 0, q, bar;
+        eu_t *e, e0 = eu[1];
+        char why[200] = "";
+        if (song.playing)
+            tap(16);
+        memcpy(keep, t->step, sizeof keep), memcpy(p0, t->p, sizeof p0);
+        song.sel = 1;
+        set_engine_of(t, ENGI_GURDY), apply_preset_to(t, 0), run_ms(100);   /* HURDY GURDY (DRN D) */
+        esq_wheel[1] = 1, e = eu_of(t), eu_reset(e), e = eu_of(t);
+        int16_t d0 = t->p[P_E0];
+        e->hits[0] = 5, e->hits[1] = 3, e->steps[1] = 5;  /* TUNE 5 / 16, PITCH 3 / 5 */
+        e->hits[2] = 3, e->steps[2] = 8;                 /* BUZZ 3 / 8 */
+        e->hits[3] = 2, e->steps[3] = 7;                 /* SWELL 2 / 7 */
+        e->hits[4] = 3, e->steps[4] = 8, e->rot[4] = 1;  /* DRONE 3 / 8 */
+        eu_write(t), run_ms(60);
+        for (i = 0; i < 16u; i++) {
+            const step_t *st = &t->step[i];
+            if (st->time == ST_NOTE && st->n) {
+                nn++;
+                inkey &= (SCALE_MASK[e->scale] >> ((st->note[0] + 120u - (uint32_t)t->p[P_E0]) % 12u)) & 1u;
+            }
+            rests += st->time == ST_REST;
+        }
+        if (!(e->kind == EU_KGURDY && e->root == (uint32_t)t->p[P_E0] && nn == 5u && !rests && inkey && gd_wheel[1] &&
+              (eu_mk[1][0] & 0x1Cu) == ((eu_pm(0, 8, 3, 0) ? 4u : 0u) | (eu_pm(0, 7, 2, 0) ? 8u : 0u) |
+                                        (eu_pm(0, 8, 3, 1) ? 16u : 0u))))
+            ok = 0, snprintf(why, sizeof why, "kind %u root %u DRN %d notes %u rests %u in key %u wheel %u mark0 %02x",
+                             e->kind, e->root, t->p[P_E0], nn, rests, inkey, gd_wheel[1], eu_mk[1][0]);
+        b0 = gd_buzz[1];
+        bar = beat_samples() * 10u / 441u * 4u;
+        seq_start();
+        for (q = 0; q < bar * 2u / 10u; q++)
+            run_ms(10), sw += gd_swl[1] > 0, cut += gd_dc[1] > 30000;
+        seq_stop(), run_ms(300);
+        if (ok && !((uint8_t)(gd_buzz[1] - b0) >= 10u && sw && cut))
+            ok = 0, snprintf(why, sizeof why, "2 bars: strokes %u (6 a bar), pushed %u, cut %u", (uint8_t)(gd_buzz[1] - b0),
+                             sw, cut);
+        eu_knob(6, 2);                                   /* KEY: the drone a tone up, the melody with it */
+        if (ok && t->p[P_E0] != (int16_t)((d0 + 2) % 12))
+            ok = 0, snprintf(why, sizeof why, "KEY +2: DRN %d (was %d)", t->p[P_E0], d0);
+        if (ok && e->root != (uint32_t)t->p[P_E0])
+            ok = 0, snprintf(why, sizeof why, "KEY: root %u, DRN %d", e->root, t->p[P_E0]);
+        esq_wheel[1] = 0, eu_reset(e), run_ms(30);
+        set_engine_of(t, eng0), run_ms(60);
+        memcpy(t->step, keep, sizeof keep), memcpy(t->p, p0, sizeof p0), eu[1] = e0;
+        go_home(), run_ms(60);
+        run_ms(6000);                                    /* (the autosave of these edits here, idle: not in a
+                                                          * later test's take) */
+        result("CRANK (a GURDY): TUNE legato in the drone's key; BUZZ strokes, SWELL's push, DRONE's cut as it plays; KEY "
+               "turns the drone", ok, ok ? 0 : why);
     }
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */
         static project_t q, r;
@@ -2629,9 +2769,11 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             result("SOLMIZED: ISON holds a drone under the note (the low band 3x), each drone its syllable (fa, sol), gone with the voices",
                    lo[1] > 3 * lo[0] && sm->iamp < 64 && isy, why);
             {   /* EUCLID DRONE: HITS one past STEPS writes one note tied to the end, held over the loop: struck once */
+                int16_t vv0 = t->p[P_VOICE];
+                t->p[P_VOICE] = V_MONO;                         /* (a LINE's DRONE: one note) */
                 eu_t *e = eu_of(t);
                 uint32_t non0, okd = 1, gated = 0;
-                e->steps[0] = 16, e->hits[0] = 17, e->rot[0] = 0, e->mode[EU_HARM] = 0;
+                e->steps[0] = 16, e->hits[0] = 17, e->rot[0] = 0;
                 eu_write(t);
                 okd = t->p[P_SLEN] == 16 && t->step[0].time == ST_NOTE && t->step[0].n == 1u &&
                       t->step[15].time == ST_TIE && (t->step[15].flags & SF_SLIDE);
@@ -2650,6 +2792,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                 e->hits[0] = 0;
                 eu_write(t);
                 run_ms(200);
+                t->p[P_VOICE] = vv0;
                 result("EUCLID DRONE: HITS past STEPS holds one note over the whole pattern, the loop too (struck once)", okd, why);
             }
         }
