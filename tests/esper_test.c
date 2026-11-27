@@ -968,15 +968,34 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             ok = 0, snprintf(why, sizeof why, "MODES: ghosts %u ratchets %u snare accents %u", ghost, rat, accs);
         e->mode[EU_GHOST] = e->mode[EU_RATCH] = 0, e->mode[EU_ACC] = 0;
         e->vary = 80;
-        web_smk_knob(7, 1), run_ms(60);                 /* K8: VARY 81: four turns */
-        for (i = 0; i < 64u; i++)
-            turn[i / 16u] += t->step[i].hit & 1u;
-        if (ok && !(t->p[P_SLEN] == 64 && turn[0] == 4u && turn[1] == 4u && turn[2] == 4u && turn[3] == 4u))
+        web_smk_knob(7, 1), run_ms(60);                 /* K8: VARY 81: four turns, a pass each (2026-11-26 POLYMETER:
+                                                         * the loop stays 16, not 64) */
+        {
+            static step_t pass[NSTEP];
+            uint32_t pl, ep;
+            for (ep = 0; ep < 4u; ep++) {
+                eu_epoch = ep, eu_gen(t, e, pass, &pl);
+                for (i = 0; i < pl && i < 16u; i++)
+                    turn[ep] += pass[i].hit & 1u;
+            }
+            eu_epoch = 0;
+        }
+        if (ok && !(t->p[P_SLEN] == 16 && turn[0] == 4u && turn[1] == 4u && turn[2] == 4u && turn[3] == 4u))
             ok = 0, snprintf(why, sizeof why, "VARY 81: len %d, kicks a turn %u %u %u %u", t->p[P_SLEN], turn[0], turn[1],
                              turn[2], turn[3]);
         memcpy(var1, t->step, sizeof var1);
-        tap(FM1_BTN_OCT_UP);                            /* OCT+: a new variation */
-        same = !memcmp(var1, t->step, sizeof var1);
+        {                                                /* (POLYMETER: a variation shows over its four passes) */
+            static step_t pa[4][NSTEP], pb[NSTEP];
+            uint32_t pl, ep;
+            for (ep = 0; ep < 4u; ep++)
+                eu_epoch = ep, eu_gen(t, e, pa[ep], &pl);
+            tap(FM1_BTN_OCT_UP);                        /* OCT+: a new variation */
+            for (ep = 0, same = 1; ep < 4u; ep++) {
+                eu_epoch = ep, eu_gen(t, e, pb, &pl);
+                same &= !memcmp(pa[ep], pb, 16u * sizeof pb[0]);
+            }
+            eu_epoch = 0;
+        }
         tap(FM1_BTN_OCT_DOWN);                          /* OCT-: the one before, as it was */
         if (ok && !(!same && !memcmp(var1, t->step, sizeof var1) && song.octave == 0))
             ok = 0, snprintf(why, sizeof why, "OCT+ new %u, OCT- back %u, octave %d", !same,
@@ -1095,6 +1114,42 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         result("BLADE on the WHEEL: one stroke a step (no pattern over held notes), the home chord's pattern, the riff between",
                ok, ok ? 0 : why);
     }
+    {   /* (2026-11-26) POLYMETER: a lane of 5 against a loop of 16 runs on across the passes (1 2 3 ..), not cut off at
+         * each loop's end; the loop stays 16 steps; the next pass written over the steps played */
+        track_t *t = &trk[3];
+        eu_t *e;
+        static step_t keep[NSTEP], pass[NSTEP];
+        uint32_t i, ep, ok = 1, pl, got, want, len0;
+        char why[160] = "";
+        if (song.playing)
+            tap(16);
+        memcpy(keep, t->step, sizeof keep), len0 = (uint32_t)t->p[P_SLEN];
+        song.sel = 3, esq_wheel[3] = 1;
+        e = eu_of(t), eu_reset(e);
+        e->on = 1, e->drum = 1, e->drv = (1u << EU_LBD) | (1u << EU_LRS);
+        e->hits[EU_LBD] = 4, e->steps[EU_LBD] = 16;      /* the kick: 4 in 16, the loop */
+        e->hits[EU_LRS] = 2, e->steps[EU_LRS] = 5;       /* the rim: 2 in 5, its own */
+        for (ep = 0; ep < 3u && ok; ep++) {              /* (POLYRHYTHM: E(2,5) over 16, every pass the same: its
+                                                          * steps at 0 and 9.6, so 0 and 10 nudged 7/16 early) */
+            eu_epoch = ep, eu_gen(t, e, pass, &pl);
+            for (i = 0; i < 16u && ok; i++) {
+                got = (pass[i].hit >> EU_LRS) & 1u, want = i == 0u || i == 10u;
+                if (pl != 16u || got != want || (i == 10u && step_nudge(&pass[i]) != -7))
+                    ok = 0, snprintf(why, sizeof why, "pass %u step %u: len %u, rim %u (wants %u), nudge %d", ep, i, pl, got,
+                                     want, (int)step_nudge(&pass[i]));
+            }
+        }
+        eu_epoch = 0;
+        eu_write(t);
+        seq_start();                                     /* (playing: eu_roll writes the passes ahead) */
+        run_ms(beat_samples() * 10u / 441u * 4u * 2u + 200u);
+        if (ok && !(eu_ep[3] >= 1u && t->p[P_SLEN] == 16 && t->p[P_SQNT] == 0))
+            ok = 0, snprintf(why, sizeof why, "playing: pass %u, len %d, QUANTIZE %d", eu_ep[3], t->p[P_SLEN], t->p[P_SQNT]);
+        seq_stop(), run_ms(200);
+        esq_wheel[3] = 0, eu_reset(e), memcpy(t->step, keep, sizeof keep), t->p[P_SLEN] = (int16_t)len0;
+        result("POLYRHYTHM: a lane of 5 spread over a loop of 16, nudged to its exact time; QUANTIZE OFF; the loop stays 16",
+               ok, ok ? 0 : why);
+    }
     {   /* EUCLID on a melodic track */
         static step_t mine[NSTEP];
         track_t *t = &trk[0];
@@ -1145,7 +1200,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             }
         if (ok && !(n == 5u && pitches > 1u))
             ok = 0, snprintf(why, sizeof why, "MOTION 70: notes %u pitches %u", n, pitches);
-        web_smk_knob(3, 1), run_ms(30);                 /* K4: LANE 3RD; K1: its HITS 3, K2: STEPS 6 (16 against 6: 16, the third cycling in it) */
+        web_smk_knob(3, 1), run_ms(30);                 /* K4: LANE 3RD; K1: its HITS 3, K2: STEPS 6 (16 against 6: POLYRHYTHM, its 6 spread over the 16, so 3 thirds) */
         for (i = 0; i < 3u; i++) web_smk_knob(0, 1), run_ms(30);
         for (i = 0; i < 10u; i++) web_smk_knob(1, -1), run_ms(30);
         {
@@ -1158,7 +1213,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                         tin &= (SCALE_MASK[e->scale] >> ((t->step[i].note[j] + 120u - e->root) % 12u)) & 1u;
             }
             shot("17b_euclid_lanes");
-            if (ok && !(e->lane == 1u && e->hits[1] == 3u && e->steps[1] == 6u && len == 16u && mel == 5u && thr == 8u &&
+            if (ok && !(e->lane == 1u && e->hits[1] == 3u && e->steps[1] == 6u && len == 16u && mel == 5u && thr == 3u &&
                         tin && t->step[0].n >= 1u))
                 ok = 0, snprintf(why, sizeof why, "LANE 3RD 3/6: lane %u hits %u steps %u len %u melody %u thirds %u (both %u) "
                                  "in key %u", e->lane, e->hits[1], e->steps[1], len, mel, thr, both, tin);
@@ -1187,7 +1242,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         if (ok)
             snprintf(why, sizeof why, "the key %s (%s)", ttl, sub);
         result("EUCLID on a melodic track: HITS exactly the notes, in the key; MOTION 0 one pitch; LANE 3RD its own euclid "
-               "(16 against 6: MELODY's 16 steps, the third cycling in it); your notes kept; HITS 0 the sequence back", ok, why);
+               "(16 against 6: the third's 6 steps spread over MELODY's 16); your notes kept; HITS 0 the sequence back", ok, why);
         go_home();
     }
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */

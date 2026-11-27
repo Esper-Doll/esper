@@ -159,10 +159,12 @@ static void mu_track(uint32_t k, uint32_t nb)
     }
 }
 static void eu_hands(void);
+static void eu_roll(void);
 static void mu_poll(void)
 {
     uint32_t k, any = 0;
     eu_hands();                                          /* (BLADE: a WHEEL's hands) */
+    eu_roll();                                           /* (POLYMETER: each wheel's next pass) */
     for (k = 0; k < NTRK; k++)
         any |= (uint32_t)(mu[k].snd || mu[k].pat);
     if (!song.playing) {
@@ -253,11 +255,56 @@ static void mu_knob(uint32_t slot, int32_t steps)
  * variation, what it is about and the step: turning one knob moves only what it is about */
 
 /* an euclidean rhythm: k hits spread over n steps, turned by rot (JIANT song_dice.c euclid, as written) */
+/* POLYMETER (2026-11-26): a WHEEL writes one pass of its loop at a time (the main lane's STEPS), each pass anew, ahead
+ * of the playhead (eu_roll): eu_epoch the pass being written, eu_off where every lane is at its start, so a lane of 5
+ * against a loop of 16 runs on 1 2 3 .. across the passes and meets the loop again after 80 steps, as a euclidean
+ * sequencer's rings do; VARY's turns A A' A'' B are passes in turn, not a loop four times as long */
+static uint32_t eu_epoch, eu_off;
+static void eu_mv(void *d, const void *src, uint32_t n)   /* a pass slid to the front (the firmware has no memmove:
+                                                          * forward, so safe as d is below src) */
+{
+    uint8_t *a = (uint8_t *)d;
+    const uint8_t *b = (const uint8_t *)src;
+    while (n--)
+        *a++ = *b++;
+}
+/* (POLYMETER) the pass playing on each WHEEL track, the next one made ahead */
+static uint32_t eu_ep[NTRK];
+static uint8_t eu_prep[NTRK], eu_cp[NTRK], eu_play[NTRK];
+static uint16_t eu_lidx[NTRK];
+static step_t eu_nx[NTRK][NSTEP] __attribute__((section(".pool")));
 static int euclid(uint32_t i, uint32_t k, uint32_t n, uint32_t rot)
 {
     if (!n || !k) return 0;
     i = (i + rot) % n;
     return (i * k) % n < k;
+}
+/* POLYRHYTHM (2026-11-26, the user's choice over POLYMETER, which stays above, unused): every lane spans the same loop of
+ * L steps, its own n steps spread evenly over it (5 against 16: one every 3.2 steps), so the rings all start together
+ * each time round under the one playhead. A lane step's place j L / n falls on the nearest step, NUDGEd (1/16 of a
+ * step, seq.c; the track's QUANTIZE OFF) to its exact time: within 4 ms at 120. Lane hit at grid step i (0 .. L-1),
+ * its nudge in *nud. A lane of more steps than the loop has: the nearest, rounded */
+static int8_t eu_nud[NSTEP];                             /* (eu_rhythm: each hit's nudge) */
+static int eu_poly(uint32_t i, uint32_t L, uint32_t n, uint32_t k, uint32_t rot, int32_t *nud)
+{
+    uint32_t j, j0, t16, g;
+    *nud = 0;
+    if (!n || !k || !L)
+        return 0;
+    if (n == L)
+        return euclid(i % n, k, n, rot);
+    j0 = i * n / L;
+    for (j = j0 ? j0 - 1u : 0u; j <= j0 + 1u && j < n; j++) {
+        t16 = j * L * 16u / n;                           /* (its time, in 16ths of a step) */
+        g = (t16 + 8u) / 16u;
+        if (g % L == i) {
+            if (!euclid(j, k, n, rot))
+                continue;
+            *nud = (int32_t)t16 - (int32_t)(g * 16u);
+            return 1;
+        }
+    }
+    return 0;
 }
 enum { EU_LBD, EU_LSD, EU_LCP, EU_LCH, EU_LOH, EU_LTM, EU_LRS, EU_LCB };   /* the lanes (ui_drumx.c DXP_LANE) */
 enum { EU_ACC, EU_GHOST, EU_RATCH };                     /* MODES, DRUM-X; melodic: MOTION HARMONY OCTAVE SLIDE */
@@ -276,6 +323,7 @@ typedef struct {
     uint8_t key, root, scale, centre;                    /* melodic: the key's source, its ROOT and SCALE, the register */
     uint8_t nh, hp;                                      /* the variations made, the one playing */
     uint8_t kfix;                                        /* the key set by hand (BLADE's KEY): kept */
+    uint8_t sq0, sqs;                                    /* (POLYRHYTHM: the track's QUANTIZE before the wheel; saved) */
     int8_t rrange;                                       /* BLADE: the riff's RANGE (-2 DEEP .. 0 MID .. 3 WIDE) */
     uint8_t gsub[12];                                    /* BLADE: MUTATE's chords in PROG's places (1 + the chord; 0: PROG's) */
     uint16_t seed[EU_NSEED];
@@ -283,6 +331,12 @@ typedef struct {
     uint32_t wsig;                                       /* steps_sig of what EUCLID wrote last */
 } eu_t;
 static eu_t eu[NTRK];
+static void eu_unquant(track_t *t)                      /* the track's QUANTIZE as it was before its wheel */
+{
+    eu_t *e = &eu[trk_index(t) % NTRK];
+    if (e->sqs)
+        t->p[P_SQNT] = e->sq0, e->sqs = 0;
+}
 static step_t eu_bk[NTRK][NSTEP] __attribute__((section(".pool")));   /* each track's sequence, as EUCLID took it */
 static uint32_t eu_ms;                                   /* the last write (a new UNDO point after 2 s) */
 static uint32_t eu_h(uint32_t s, uint32_t a, uint32_t b)
@@ -435,8 +489,11 @@ static void eu_rhythm(uint8_t *on, uint32_t len, uint32_t t, uint32_t n, uint32_
                       uint32_t s, uint32_t lane, uint32_t keep0)   /* (t turns of len / t each) */
 {
     uint32_t i, tl = len / (t ? t : 1u);
-    for (i = 0; i < len; i++)
-        on[i] = (uint8_t)euclid(i % n, k, n, rot);
+    for (i = 0; i < len; i++) {                          /* (POLYRHYTHM: the lane spread over the turn's loop) */
+        int32_t nd;
+        on[i] = (uint8_t)eu_poly(i % tl, tl, n, k, rot, &nd);
+        eu_nud[i] = (int8_t)(on[i] ? nd : 0);
+    }
     if (!vary)
         return;
     for (i = 0; i < len; i++) {
@@ -452,7 +509,7 @@ static void eu_rhythm(uint8_t *on, uint32_t len, uint32_t t, uint32_t n, uint32_
         j = i + d;
         if (j / tl != turn || on[j])
             continue;
-        on[j] = 1, on[i] = 0;
+        on[j] = 1, on[i] = 0, eu_nud[j] = 0;
     }
 }
 static void eu_drums(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
@@ -469,6 +526,7 @@ static void eu_drums(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
         base = 16;
     turns = eu_turns(e->vary, base);
     len = base * turns > NSTEP ? NSTEP : base * turns;
+    eu_off = (eu_epoch / turns) * len;                   /* (POLYMETER: the turns' pattern this pass is in) */
     for (i = 0; i < len; i++) {                          /* the lanes EUCLID does not write: as they were, repeated */
         o[i] = bk[i % l0];
         o[i].hit &= (uint8_t)~e->drv, o[i].acc &= (uint8_t)~e->drv;
@@ -483,6 +541,8 @@ static void eu_drums(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
         eu_rhythm(on, len, turns, n, h, e->rot[l], e->vary, s, l, l == EU_LBD || l == EU_LSD);
         for (i = 0; i < len; i++)
             if (on[i]) {
+                if (!o[i].hit && eu_nud[i])              /* (POLYRHYTHM: its nudge, on a step none else holds) */
+                    step_set_nudge(&o[i], eu_nud[i]);
                 o[i].hit |= (uint8_t)(1u << l);
                 if (ka && euclid(idx % (h ? h : 1u), ka, h, 0))
                     o[i].acc |= (uint8_t)(1u << l);
@@ -524,6 +584,10 @@ static void eu_drums(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
                 o[i].vel = 100;
         } else if (!o[i].n)
             o[i].time = ST_REST, o[i].flags &= (uint8_t)~SF_RATCH;
+    }
+    if (turns > 1u) {                                    /* (POLYMETER: this pass's turn, the loop's own length) */
+        eu_mv(o, o + (eu_epoch % turns) * base, base * sizeof o[0]);
+        len = base;
     }
     *plen = len;
 }
@@ -573,6 +637,7 @@ static void eu_melody(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
     lm = drone ? n : n * turns;                          /* the melody's own length .. */
     if (lm > NSTEP)
         lm = NSTEP;
+    eu_off = (eu_epoch / (drone ? 1u : turns)) * lm;     /* (POLYMETER: the turns' pattern this pass is in) */
     len = lm;                                            /* .. the track's (2026-11-23: the STEPS turned, not the lanes'
                                                           * least common length: that jumped to 48, 64): the other lanes
                                                           * cycle inside it, each its own STEPS */
@@ -675,7 +740,12 @@ static void eu_melody(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
                 int hit;
                 if (!hl)
                     continue;
-                hit = hl > nl ? (lmk[i] & 1u) != 0u : euclid(i % nl, hl, nl, e->rot[l]);
+                {
+                    int32_t nd = 0;
+                    hit = hl > nl ? (lmk[i] & 1u) != 0u : eu_poly(i % n, n, nl, hl, e->rot[l], &nd);
+                    if (hit && nd && !(lmk[i] & 1u) && !step_nudge(st))   /* (POLYRHYTHM: its nudge, alone there) */
+                        step_set_nudge(st, nd);
+                }
                 if (!hit)
                     continue;
                 tn = (uint32_t)clamp(eu_deg(cur[i], 2 * (int32_t)l, e->root, mask), 12, 115);
@@ -717,6 +787,11 @@ static void eu_melody(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
                 pul = 0;
             }
         }
+    }
+    if (!drone && turns > 1u && len == n * turns) {     /* (POLYMETER: this pass's turn, the loop's own length) */
+        eu_mv(o, o + (eu_epoch % turns) * n, n * sizeof o[0]);
+        eu_mv(lmk, lmk + (eu_epoch % turns) * n, n);
+        len = n;
     }
     memcpy(eu_lm[ti], lmk, sizeof lmk);
     *plen = len;
@@ -800,10 +875,13 @@ static uint32_t eu_gvoice(uint32_t pc, uint32_t qm, uint32_t shape, uint8_t *nt,
     }
     return n;
 }
+static uint32_t eu_loop = 16;                            /* (BLADE: the loop the lanes spread over) */
+static int32_t eu_gnd[EU_NML];                           /* (.. each lane's last hit's nudge) */
 static int eu_glane(const eu_t *e, uint32_t l, uint32_t i)   /* lane l's hit at step i (HITS past STEPS: every step) */
 {
     uint32_t nl = e->steps[l] ? e->steps[l] : 16u, hl = e->hits[l];
-    return hl && (hl > nl || euclid(i % nl, hl, nl, e->rot[l]));
+    eu_gnd[l] = 0;
+    return hl && (hl > nl || eu_poly(i % eu_loop, eu_loop, nl, hl, e->rot[l], &eu_gnd[l]));
 }
 /* (2026-11-25, harmony by time) the pattern in the home chord (PROG's first on KEY): BLADE moves it through PROG at
  * SPEED as it plays (eng_blade.c bl_wmap), so any SPEED, any progression's length, KEY and MUTATE's chords live */
@@ -819,6 +897,8 @@ static void eu_blade(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
     uint8_t nt[4];
     if (l0 > NSTEP)
         l0 = NSTEP;
+    eu_off = (eu_epoch / turns) * l0;                    /* (POLYMETER: the turns' pattern this pass is in) */
+    eu_loop = n;                                         /* (POLYRHYTHM: the lanes over STRUM's loop) */
     if (eu_gprog(t))                                     /* (the key's mode: the progression's) */
         e->scale = (uint8_t)(eu_gminor(t, e) ? 2u : 1u);
     pc = eu_gchord(t, e, 0, &qm);
@@ -833,7 +913,7 @@ static void eu_blade(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
     for (i = 0; i < l0; i++) {
         step_t *st = &o[i];
         uint32_t str = drone ? i == 0u : on[i], bs = (uint32_t)eu_glane(e, 1, i), rf = (uint32_t)eu_glane(e, 2, i);
-        uint32_t mu = (uint32_t)eu_glane(e, 3, i), turn = i / n, ki;
+        uint32_t mu = (uint32_t)eu_glane(e, 3, i), turn = i / n, ki, rf0 = rf, mu0 = mu;
         st->time = drone ? (i ? ST_TIE : ST_NOTE) : ST_REST;
         if (str) {                                       /* (under a stroke: the hand picks it in the gap after) */
             crf |= rf, cmu |= mu;
@@ -853,12 +933,14 @@ static void eu_blade(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
         }
         if (bs) {                                        /* BASS: the low root, the fifth every other one */
             st->time = ST_NOTE, st->n = 1, st->note[0] = (uint8_t)(nb++ & 1u ? r + 7 : r), st->vel = 112;
+            step_set_nudge(st, eu_gnd[1]);               /* (POLYRHYTHM: its exact time) */
             lmk[i] |= 2u;
             prv = 3;
             continue;
         }
         if (mu) {                                        /* MUTE: the low root, palm-muted (a power chord on PWR +) */
             st->time = ST_NOTE, st->n = 1, st->note[0] = (uint8_t)r, st->vel = 42;
+            step_set_nudge(st, mu0 ? eu_gnd[3] : 0);
             if (shape >= BLS_POW2)
                 st->n = 2, st->note[1] = (uint8_t)(r + 7);
             lmk[i] |= 8u;
@@ -885,6 +967,7 @@ static void eu_blade(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
             }
             x = clamp(x, rlo, rhi);
             st->time = ST_NOTE, st->n = 1, st->note[0] = (uint8_t)x, st->vel = 92;
+            step_set_nudge(st, rf0 ? eu_gnd[2] : 0);
             if (prv == 2u && riff >= 0 && x - riff <= 2 && riff - x <= 2 && x != riff && eu_hc(sd, 'H', ki, 60u))
                 o[i - 1u].flags |= SF_SLIDE;             /* (a tone or less from the last: hammered on) */
             lmk[i] |= 4u;
@@ -892,6 +975,11 @@ static void eu_blade(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
             continue;
         }
         prv = 0;
+    }
+    if (turns > 1u && l0 == n * turns) {                 /* (POLYMETER: this pass's turn, the loop's own length) */
+        eu_mv(o, o + (eu_epoch % turns) * n, n * sizeof o[0]);
+        eu_mv(lmk, lmk + (eu_epoch % turns) * n, n);
+        l0 = n;
     }
     memcpy(eu_lm[ti], lmk, sizeof lmk);
     *plen = l0;
@@ -929,6 +1017,61 @@ static int esper_wheel_key(uint32_t tr, uint32_t note)
     str_cpy(b + 4, N_NOTE[note % 12u], 4);
     ui_message(b);
     return 1;
+}
+static void eu_write(track_t *t);
+static void eu_gen(track_t *t, eu_t *e, step_t *o, uint32_t *len);
+static void eu_cpy(track_t *t, uint32_t k, uint32_t a, uint32_t b)   /* the next pass's steps a .. b - 1, played already */
+{
+    if (b <= a)
+        return;
+    fm1_irq_off();
+    memcpy(&t->step[a], &eu_nx[k][a], (b - a) * sizeof t->step[0]);
+    fm1_irq_on();
+    eu[k].wsig = steps_sig(t);                           /* (the wheel's own writing: not a hand edit) */
+}
+/* POLYMETER, every pass: a WHEEL track playing gets its next pass made in the second half of this one, and written over
+ * the steps already played (the step playing and those to come untouched); at the loop's end the rest. Stopped: the
+ * first pass again */
+static void eu_roll(void)
+{
+    uint32_t k, len, idx, ln;
+    for (k = 0; k < NTRK; k++) {
+        track_t *t = &trk[k];
+        eu_t *e = &eu[k];
+        if (!esq_wheel[k] || !e->on) {
+            eu_play[k] = 0;
+            continue;
+        }
+        if (!song.playing) {
+            if (eu_play[k]) {                            /* (stopped: from the first pass) */
+                eu_play[k] = 0, eu_ep[k] = 0;
+                eu_write(t);
+            }
+            continue;
+        }
+        len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), idx = t->seq_idx % len;
+        if (!eu_play[k])
+            eu_play[k] = 1, eu_lidx[k] = (uint16_t)idx, eu_prep[k] = 0;
+        if (idx < eu_lidx[k]) {                          /* the loop came round: the next pass is playing */
+            if (eu_prep[k])
+                eu_cpy(t, k, eu_cp[k], len);
+            eu_ep[k]++, eu_prep[k] = 0;
+        }
+        eu_lidx[k] = (uint16_t)idx;
+        if (!eu_prep[k] && idx >= len / 2u) {            /* the next pass, made ahead */
+            eu_epoch = eu_ep[k] + 1u;
+            eu_gen(t, e, eu_nx[k], &ln);
+            eu_epoch = eu_ep[k];
+            if (ln == len)
+                eu_prep[k] = 1, eu_cp[k] = 0;
+            else
+                eu_prep[k] = 2;                          /* (another length: left as it is) */
+        }
+        if (eu_prep[k] == 1u && idx > eu_cp[k]) {
+            eu_cpy(t, k, eu_cp[k], idx);
+            eu_cp[k] = (uint8_t)idx;
+        }
+    }
 }
 /* every pass (mu_poll): the BLADE tracks a WHEEL drives (eng_blade.c bl_wheel) */
 static void eu_hands(void)
@@ -1043,6 +1186,15 @@ static void eu_mutate(uint32_t k)
     }
     eu_write(t);
 }
+static void eu_gen(track_t *t, eu_t *e, step_t *o, uint32_t *len)   /* one pass (eu_epoch) of the track's wheel */
+{
+    if (e->drum)
+        eu_drums(t, e, o, len);
+    else if (eu_guitar(t))
+        eu_blade(t, e, o, len);                          /* (a BLADE track: the guitarist's hands) */
+    else
+        eu_melody(t, e, o, len);
+}
 /* EUCLID writes track t: took first (the sequence as it is: its copy, for the way back), then all of it at once */
 static void eu_write(track_t *t)
 {
@@ -1081,19 +1233,20 @@ static void eu_write(track_t *t)
         t->p[P_SLEN] = (int16_t)clamp(e->len0, 1, NSTEP);
         fm1_irq_on();
         e->on = 0;
+        eu_unquant(t);
         load_end(t);
         ui_message(e->own ? "YOUR SEQUENCE BACK" : "EUCLID OFF");
         return;
     }
-    if (e->drum)
-        eu_drums(t, e, o, &len);
-    else if (eu_guitar(t))
-        eu_blade(t, e, o, &len);                         /* (a BLADE track: the guitarist's hands) */
-    else
-        eu_melody(t, e, o, &len);
+    eu_epoch = song.playing ? eu_ep[k] : 0u;             /* (POLYMETER: the pass playing) */
+    eu_prep[k] = 0;                                      /* (.. the next made anew, from these settings) */
+    eu_gen(t, e, o, &len);
+    if (!e->sqs)                                         /* (POLYRHYTHM: its nudges play with QUANTIZE OFF) */
+        e->sq0 = (uint8_t)t->p[P_SQNT], e->sqs = 1;
     fm1_irq_off();
     memcpy(t->step, o, len * sizeof o[0]);
     t->p[P_SLEN] = (int16_t)len;
+    t->p[P_SQNT] = 0;
     fm1_irq_on();
     load_end(t);
     e->wsig = steps_sig(t);
