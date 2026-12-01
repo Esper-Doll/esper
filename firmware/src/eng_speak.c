@@ -153,28 +153,6 @@ static const struct { int8_t pit, sh; uint8_t mel, dur, cdur, rasp, brth, f1, vi
 };
 
 #define SPK_Q 300u                               /* a sentence's elements, at most */
-/* the TEXTs (2026-11-27, the worship texts cut, tools/gen_speak.py): TALE (people), CRY, WIZARD (INITIATION's, TRANCE's,
- * MANTRA's best in it), LUST, FILTH, CUTUP (the others' lines sliced and folded, Burroughs's way), WIRES */
-enum { TX_TALE, TX_CRY, TX_WIZARD, TX_LUST, TX_FILTH, TX_CUTUP, TX_WIRES };
-/* LINE (2026-11-27, MELOD's place): OFF it talks on, as ever. Else it speaks in LINES, each whole and at its own pace,
- * each beginning on the bar (the transport playing; stopped: one after the other), a stanza of three lines and the
- * SEED's REFRAIN: FLOW as said; DRIVE short lines on the half bar, the refrain twice; CHANT each line paced to fill its
- * bar (or two); BUILD the verse quicker line by line, the third on the half bar, into the refrain; CALL each line
- * answered, the refrain's last words thrown back on the half bar */
-enum { LN_OFF, LN_FLOW, LN_DRIVE, LN_CHANT, LN_BUILD, LN_CALL, LN_N_ };
-static const char *const N_LINE[LN_N_] = {"OFF", "FLOW", "DRIVE", "CHANT", "BUILD", "CALL"};
-static int32_t seq_bar_phase(uint32_t *bar, uint32_t *len);   /* (seq.c) */
-/* RHYME (2026-11-27, the LYRIC page, in the FM operators' unused slot as BLADE's HAND): how the lines' ends rhyme.
- * With LINE the stanza is three lines and the refrain (DRIVE: two and the refrain twice): PAIRS the second line rhymes
- * the first, the third the refrain (AABB); CROSS the third the first, the second the refrain (ABAB); LOOSE only the
- * second and the refrain (ABCB); ONE every line the refrain's rhyme; CHAIN each line the one before; ECHO each line's
- * last word said again. LINE OFF: the same over each four lines. A rhyme where one is (the line's last word, its
- * ending from the stressed vowel), else a slant one (the vowel), else none: the best of a few lines */
-#define SP_XRHYME P_FM1_ATK
-enum { RH_OFF, RH_PAIRS, RH_CROSS, RH_LOOSE, RH_ONE, RH_CHAIN, RH_ECHO, RH_N_ };
-static const char *const N_RHYME[RH_N_] = {"OFF", "PAIRS", "CROSS", "LOOSE", "ONE", "CHAIN", "ECHO"};
-static const param_desc_t SPK_RHYMED = {"RHYME", F_ENUM, 0, RH_N_ - 1, 0, N_RHYME, 0};
-static const param_desc_t *spk_xdesc(uint32_t id) { return id == SP_XRHYME ? &SPK_RHYMED : 0; }
 #define SPK_NW 40u                               /* .. its words */
 enum { XS_MAIN, XS_CLOS, XS_BURST, XS_ASP, XS_PAUSE };
 #define XF_WORD 1u                               /* a word's first element */
@@ -204,16 +182,6 @@ typedef struct {
     uint8_t at;                                  /* waiting at a word, its first sound not said yet (2026-11-27: it was
                                                   * skipped when the next key came: "grave" said "rave") */
     uint8_t her;                                 /* SHIFT up: a woman's tract (sp_targets) */
-    uint8_t ptxt;                                /* the family a line is made from (CUTUP: its source's words) */
-    uint8_t lmode, lno, lwait, lgrid, callp;     /* LINE: its mode, the line in the stanza, waiting for the grid,
-                                                  * the grid (1 a bar, 2 half), an answer (CALL) to come */
-    uint16_t lrate;                              /* LINE: the line's pace (Q8: 256 as spoken) */
-    uint32_t lph;                                /* LINE: where in the grid it was, waiting */
-    uint16_t ref[SPK_NW], nref;                  /* LINE: the SEED's refrain */
-    uint8_t rmode, nline;                        /* RHYME: its scheme; the lines said (LINE OFF: its four) */
-    uint16_t want, wantv, wantl, avoid;          /* RHYME: the line's end to rhyme (its ending, its vowel, its last
-                                                  * sound; 0 none), the word not to end on again */
-    uint16_t ends[4], prevend;                   /* RHYME: each line's last word (by its place), the last line's */
     uint16_t word;                               /* the word sounding (the screen) */
     uint32_t vph;                                /* the vibrato's phase */
     spv_t v[NVOICE];
@@ -225,51 +193,38 @@ static uint32_t sp_rnd(spk_t *s) { s->rs ^= s->rs << 13; s->rs ^= s->rs >> 17; s
  * has none of: any) */
 static uint32_t sp_pick(spk_t *s, uint32_t slot)
 {
-    uint32_t t = (s->seed & 127u) / 16u, a = LX_CATOFS[slot], b = LX_CATOFS[slot + 1u], x = s->ptxt % LX_NTXT;
-    if (x != TX_TALE && x != TX_CRY && LX_XCATOFS[x][slot + 1u] > LX_XCATOFS[x][slot]) {   /* (the family's own) */
-        a = LX_XCATOFS[x][slot], b = LX_XCATOFS[x][slot + 1u];
-        return LX_XCAT[a + sp_rnd(s) % (b - a)];
-    }
+    uint32_t t = (s->seed & 127u) / 16u, a = LX_CATOFS[slot], b = LX_CATOFS[slot + 1u];
     if (t && t < LX_NTOP && LX_TCATOFS[t][slot + 1u] > LX_TCATOFS[t][slot]) {
         a = LX_TCATOFS[t][slot], b = LX_TCATOFS[t][slot + 1u];
         return LX_TCAT[a + sp_rnd(s) % (b - a)];
-    }
-    if (LX_XCATOFS[x][slot + 1u] > LX_XCATOFS[x][slot]) {   /* (TALE, CRY: their own, human words; not the others') */
-        a = LX_XCATOFS[x][slot], b = LX_XCATOFS[x][slot + 1u];
-        return LX_XCAT[a + sp_rnd(s) % (b - a)];
     }
     return LX_CAT[a + sp_rnd(s) % (b - a)];
 }
 
 /* ---- a sentence: words, then its elements with their lengths and melody */
-static uint32_t sp_rscore(const spk_t *s, uint32_t x)   /* how x rhymes the end wanted: 3 a rhyme, 2 its vowel and
-                                                         * last sound, 1 its vowel, 0 */
+static uint32_t sp_words(spk_t *s, uint16_t *w)  /* the next sentence's words (0xF00x the pauses); their count */
 {
-    if (!s->want || x >= LX_NW || x == s->avoid)
-        return 0;
-    return LX_RHY[x] == s->want ? 3u : LX_RHV[x] != s->wantv ? 0u : LX_RHL[x] == s->wantl ? 2u : 1u;
-}
-static uint32_t sp_rich(uint32_t x)               /* how many words rhyme x (its partners: a line others rhyme to) */
-{
-    uint32_t y, c = 0;
-    if (x >= LX_NW || !LX_RHY[x])
-        return 0;
-    for (y = 0; y < LX_NW; y++)
-        if (y != x && !LX_FN[y])
-            c += LX_RHY[y] == LX_RHY[x] ? 4u : LX_RHV[y] == LX_RHV[x] && LX_RHL[y] == LX_RHL[x] ? 1u : 0u;
-    return c;
-}
-static uint32_t sp_end(const uint16_t *w, uint32_t n)   /* a line's last word (0xFFFF none) */
-{
-    while (n && w[n - 1u] >= 0xF000u)
-        n--;
-    return n ? w[n - 1u] : 0xFFFFu;
-}
-static uint32_t sp_fill(spk_t *s, uint16_t *w, uint32_t ti)   /* template ti's words, its slots filled */
-{
-    uint32_t i, n = 0, nf = 0;
-    uint16_t fill[8];                                /* (the slots' words in order: the call-backs) */
-    for (i = LX_TOFS[ti]; LX_TOK[i] != 0xFFFFu && n < SPK_NW; i++) {   /* (0xFFFF ends a template) */
+    uint32_t f = LX_TFIRST[s->txt], nt = LX_TFIRST[s->txt + 1u] - f, k, i, n = 0, nf = 0;
+    uint16_t fill[8];                                /* (the slots' words in order: MANTRA's call-backs) */
+    if (s->txt == 0u && s->nsent >= 6u + s->rs % 3u)
+        s->nsent = 0;                                /* (a story told: another) */
+    if (s->nsent == 0u) {                            /* a story's (a prayer's ..) own: its character, its place .. */
+        s->m_char = (uint16_t)sp_pick(s, LS_C), s->m_place = (uint16_t)sp_pick(s, LS_P);
+        s->m_god = LX_SGOD[s->seed & 127u], s->m_dem = 0;   /* (one goddess a SEED: every {GOD} of the telling) */
+    }
+    if (s->nsent == 0u && (s->txt <= 2u || s->txt >= 6u))
+        k = 0;                                       /* (it begins as such things begin) */
+    else {
+        k = 1u + sp_rnd(s) % (nt - 1u);
+        if (k == s->lasttpl && nt > 2u)
+            k = 1u + (k % (nt - 1u));
+        if (s->txt == 4u || s->txt == 5u || s->txt == 8u)   /* (LITANY, CRY, MANTRA: any) */
+            k = sp_rnd(s) % nt;
+    }
+    s->lasttpl = (uint8_t)k;
+    s->nsent++;
+    nf = 0;
+    for (i = LX_TOFS[f + k]; LX_TOK[i] != 0xFFFFu && n < SPK_NW; i++) {   /* (0xFFFF ends a template) */
         uint32_t tk = LX_TOK[i];
         if (tk >= 0xF000u)                           /* a pause */
             w[n++] = (uint16_t)tk;
@@ -282,21 +237,12 @@ static uint32_t sp_fill(spk_t *s, uint16_t *w, uint32_t ti)   /* template ti's w
             if (sl == LS_C || sl == LS_P || sl == LS_GOD)
                 w[n] = (uint16_t)(sl == LS_C ? s->m_char : sl == LS_P ? s->m_place : s->m_god);
             else {                                   /* (not a word the sentence has had: "golden and golden") */
-                uint32_t x = 0, tries = 4, j, last;
-                for (last = i + 1u; LX_TOK[last] != 0xFFFFu && LX_TOK[last] >= 0xF000u; last++)
-                    ;
+                uint32_t x = 0, tries = 4, j;
                 do {
                     x = sp_pick(s, sl);
                     for (j = 0; j < nf && fill[j] != x; j++)
                         ;
                 } while (j < nf && --tries);
-                if (s->want && LX_TOK[last] == 0xFFFFu) {   /* (RHYME: the line's last word, picked to rhyme) */
-                    uint32_t b = x, bs = sp_rscore(s, x), y, ys;
-                    for (j = 0; j < 32u && bs < 3u; j++)
-                        if ((ys = sp_rscore(s, y = sp_pick(s, sl))) > bs)
-                            b = y, bs = ys;
-                    x = b;
-                }
                 w[n] = (uint16_t)x;
             }
             if (nf < 8u)
@@ -306,167 +252,6 @@ static uint32_t sp_fill(spk_t *s, uint16_t *w, uint32_t ti)   /* template ti's w
             w[n++] = (uint16_t)tk;
     }
     return n;
-}
-static uint32_t sp_line(spk_t *s, uint16_t *w, uint32_t txt)   /* a line of family txt */
-{
-    uint32_t f = LX_TFIRST[txt], nt = LX_TFIRST[txt + 1u] - f, k;
-    s->ptxt = (uint8_t)txt;
-    if (s->nsent >= 6u + s->rs % 3u)
-        s->nsent = 0;                                /* (a story told, a spell cast: another) */
-    if (s->nsent == 0u) {                            /* a telling's own: its character, its place .. */
-        s->m_char = (uint16_t)sp_pick(s, LS_C), s->m_place = (uint16_t)sp_pick(s, LS_P);
-        s->m_god = LX_SGOD[s->seed & 127u], s->m_dem = 0;   /* (one goddess a SEED: every {GOD} of CRY's) */
-    }
-    if (s->nsent == 0u && txt == TX_TALE)
-        k = 0;                                       /* (a tale begins as tales begin) */
-    else {
-        k = sp_rnd(s) % nt;
-        if (k == s->lasttpl && nt > 2u)
-            k = (k + 1u) % nt;
-    }
-    s->lasttpl = (uint8_t)k;
-    s->nsent++;
-    return sp_fill(s, w, f + k);
-}
-static uint32_t sp_cutup(spk_t *s, uint16_t *w)  /* CUTUP: two lines of other families, sliced, folded together */
-{
-    static const uint8_t SRC[4] = {TX_TALE, TX_WIZARD, TX_WIRES, TX_CUTUP};
-    static uint16_t a[SPK_NW], b[SPK_NW];
-    uint32_t na = sp_line(s, a, SRC[sp_rnd(s) % 3u]), nb = sp_line(s, b, SRC[sp_rnd(s) % 4u]), i = 0, j = 0, n = 0, c;
-    while ((i < na || j < nb) && n + 6u < SPK_NW) {
-        for (c = 2u + sp_rnd(s) % 2u; c && i < na; i++)   /* (two or three of the one's words, then the other's) */
-            if (a[i] < 0xF000u)
-                w[n++] = a[i], c--;
-        for (c = 2u + sp_rnd(s) % 2u; c && j < nb; j++)
-            if (b[j] < 0xF000u)
-                w[n++] = b[j], c--;
-        if (sp_rnd(s) % 3u == 0u && n && w[n - 1u] < 0xF000u)
-            w[n++] = 0xF001u;                        /* (a break, here and there) */
-    }
-    if (n && w[n - 1u] >= 0xF000u)
-        n--;
-    w[n++] = 0xF002u;
-    s->ptxt = TX_CUTUP;
-    return n;
-}
-static void sp_refrain(spk_t *s)                 /* the SEED's refrain (LINE): one of the family's, its own words */
-{
-    uint32_t r0 = s->rs, f = LX_RFIRST[s->txt], nr = LX_RFIRST[s->txt + 1u] - f;
-    s->rs = 0x2545F491u ^ (uint32_t)(s->seed + 1u) * 2246822519u ^ s->txt * 3266489917u;
-    sp_rnd(s);
-    s->ptxt = s->txt;
-    s->m_char = (uint16_t)sp_pick(s, LS_C), s->m_place = (uint16_t)sp_pick(s, LS_P), s->m_god = LX_SGOD[s->seed & 127u];
-    s->nref = (uint16_t)(nr ? sp_fill(s, s->ref, f + (s->seed + sp_rnd(s)) % nr) : 0u);
-    if (nr) {                                        /* (RHYME: of eight, the one the verses can rhyme to best) */
-        static uint16_t t[SPK_NW];
-        uint32_t c, m, br = sp_rich(sp_end(s->ref, s->nref)), r;
-        for (c = 0; c < 7u; c++) {
-            m = sp_fill(s, t, f + sp_rnd(s) % nr);
-            if ((r = sp_rich(sp_end(t, m))) > br)
-                memcpy(s->ref, t, m * sizeof t[0]), s->nref = (uint16_t)m, br = r;
-        }
-    }
-    s->rs = r0;
-}
-static uint32_t sp_target(const spk_t *s, uint32_t pos, uint32_t refr)   /* RHYME: the word line pos rhymes (0xFFFF
-                                                                           * none); refr: the refrain's end (LINE) */
-{
-    uint32_t r = refr != 0xFFFFu;
-    switch (s->rmode) {
-    case RH_PAIRS: return pos == 1u ? s->ends[0] : pos == 2u && r ? refr : pos == 3u && !r ? s->ends[2] : 0xFFFFu;
-    case RH_CROSS: return pos == 2u ? s->ends[0] : pos == 1u && r ? refr : pos == 3u && !r ? s->ends[1] : 0xFFFFu;
-    case RH_LOOSE: return pos == 1u && r ? refr : pos == 3u && !r ? s->ends[1] : 0xFFFFu;
-    case RH_ONE: return r ? refr : pos ? s->ends[0] : 0xFFFFu;
-    case RH_CHAIN: return s->prevend;
-    default: return 0xFFFFu;
-    }
-}
-static uint32_t sp_verse(spk_t *s, uint16_t *w, uint32_t pos, uint32_t refr)   /* a verse line: the best of a few */
-{
-    static uint16_t t[SPK_NW];
-    uint32_t tg = s->rmode ? sp_target(s, pos, refr) : 0xFFFFu, c, nc, n = 0, m, bs = 0, sc;
-    s->want = s->wantv = 0, s->avoid = 0xFFFFu;
-    if (tg < LX_NW && LX_RHY[tg])
-        s->want = LX_RHY[tg], s->wantv = LX_RHV[tg], s->wantl = LX_RHL[tg], s->avoid = (uint16_t)tg;
-    nc = s->want ? 6u : s->rmode ? 3u : s->lmode == LN_DRIVE ? 3u : s->lmode ? 2u : 1u;   /* (rhyming: four; a line a bar: shorter) */
-    for (c = 0; c < nc; c++) {
-        m = s->txt == TX_CUTUP ? sp_cutup(s, c ? t : w) : sp_line(s, c ? t : w, s->txt);
-        sc = s->want ? sp_rscore(s, sp_end(c ? t : w, m)) * 64u : s->rmode ? sp_rich(sp_end(c ? t : w, m)) : 0u;
-        if (!c)
-            n = m, bs = sc;
-        else if (sc > bs || (sc == bs && m < n))     /* (the better rhyme, then the shorter) */
-            memcpy(w, t, m * sizeof t[0]), n = m, bs = sc;
-        if (s->want && bs == 3u * 64u && !s->lmode)
-            break;
-    }
-    s->want = 0;
-    if (s->rmode == RH_ECHO && n >= 2u && w[n - 1u] >= 0xF000u && n + 2u < SPK_NW) {   /* ECHO: its last word again */
-        uint32_t e = sp_end(w, n), pu = w[n - 1u];
-        if (e < LX_NW && !LX_FN[e])
-            w[n - 1u] = 0xF001u, w[n++] = (uint16_t)e, w[n++] = (uint16_t)pu;
-    }
-    s->ends[pos & 3u] = s->prevend = (uint16_t)sp_end(w, n);
-    return n;
-}
-static uint32_t sp_words(spk_t *s, uint16_t *w)  /* the next sentence's words (0xF00x the pauses); their count */
-{
-    uint32_t n = 0, k, pos;
-    if (!s->lmode)                                   /* (LINE OFF: it talks on, as ever; RHYME over each four lines) */
-        return sp_verse(s, w, s->nline++ % 4u, 0xFFFFu);
-    if (s->callp) {                                  /* CALL: the answer, the refrain's last words thrown back */
-        uint32_t m = 0, st;
-        s->callp = 0;
-        for (st = s->nref; st && m < 3u; st--)       /* (its last three words) */
-            m += s->ref[st - 1u] < 0xF000u;
-        for (k = st; k < s->nref && n + 1u < SPK_NW; k++)
-            if (s->ref[k] < 0xF000u)
-                w[n++] = s->ref[k];
-        w[n++] = 0xF003u;
-        s->lrate = 256;
-        return n;
-    }
-    pos = s->lno++ % 4u;
-    s->lrate = 256;
-    if (pos == 3u || (s->lmode == LN_DRIVE && pos == 2u)) {   /* the refrain (DRIVE: twice) */
-        for (k = 0; k < s->nref; k++)
-            w[n++] = s->ref[k];
-        s->prevend = (uint16_t)sp_end(w, n);
-        return n;
-    }
-    n = sp_verse(s, w, pos, sp_end(s->ref, s->nref));
-    if (s->lmode == LN_BUILD)                        /* BUILD: quicker line by line */
-        s->lrate = (uint16_t)(pos == 0u ? 256u : pos == 1u ? 290u : 330u);
-    if (s->lmode == LN_CALL)
-        s->callp = 1;
-    return n;
-}
-static uint32_t sp_nextgrid(const spk_t *s)      /* LINE: the next line's grid (1 a bar, 2 half a bar) */
-{
-    uint32_t pos = s->lno % 4u;
-    if (s->callp || s->lmode == LN_DRIVE)
-        return 2u;
-    return s->lmode == LN_BUILD && pos == 2u ? 2u : 1u;
-}
-static int sp_wait(spk_t *s)                     /* LINE: still before the grid's next start? (playing: the bar's) */
-{
-    uint32_t bar = 0, blen = 0, g, at;
-    int32_t ph = seq_bar_phase(&bar, &blen);
-    if (ph < 0 || blen < 4410u)
-        return 0;                                    /* (stopped: one line after the other) */
-    g = sp_nextgrid(s) == 2u ? blen / 2u : blen;
-    at = (uint32_t)ph % g;
-    if (!s->lwait) {                                 /* (just ended: on a start now, or waiting for the next) */
-        if (at < 2u * CTL)
-            return 0;
-        s->lwait = 1, s->lph = at;
-        return 1;
-    }
-    if (at < s->lph) {                               /* (the grid's start passed) */
-        s->lwait = 0;
-        return 0;
-    }
-    s->lph = at;
-    return 1;
 }
 static void sp_add(spk_t *s, uint32_t ph, uint32_t sub, uint32_t ms, uint32_t flg, int32_t pit, uint32_t word)
 {
@@ -482,8 +267,7 @@ static void sp_sentence(spk_t *s, const int16_t *p)
 {
     static uint16_t w[SPK_NW];
     uint32_t n = sp_words(s, w), i, j, nsyl = 0, syl = 0, sty = s->sty;
-    int32_t mel = (int32_t)SPSTY[sty].mel, acc = 40 + (int32_t)(sp_rnd(s) % 24u);   /* (the melody: STYLE's own,
-                                                     * 2026-11-27: MELOD's knob is LINE's) */
+    int32_t mel = (int32_t)SPSTY[sty].mel * (p[P_E6] + 1) / 65, acc = 40 + (int32_t)(sp_rnd(s) % 24u);
     s->qn = s->qi = 0;
     for (i = 0; i < n; i++)                          /* (the syllables: the declination's length) */
         if (w[i] < 0xF000u)
@@ -556,17 +340,6 @@ static void sp_sentence(spk_t *s, const int16_t *p)
     }
     if (s->qn)
         s->q[s->qn - 1u].flg |= XF_END;
-    if (s->lmode == LN_CHANT) {                      /* CHANT: the line paced to fill its bar (two, a long one) */
-        uint32_t bar = 0, blen = 0, ms = 0, tg;
-        if (seq_bar_phase(&bar, &blen) >= 0 && blen >= 4410u) {
-            for (i = 0; i < s->qn; i++)
-                ms += s->q[i].dur;
-            tg = blen * 10u / 441u;                  /* (the bar, ms) */
-            if (ms * 10u > tg * 13u)
-                tg *= 2u;
-            s->lrate = (uint16_t)clamp((int32_t)(ms * 256u * 95u / 100u / (tg ? tg : 1u)), 190, 340);
-        }
-    }
 }
 
 /* ---- the targets of the element sounding, at prog (0..256 through it) */
@@ -635,13 +408,10 @@ static void sp_targets(spk_t *s, const sq_t *e, int32_t prog)
 static void spk_reset(spk_t *s, const int16_t *p)
 {
     s->qn = s->qi = 0, s->left = 0, s->nsent = 0, s->at = 0;
-    s->lno = 0, s->lwait = 0, s->callp = 0, s->lrate = 256, s->nline = 0, s->want = 0, s->prevend = 0xFFFFu;
-    s->ends[0] = s->ends[1] = s->ends[2] = s->ends[3] = 0xFFFFu;
     s->txt = (uint8_t)clamp(p[P_E0], 0, LX_NTXT - 1);
     s->seed = (uint8_t)p[P_E7];
     s->rs = 0x9E3779B9u ^ ((uint32_t)(p[P_E7] + 1) * 2654435761u) ^ s->txt * 40503u;
     sp_rnd(s);
-    sp_refrain(s);
     s->run = 0, s->stop = 0;
     if (!s->cf[0])
         s->cf[0] = 500 << 4, s->cf[1] = 1500 << 4, s->cf[2] = 2500 << 4;
@@ -658,10 +428,6 @@ static void spk_block(track_t *t)
         spk_reset(s, p);                             /* another text, another telling: from its beginning */
     s->sty = (uint8_t)clamp(p[P_E1], 0, ST_N_ - 1);
     s->her = 1;                                      /* (hers, always) */
-    s->rmode = (uint8_t)(p[SP_XRHYME] >= 0 && p[SP_XRHYME] < RH_N_ ? p[SP_XRHYME] : RH_OFF);   /* (another engine's
-                                                      * value there: none) */
-    if (clamp(p[P_E6], 0, LN_N_ - 1) != s->lmode)       /* (LINE turned: a stanza anew) */
-        s->lmode = (uint8_t)clamp(p[P_E6], 0, LN_N_ - 1), s->lno = 0, s->lwait = 0, s->callp = 0, s->lrate = 256;
     s->wordmode = p[P_E2] == 0;
     for (i = 0; i < NVOICE; i++)
         gate |= t->v[i].active && t->v[i].gate;
@@ -672,14 +438,10 @@ static void spk_block(track_t *t)
     else if (!gate)
         s->stop = 1;                                 /* let go: to the end of the word */
     rate = s->wordmode ? 256 : 128 + p[P_E2] * 2;    /* (64: as spoken; 127 twice as fast, 1 half) */
-    if (s->lmode)
-        rate = rate * s->lrate / 256;                /* (LINE: the line's pace) */
     while (s->run && s->left <= 0) {                 /* the next element */
         if (s->at && s->qn)                          /* (the word it waited at: from its first sound) */
             s->at = 0;
         else if (s->qi + 1u >= s->qn || !s->qn) {
-            if (s->lmode && sp_wait(s))              /* (LINE: the next line on the grid's start) */
-                break;
             sp_sentence(s, p);
             if (!s->qn)
                 break;
@@ -697,7 +459,7 @@ static void spk_block(track_t *t)
         s->tpit = s->q[s->qi].pit << 8;
         s->word = s->q[s->qi].word;
     }
-    if (s->run && s->qn && !s->lwait) {
+    if (s->run && s->qn) {
         sp_targets(s, &s->q[s->qi], (int32_t)(((s->tot - s->left) << 8) / (s->tot ? s->tot : 1)));
         s->left -= blk;
     } else {
@@ -742,8 +504,7 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     st16 = SPSTY[sty].pit * 16 + (s->cpit >> 8) + ((osc_sine(s->vph) * SPSTY[sty].vib) >> 15) + w->jit;
     inc = (uint32_t)(((uint64_t)m->inc * fmt_ratio(st16)) >> 16);
     /* the tract: SHIFT and the style's, F1 spread for SCREAM */
-    ratio = (int32_t)fmt_ratio((clamp(p[P_E3] - 4, -2, s->txt == TX_LUST || s->txt == TX_FILTH ? 0 : 8) +
-                                SPSTY[sty].sh) * 16);   /* (LUST, FILTH: a grown woman's, never smaller) */   /* (SHIFT 4 her own size; a
+    ratio = (int32_t)fmt_ratio((clamp(p[P_E3] - 4, -2, 8) + SPSTY[sty].sh) * 16);   /* (SHIFT 4 her own size; a
                                                      * contralto at most below it: never a man's) */
     for (k = 0; k < 3u; k++)
         f[k] = (int32_t)(((int64_t)s->cf[k] * ratio) >> 16);
@@ -859,7 +620,8 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     w->ph = ph, w->nz = nz, w->lp = lp;
 }
 
-static const char *const N_TEXT6[LX_NTXT] = {"TALE", "CRY", "WIZARD", "LUST", "FILTH", "CUTUP", "WIRES"};   /* (six letters: left to overhang; a
+static const char *const N_TEXT6[LX_NTXT] = {"STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "TRANCE",
+                                              "MANTRA", "PRAISE", "SYCOPH"};   /* (six letters: left to overhang; a
                                               * second circle for them on the VOICE page, later) */
 /* SEED: its knob named by its topic, its value the telling (2026-11-25: "WYRM 3" was cut to five letters) */
 static const char *const N_SEEDNO[128] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"};
@@ -878,26 +640,22 @@ static const param_desc_t *spk_desc(const track_t *t, uint32_t k)
     return k == 7u ? &SPK_SEEDD[(uint32_t)clamp(t->p[P_E7], 0, 127) / 16u] : 0;
 }
 static const preset_t SPEAK_PRESETS[] = {
-    /* TEXT STYLE RATE SHIFT | RASP BRTH LINE SEED (2026-11-27: the families; LUST and FILTH grown women's voices);
-     * RHYME (the LYRIC page) each its own */
-    {"HEX STORY", {0, 0, 64, 4, 0, 16, 0, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40), XP(SP_XRHYME, 0)},
-    {"BALLAD", {0, 0, 60, 4, 0, 14, 1, 3}, {0, 20, 127, 50}, 0, 1, FX(0, 10, 15, 60), XP(SP_XRHYME, 2)},
-    {"LAMENT", {0, 5, 50, 4, 0, 34, 0, 9}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 35, 100), XP(SP_XRHYME, 3)},
-    {"CONFESSION", {0, 6, 66, 4, 0, 0, 0, 13}, {0, 20, 127, 50}, 0, 1, FX(0, 0, 20, 60), XP(SP_XRHYME, 0)},
-    {"LITTLE DOLL", {0, 0, 70, 7, 0, 12, 0, 85}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50), XP(SP_XRHYME, 1)},
-    {"BANSHEE CRY", {1, 3, 60, 5, 30, 30, 0, 2}, {0, 30, 127, 60}, 0, 1, FX(10, 0, 40, 90), XP(SP_XRHYME, 0)},
-    {"SORCERESS", {2, 1, 52, 4, 0, 14, 3, 7}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 100), XP(SP_XRHYME, 4)},
-    {"MAD WIZARD", {2, 3, 62, 3, 40, 20, 4, 51}, {0, 30, 127, 60}, 0, 1, FX(15, 0, 30, 80), XP(SP_XRHYME, 1)},
-    {"SUMMONING", {2, 4, 60, -2, 40, 10, 1, 7}, {0, 30, 127, 50}, 0, 1, FX(25, 0, 10, 80), XP(SP_XRHYME, 5)},
-    {"THE RITE", {2, 1, 50, 4, 0, 16, 0, 4}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 15, 100), XP(SP_XRHYME, 2)},
-    {"TRANCE", {2, 0, 38, 4, 0, 38, 3, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80), XP(SP_XRHYME, 6)},
-    {"CANDY", {3, 2, 62, 4, 0, 24, 2, 80}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50), XP(SP_XRHYME, 1)},
-    {"BRAT", {3, 0, 66, 4, 10, 18, 5, 81}, {0, 20, 127, 40}, 0, 1, FX(10, 10, 15, 40), XP(SP_XRHYME, 6)},
-    {"FILTH", {4, 3, 60, 3, 50, 10, 2, 17}, {0, 30, 127, 50}, 0, 1, FX(40, 0, 10, 50), XP(SP_XRHYME, 1)},
-    {"GUTTER", {4, 0, 58, 2, 60, 8, 5, 18}, {0, 20, 127, 40}, 0, 1, FX(30, 0, 15, 40), XP(SP_XRHYME, 5)},
-    {"CUT UP", {5, 0, 62, 4, 0, 10, 1, 40}, {0, 20, 127, 50}, 0, 1, FX(0, 10, 25, 60), XP(SP_XRHYME, 4)},
-    {"WIRED", {6, 1, 54, 4, 0, 20, 3, 90}, {10, 40, 127, 80}, 0, 1, FX(0, 30, 20, 80), XP(SP_XRHYME, 6)},
-    {"FLATLINE", {6, 6, 60, 4, 0, 0, 4, 91}, {0, 20, 127, 50}, 0, 1, FX(0, 20, 30, 70), XP(SP_XRHYME, 3)},
+    /* TEXT STYLE RATE SHIFT | RASP BRTH MELOD SEED */
+    {"HEX STORY", {0, 0, 64, 4, 0, 16, 64, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40)},
+    {"VESPERS", {1, 1, 52, 4, 0, 14, 64, 3}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},
+    {"SUMMONING", {2, 4, 60, -2, 40, 10, 64, 7}, {0, 30, 127, 50}, 0, 1, FX(25, 0, 10, 80)},
+    {"SUPPLICANT", {3, 2, 58, 5, 6, 26, 64, 11}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 30, 70)},
+    {"BANSHEE CRY", {5, 3, 60, 5, 30, 30, 64, 2}, {0, 30, 127, 60}, 0, 1, FX(10, 0, 40, 90)},
+    {"LITANY", {4, 1, 48, 3, 0, 12, 64, 5}, {12, 40, 127, 100}, 0, 0, FX(0, 50, 5, 110)},
+    {"LAMENT", {1, 5, 50, 4, 0, 34, 70, 9}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 35, 100)},
+    {"CONFESSION", {0, 6, 66, 4, 0, 0, 64, 13}, {0, 20, 127, 50}, 0, 1, FX(0, 0, 20, 60)},
+    {"BLACK MASS", {2, 1, 46, -5, 30, 10, 64, 49}, {15, 40, 127, 100}, 0, 0, FX(15, 40, 0, 110)},
+    {"LITTLE DOLL", {0, 0, 70, 7, 0, 12, 80, 85}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50)},
+    {"THE RITE", {6, 1, 50, 4, 0, 16, 64, 4}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 15, 100)},   /* (mystical initiation) */
+    {"TRANCE", {7, 0, 38, 4, 0, 38, 22, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80)},     /* (a trance: deeper, deeper) */
+    {"MANTRA", {8, 1, 46, 4, 0, 24, 30, 9}, {15, 40, 127, 90}, 0, 0, FX(0, 40, 20, 100)},   /* (i am .. i am ..) */
+    {"PRAISE SONG", {9, 1, 50, 3, 0, 14, 60, 112}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},   /* (glory be: GLORY 1, Inanna) */
+    {"SYCOPHANT", {10, 2, 60, 6, 4, 22, 70, 80}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 25, 70)},   /* (you are great: DOLL 1, Aphrodite) */
 };
 static const engine_t ENG_SPEAK = {
     .name = "VOICE",
@@ -910,7 +668,7 @@ static const engine_t ENG_SPEAK = {
         {"SHIFT", F_SEMI, -12, 12, 4, 0, 0},   /* (4: her own size) */
         {"RASP", F_PCT, 0, 127, 0, 0, 0},
         {"BRTH", F_PCT, 0, 127, 8, 0, 0},
-        {"LINE", F_ENUM, 0, LN_N_ - 1, 0, N_LINE, 0},   /* (2026-11-27: MELOD's place) */
+        {"MELOD", F_PCT, 0, 127, 64, 0, 0},
         {"SEED", F_ENUM, 0, 127, 0, LX_SEEDN, 0},   /* (its topic, its telling: "WYRM 3") */
     },
     .presets = SPEAK_PRESETS,
