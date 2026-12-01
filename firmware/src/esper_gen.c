@@ -1829,3 +1829,105 @@ static void eu_sub(char *b)                              /* .. under it: where t
     else
         str_cpy(b, "FROM T", 12), b[6] = (char)('1' + (e->key - EU_FROM)), b[7] = 0;
 }
+
+/* ---- the WHEELs kept with a project (2026-12-01). The project has no room left (project.c), so each project slot and
+ * the autosave has a companion object in the SMK store (storage.c OBJ_XTRA0..): every track's QUILL / WHEEL
+ * (ui.c esq_wheel), its wheel's settings (eu_t, each kind's bank too) and, for a wheel writing the track, the sequence
+ * it took (eu_bk: the way back, YOUR NOTES). It is keyed to the project's stored bytes (project.c proj_key), so a
+ * slot saved, renamed or sent by the editor without it never takes another project's wheels. The rest (the pass
+ * playing, the next made ahead, a KEY waiting for the bar) starts anew, as after a stop.
+ * EUW_VER: bump it when eu_t's fields change meaning at the same size (a new layout is refused by its size) */
+#define EUW_MAGIC 0x57554545u                            /* "EEUW" */
+#define EUW_VER 1u
+typedef struct {
+    uint32_t magic, key;
+    uint16_t esz, ver;                                   /* sizeof(eu_t), EUW_VER */
+    uint8_t ntrk, nstep, wheel[NTRK];                    /* NTRK, NSTEP; esq_wheel */
+    uint8_t rsv[2];
+} euw_hdr_t;
+#define EUW_MAX (sizeof(euw_hdr_t) + sizeof eu + sizeof eu_bk)
+static uint32_t eu_blob(uint8_t *b, uint32_t key)       /* the wheels -> b (EUW_MAX at most); its length */
+{
+    euw_hdr_t h;
+    uint32_t n, k;
+    memset(&h, 0, sizeof h);
+    h.magic = EUW_MAGIC, h.key = key, h.esz = (uint16_t)sizeof(eu_t), h.ver = EUW_VER;
+    h.ntrk = NTRK, h.nstep = NSTEP;
+    for (k = 0; k < NTRK; k++)
+        h.wheel[k] = (uint8_t)(esq_wheel[k] != 0u);
+    memcpy(b, &h, sizeof h), n = sizeof h;
+    memcpy(b + n, eu, sizeof eu), n += sizeof eu;
+    for (k = 0; k < NTRK; k++)
+        if (eu[k].on)
+            memcpy(b + n, eu_bk[k], sizeof eu_bk[k]), n += sizeof eu_bk[k];
+    return n;
+}
+static uint32_t eu_blob_key(const uint8_t *b, uint32_t n)   /* a stored blob's key (0: none) */
+{
+    euw_hdr_t h;
+    if (n < sizeof h)
+        return 0;
+    memcpy(&h, b, sizeof h);
+    return h.magic == EUW_MAGIC ? h.key : 0u;
+}
+static void eu_blob_rekey(uint8_t *b, uint32_t key)      /* (a project renamed: its wheels go with it) */
+{
+    memcpy(b + sizeof(uint32_t), &key, sizeof key);     /* (after the magic) */
+}
+/* after a project is put back (project.c): its wheels from b (n bytes; n < 0 none), when they are this project's
+ * (key); otherwise every track on QUILL, its wheel anew. 1 = the wheels came back */
+static int eu_unblob(const uint8_t *b, int n, uint32_t key)
+{
+    euw_hdr_t h;
+    eu_t one;
+    uint32_t k, need = sizeof h + sizeof eu, ok = 0;
+    if (n >= (int)sizeof h) {
+        memcpy(&h, b, sizeof h);
+        ok = h.magic == EUW_MAGIC && h.key == key && h.esz == sizeof(eu_t) && h.ver == EUW_VER && h.ntrk == NTRK &&
+             h.nstep == NSTEP && (uint32_t)n >= need;
+        for (k = 0; ok && k < NTRK; k++) {
+            memcpy(&one, b + sizeof h + k * sizeof(eu_t), sizeof one);
+            need += one.on ? sizeof eu_bk[k] : 0u;
+        }
+        ok = ok && (uint32_t)n >= need;
+    }
+    fm1_irq_off();
+    if (ok) {
+        uint32_t o = sizeof h + sizeof eu;
+        memcpy(eu, b + sizeof h, sizeof eu);
+        for (k = 0; k < NTRK; k++) {
+            esq_wheel[k] = (uint8_t)(h.wheel[k] != 0u);
+            eu[k].kmsg = 0;
+            if (eu[k].on)
+                memcpy(eu_bk[k], b + o, sizeof eu_bk[k]), o += sizeof eu_bk[k];
+        }
+    } else {
+        memset(eu, 0, sizeof eu);                        /* (eu_of makes each anew when it is first used) */
+        memset(esq_wheel, 0, sizeof esq_wheel);
+    }
+    for (k = 0; k < NTRK; k++) {                         /* (the rest: as after a stop) */
+        eu_play[k] = 0, eu_ep[k] = 0, eu_prep[k] = 0, eu_kpend[k] = 0, eu_mpend[k] = 0, eu_anc_ok[k] = 0;
+        bl_wheel[k] = gd_wheel[k] = 0;
+    }
+    fm1_irq_on();
+    for (k = 0; ok && k < NTRK; k++)                     /* the marks of the pass the steps hold (the ring, the CRANK) */
+        if (esq_wheel[k] && eu[k].on) {
+            uint32_t len;
+            eu_epoch = 0;
+            eu_gen(&trk[k], &eu[k], eu_nx[k], &len);     /* (eu_nx: free, eu_prep is 0) */
+            memcpy(eu_mk[k], eu_lm[k], sizeof eu_mk[k]);
+        }
+    return (int)ok;
+}
+/* what the wheels hold, hashed into the autosave's signature (project.c autosave_sig) */
+static uint32_t eu_blob_sig(uint32_t h, uint32_t (*mix)(uint32_t, const void *, uint32_t))
+{
+    uint32_t k;
+    h = mix(h, esq_wheel, sizeof esq_wheel);
+    for (k = 0; k < NTRK; k++) {
+        h = mix(h, &eu[k], sizeof eu[k]);
+        if (eu[k].on)
+            h = mix(h, eu_bk[k], sizeof eu_bk[k]);
+    }
+    return h;
+}
