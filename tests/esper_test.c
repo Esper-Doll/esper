@@ -3048,79 +3048,47 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         set_engine_of(T, e0);
         run_ms(300);
     }
-    {   /* ESPER (2026-11-27): VOICE's families: CRY's goddess one a SEED; TALE human (no goddess); each family its own
-         * words (LUST, FILTH never TALE's carrion); CUTUP folds lines; LINE: the SEED's refrain every fourth line
-         * (DRIVE: the third and fourth), CALL's answers its last words; the worship texts gone */
+    {   /* ESPER (2026-11-22): VOICE: one goddess a SEED, in every text; SEED's topics (its name); PRAISE and SYCOPHANCY;
+         * the Goetia's spirits gone */
         static spk_t sp;
         static int16_t pp[P_COUNT];
         static const uint8_t SEEDS[4] = {3, 20, 100, 113};
-        uint16_t w[SPK_NW], r[SPK_NW];
-        uint32_t a, b, i, j, k, n, nr = 0, one = 1, ok2 = 1, gods = 0, ga = LX_CATOFS[LS_GOD], gb = LX_CATOFS[LS_GOD + 1u];
-        uint32_t talegod = 0, stray = 0, cut = 0;
+        static const uint8_t TXT[6] = {0, 1, 2, 4, 9, 10};
+        uint16_t w[SPK_NW];
+        uint32_t a, b, i, j, k, n, one = 1, ok2 = 1, gods = 0, ga = LX_CATOFS[LS_GOD], gb = LX_CATOFS[LS_GOD + 1u];
         char why[160] = "";
-        for (a = 0; a < 4u; a++) {                      /* CRY: the SEED's goddess; TALE: none */
-            for (b = 0; b < 2u; b++) {
+        for (a = 0; a < 4u; a++)
+            for (b = 0; b < 6u; b++) {
                 memset(&sp, 0, sizeof sp);
-                pp[P_E0] = b ? TX_CRY : TX_TALE, pp[P_E6] = 0, pp[P_E7] = SEEDS[a];
+                pp[P_E0] = TXT[b], pp[P_E7] = SEEDS[a];
                 spk_reset(&sp, pp);
-                for (k = 0; k < 40u; k++) {
+                for (k = 0; k < 12u; k++) {
                     n = sp_words(&sp, w);
                     for (i = 0; i < n; i++)
                         for (j = ga; w[i] < LX_NW && j < gb; j++)
                             if (LX_CAT[j] == w[i]) {
-                                if (!b)
-                                    talegod++;
                                 gods++;
                                 if (w[i] != LX_SGOD[SEEDS[a]])
-                                    one = 0, snprintf(why, sizeof why, "seed %u: %s, not %s", SEEDS[a], LX_NAME[w[i]],
-                                                      LX_NAME[LX_SGOD[SEEDS[a]]]);
+                                    one = 0, snprintf(why, sizeof why, "seed %u text %u: %s, not %s", SEEDS[a], TXT[b],
+                                                      LX_NAME[w[i]], LX_NAME[LX_SGOD[SEEDS[a]]]);
                             }
                 }
             }
-        }
-        for (b = TX_LUST; b <= TX_FILTH; b++) {         /* LUST, FILTH: never the graves' words */
-            memset(&sp, 0, sizeof sp);
-            pp[P_E0] = (int16_t)b, pp[P_E7] = 17;
-            spk_reset(&sp, pp);
-            for (k = 0; k < 30u; k++)
-                for (n = sp_words(&sp, w), i = 0; i < n; i++)
-                    stray += w[i] < LX_NW && (str_eq(LX_NAME[w[i]], "CORPSE") || str_eq(LX_NAME[w[i]], "TOMB") ||
-                                              str_eq(LX_NAME[w[i]], "ANGEL") || str_eq(LX_NAME[w[i]], "WIZARD"));
-        }
-        memset(&sp, 0, sizeof sp);                      /* CUTUP: words, broken up */
-        pp[P_E0] = TX_CUTUP, pp[P_E7] = 40;
+        ok2 = str_eq(LX_NAME[LX_SGOD[96]], "TIAMAT") && str_eq(LX_NAME[LX_SGOD[97]], "INANNA") &&
+              str_eq(LX_SEEDN[96], "WYRM 1") && str_eq(LX_SEEDN[0], "ALL 1") && str_eq(LX_SEEDN[127], "GLORY 16");
+        for (i = 0; i < LX_NW; i++)
+            ok2 &= !str_eq(LX_NAME[i], "BAAL") && !str_eq(LX_NAME[i], "PAIMON") && !str_eq(LX_NAME[i], "ASMODEUS");
+        memset(&sp, 0, sizeof sp);
+        pp[P_E0] = 9, pp[P_E7] = 112;                       /* PRAISE, GLORY 1: "glory be to inanna .." */
         spk_reset(&sp, pp);
-        for (k = 0; k < 6u; k++)
-            cut += sp_words(&sp, w) > 4u;
-        for (a = LN_FLOW; a <= LN_CALL; a++) {          /* LINE: the refrain's places */
-            memset(&sp, 0, sizeof sp);
-            pp[P_E0] = TX_WIZARD, pp[P_E7] = 51, pp[P_E6] = (int16_t)a;
-            spk_reset(&sp, pp);
-            sp.lmode = (uint8_t)a;
-            nr = sp.nref, memcpy(r, sp.ref, sizeof r);
-            for (k = 0; k < 8u && ok2; k++) {
-                uint32_t pos = sp.lno % 4u, ref, ans = sp.callp;
-                n = sp_words(&sp, w);
-                ref = n == nr && !memcmp(w, r, n * sizeof w[0]);
-                if (ans) {                              /* (CALL's answer: the refrain's last words) */
-                    k--;
-                    ok2 &= n >= 2u && w[n - 1u] == 0xF003u;
-                    continue;
-                }
-                if (ref != (pos == 3u || (a == LN_DRIVE && pos == 2u)))
-                    ok2 = 0, snprintf(why, sizeof why, "LINE %s: line %u refrain %u (n %u, refrain %u words)", N_LINE[a],
-                                      k, ref, n, nr);
-            }
-        }
-        for (i = 0; i < LX_NTXT; i++)
-            ok2 &= !str_eq(LX_TXT[i], "PRAYER") && !str_eq(LX_TXT[i], "LITANY") && !str_eq(LX_TXT[i], "PRAISE");
-        if (one && ok2 && !(gods >= 4u && !talegod && !stray && cut == 6u))
-            ok2 = 0, snprintf(why, sizeof why, "CRY's goddesses %u, TALE's %u, LUST/FILTH strays %u, CUTUP lines %u", gods,
-                              talegod, stray, cut);
+        n = sp_words(&sp, w);
+        ok2 &= n > 4u && str_eq(LX_NAME[w[0]], "GLORY") && str_eq(LX_NAME[w[3]], "INANNA");
+        if (one && !ok2)
+            snprintf(why, sizeof why, "names / PRAISE's first sentence (%s %s)", n ? LX_NAME[w[0]] : "-", n > 3u ? LX_NAME[w[3]] : "-");
         if (one && ok2)
-            snprintf(why, sizeof why, "%u goddess words in CRY, all the seed's; refrains in place", gods);
-        result("VOICE: families (TALE human, CRY's goddess a SEED, LUST/FILTH their own words, CUTUP), LINE's refrains",
-               one && ok2, why);
+            snprintf(why, sizeof why, "%u goddess words, all the seed's", gods);
+        result("VOICE: one goddess a SEED in every text; SEED's topics named (WYRM: Tiamat, Inanna); PRAISE; no spirits",
+               one && ok2 && gods > 10u, why);
     }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
