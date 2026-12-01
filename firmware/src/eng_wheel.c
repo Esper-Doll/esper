@@ -200,7 +200,7 @@ static void wheel_block(track_t *t)
             tgt = -(int32_t)w * 100;      /* (at most ~2.6 cents a step: WIND 6 ~16) */
         T->wsag += (tgt - T->wsag) >> 6;                /* (~50 ms) */
         T->wph += (uint32_t)DRW_HZ(0.37);
-        T->wfm = T->wsag + ((sine_i(T->wph) + (sine_i(T->wph * 3u + 0x2000000u) >> 1)) * (int32_t)w * 9 >> 15);
+        T->wfm = T->wsag + ((sine_i(T->wph) + (sine_i(T->wph * 3u) >> 1)) * (int32_t)w * 9 >> 15);
         T->rsp[0] += (TREM[rot] - T->rsp[0]) >> 6;
         T->rph[0] += (uint32_t)T->rsp[0];
         c = sine_i(T->rph[0] + 0x40000000u);
