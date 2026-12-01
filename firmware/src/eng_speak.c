@@ -36,9 +36,7 @@ typedef struct {
     uint8_t loc;                 /* a plosive: F2's locus, /20 Hz; an aspiration's length (p t k), ms in asp */
     uint8_t asp;
 } sph_t;
-/* after Klatt (1980) and Peterson & Barney (1952) (adult male): the vowels' formants, the consonants' loci and spectra
- * (2026-11-27: her own vowels in SHE; the voiced consonants' voicing lowered, under the vowels: l r w y nasals z v dh
- * had sounded louder than the vowels) */
+/* after Klatt (1980) and Peterson & Barney (1952) (adult male): the vowels' formants, the consonants' loci and spectra */
 static const sph_t SPH[LX_NPH] = {
     [XP_SIL] = {0, 0, 0, 0, 0, 0, SP_SIL, 0, 0, 0, 0, 60, 0, 0},
     [XP_AA] = {700, 1220, 2600, 0, 0, 0, SP_VOW, 255, 0, 0, 0, 130, 0, 0},
@@ -60,81 +58,29 @@ static const sph_t SPH[LX_NPH] = {
     [XP_B] = {200, 800, 2200, 0, 0, 0, SP_PLO, 60, 70, 15, 25, 55, 40, 0},
     [XP_CH] = {300, 1840, 2750, 0, 0, 0, SP_AFF, 0, 230, 28, 12, 50, 90, 70},
     [XP_D] = {200, 1700, 2600, 0, 0, 0, SP_PLO, 60, 110, 40, 25, 45, 85, 0},
-    [XP_DH] = {400, 1600, 2600, 0, 0, 0, SP_FRI, 115, 45, 45, 35, 45, 0, 0},
+    [XP_DH] = {400, 1600, 2600, 0, 0, 0, SP_FRI, 170, 45, 45, 35, 45, 0, 0},
     [XP_F] = {340, 1100, 2080, 0, 0, 0, SP_FRI, 0, 110, 70, 50, 100, 0, 0},
     [XP_G] = {200, 2000, 2500, 0, 0, 0, SP_PLO, 60, 130, 22, 12, 55, 100, 0},
     [XP_HH] = {0, 0, 0, 0, 0, 0, SP_ASP, 0, 0, 0, 0, 60, 0, 0},
     [XP_JH] = {260, 1840, 2750, 0, 0, 0, SP_AFF, 110, 170, 27, 12, 45, 90, 55},
     [XP_K] = {300, 2000, 2500, 0, 0, 0, SP_PLO, 0, 210, 22, 12, 65, 100, 55},
-    [XP_L] = {320, 1050, 2880, 0, 0, 0, SP_LIQ, 165, 0, 0, 0, 65, 0, 0},
-    [XP_M] = {270, 1100, 2150, 0, 0, 0, SP_NAS, 125, 0, 0, 0, 70, 0, 0},
-    [XP_N] = {270, 1600, 2600, 0, 0, 0, SP_NAS, 125, 0, 0, 0, 60, 0, 0},
-    [XP_NG] = {270, 2000, 2500, 0, 0, 0, SP_NAS, 120, 0, 0, 0, 70, 0, 0},
+    [XP_L] = {320, 1050, 2880, 0, 0, 0, SP_LIQ, 215, 0, 0, 0, 65, 0, 0},
+    [XP_M] = {270, 1100, 2150, 0, 0, 0, SP_NAS, 175, 0, 0, 0, 70, 0, 0},
+    [XP_N] = {270, 1600, 2600, 0, 0, 0, SP_NAS, 175, 0, 0, 0, 60, 0, 0},
+    [XP_NG] = {270, 2000, 2500, 0, 0, 0, SP_NAS, 165, 0, 0, 0, 70, 0, 0},
     [XP_P] = {300, 800, 2200, 0, 0, 0, SP_PLO, 0, 100, 12, 30, 65, 40, 45},
-    [XP_R] = {330, 1060, 1380, 0, 0, 0, SP_LIQ, 165, 0, 0, 0, 65, 0, 0},
+    [XP_R] = {330, 1060, 1380, 0, 0, 0, SP_LIQ, 215, 0, 0, 0, 65, 0, 0},
     [XP_S] = {320, 1390, 2530, 0, 0, 0, SP_FRI, 0, 255, 62, 25, 110, 0, 0},
     [XP_SH] = {300, 1840, 2750, 0, 0, 0, SP_FRI, 0, 255, 28, 12, 115, 0, 0},
     [XP_T] = {300, 1800, 2600, 0, 0, 0, SP_PLO, 0, 170, 45, 25, 55, 90, 50},
     [XP_TH] = {320, 1290, 2540, 0, 0, 0, SP_FRI, 0, 70, 60, 50, 90, 0, 0},
-    [XP_V] = {220, 1100, 2080, 0, 0, 0, SP_FRI, 115, 60, 70, 45, 60, 0, 0},
-    [XP_W] = {290, 610, 2150, 0, 0, 0, SP_GLI, 170, 0, 0, 0, 60, 0, 0},
-    [XP_Y] = {260, 2070, 3020, 0, 0, 0, SP_GLI, 170, 0, 0, 0, 55, 0, 0},
-    [XP_Z] = {320, 1390, 2530, 0, 0, 0, SP_FRI, 95, 160, 62, 25, 85, 0, 0},
-    [XP_ZH] = {300, 1840, 2750, 0, 0, 0, SP_FRI, 95, 170, 28, 12, 80, 0, 0},
+    [XP_V] = {220, 1100, 2080, 0, 0, 0, SP_FRI, 165, 60, 70, 45, 60, 0, 0},
+    [XP_W] = {290, 610, 2150, 0, 0, 0, SP_GLI, 215, 0, 0, 0, 60, 0, 0},
+    [XP_Y] = {260, 2070, 3020, 0, 0, 0, SP_GLI, 215, 0, 0, 0, 55, 0, 0},
+    [XP_Z] = {320, 1390, 2530, 0, 0, 0, SP_FRI, 140, 160, 62, 25, 85, 0, 0},
+    [XP_ZH] = {300, 1840, 2750, 0, 0, 0, SP_FRI, 140, 170, 28, 12, 80, 0, 0},
 };
 static int sp_vowel(uint32_t p) { return SPH[p].cls == SP_VOW || SPH[p].cls == SP_DIP; }
-
-/* HER (2026-11-27): the voice is a woman's, only (the user: no men's voices), not a man's scaled. Her vowels' and
- * diphthongs' formants after Peterson & Barney (1952) and Hillenbrand et al. (1995), their women; the other sounds'
- * targets and loci a tract ~15 % shorter, the frication higher (her s, her sh); F4 F5 higher. SHIFT 4 is her own size
- * (the presets' SHIFTs keep their sizes), 5..12 smaller (a girl, a doll), below 4 a lower, darker woman (a contralto at
- * 2 and below: never a man's tract). The source: a longer open phase, a softer tilt, a little breath always, puffed
- * with each pulse (as a breathy voice's is) */
-static const uint16_t SHE[LX_NPH][6] = {
-    [XP_AA] = {850, 1220, 2810, 0, 0, 0},
-    [XP_AE] = {860, 2050, 2850, 0, 0, 0},
-    [XP_AH] = {760, 1400, 2780, 0, 0, 0},
-    [XP_AO] = {700, 1060, 2800, 0, 0, 0},
-    [XP_AW] = {800, 1350, 2800, 470, 1100, 2700},
-    [XP_AX] = {560, 1650, 2850, 0, 0, 0},
-    [XP_AY] = {820, 1350, 2800, 450, 2400, 3000},
-    [XP_EH] = {650, 2100, 2950, 0, 0, 0},
-    [XP_ER] = {500, 1640, 1960, 0, 0, 0},
-    [XP_EY] = {560, 2200, 2950, 380, 2600, 3100},
-    [XP_IH] = {430, 2480, 3070, 0, 0, 0},
-    [XP_IY] = {310, 2790, 3310, 0, 0, 0},
-    [XP_OW] = {620, 1200, 2700, 480, 1000, 2700},
-    [XP_OY] = {620, 1050, 2750, 420, 2300, 2950},
-    [XP_UH] = {520, 1250, 2800, 0, 0, 0},
-    [XP_UW] = {400, 1100, 2700, 0, 0, 0},
-};
-/* (2026-11-27) THE CONSONANTS' SHAPES, so "sin" "shin" "fin" "thin" differ (after Klatt's parallel branch, simplified):
- * the frication through its resonance (FRX[0] /64), a flat part beside it (FRX[1] /64: f v th dh are flat and weak,
- * the lips and the teeth shape nothing), a second resonance (FRX[2] /100 Hz: sh's lower, fuller hiss; k g's compact
- * burst). The nasals: the mouth closed behind them, a zero in the spectrum (NASZ, Hz: m low, n higher, ng highest),
- * which is what tells them apart */
-static const uint8_t FRX[LX_NPH][3] = {
-    [XP_S] = {64, 4, 0}, [XP_Z] = {64, 4, 0},
-    [XP_SH] = {64, 0, 42}, [XP_ZH] = {64, 0, 42}, [XP_CH] = {64, 0, 42}, [XP_JH] = {64, 0, 42},
-    [XP_F] = {10, 128, 0}, [XP_V] = {10, 128, 0}, [XP_TH] = {14, 80, 0}, [XP_DH] = {14, 80, 0},
-    [XP_P] = {24, 36, 0}, [XP_B] = {24, 36, 0}, [XP_T] = {64, 8, 0}, [XP_D] = {64, 8, 0},
-    [XP_K] = {48, 8, 30}, [XP_G] = {48, 8, 30},
-};
-static const uint16_t NASZ[LX_NPH] = {[XP_M] = 1150, [XP_N] = 1850, [XP_NG] = 3200};
-static int32_t sp_f(uint32_t ph, uint32_t k, uint32_t her)   /* a sound's target: F1 F2 F3 (k 0..2), a diphthong's
-                                                              * second (3..5) */
-{
-    const sph_t *P = &SPH[ph % LX_NPH];
-    int32_t m = k == 0u ? P->f1 : k == 1u ? P->f2 : k == 2u ? P->f3 : k == 3u ? P->e1 : k == 4u ? P->e2 : P->e3;
-    if (!her)
-        return m;
-    if (SHE[ph % LX_NPH][0]) {                       /* (2026-11-27: F1 F2 a tenth further from her vowels' middle,
-                                                      * 620 / 1780 Hz: the vowels apart, as clear speech holds them) */
-        int32_t v = SHE[ph % LX_NPH][k % 6u], c = k % 3u == 0u ? 620 : 1780;
-        return v && k % 3u != 2u ? c + (v - c) * 110 / 100 : v;
-    }
-    return m * (k % 3u == 0u ? 110 : 115) / 100;
-}
 
 /* STYLE: the speaker. pit: semitones from the note; mel: the melody's depth /64; dur: the vowels' length /64, cdur the
  * consonants'; rasp, brth added to the knobs; sh: semitones to the tract; f1: F1 raised (the mouth spread) /64; vib:
@@ -160,7 +106,6 @@ enum { XS_MAIN, XS_CLOS, XS_BURST, XS_ASP, XS_PAUSE };
 typedef struct { uint8_t ph, sub, dur, flg; int16_t pit; uint16_t word; } sq_t;
 typedef struct {                                 /* a voice's synthesizer */
     int32_t y[5][2], fy[2], lp, nprev, ya;
-    int32_t gy[2], zx[2], zy[2], nas;            /* the second frication resonance; the nasal zero's; its amount */
     uint32_t ph;
     int32_t jit, shim;
     uint8_t sub;
@@ -179,9 +124,6 @@ typedef struct {
     uint16_t nsent;                              /* sentences said in the story */
     uint16_t m_char, m_place, m_god, m_dem;      /* the story's own */
     uint8_t run, stop, gate, txt, seed, sty, wordmode, lasttpl;
-    uint8_t at;                                  /* waiting at a word, its first sound not said yet (2026-11-27: it was
-                                                  * skipped when the next key came: "grave" said "rave") */
-    uint8_t her;                                 /* SHIFT up: a woman's tract (sp_targets) */
     uint16_t word;                               /* the word sounding (the screen) */
     uint32_t vph;                                /* the vibrato's phase */
     spv_t v[NVOICE];
@@ -262,7 +204,6 @@ static void sp_add(spk_t *s, uint32_t ph, uint32_t sub, uint32_t ms, uint32_t fl
     e->ph = (uint8_t)ph, e->sub = (uint8_t)sub, e->dur = (uint8_t)(ms > 255u ? 255u : ms < 4u ? 4u : ms);
     e->flg = (uint8_t)flg, e->pit = (int16_t)pit, e->word = (uint16_t)word;
 }
-static int32_t pit_end(const spk_t *s) { return s->qn ? s->q[s->qn - 1u].pit : 0; }   /* (a gap: the pitch held) */
 static void sp_sentence(spk_t *s, const int16_t *p)
 {
     static uint16_t w[SPK_NW];
@@ -312,8 +253,7 @@ static void sp_sentence(spk_t *s, const int16_t *p)
                 pit += (int32_t)(sp_rnd(s) % 96u) - 40;
             /* its length */
             if (st) {
-                ms = P->dur * (st == 3u ? 132u : st == 2u ? 104u : ph == XP_AX ? 70u : 82u) / 100u;   /* (2026-11-27:
-                                                     * the stressed ones longer, 118 and 100: clear speech's pace) */
+                ms = P->dur * (st == 3u ? 118u : st == 2u ? 100u : ph == XP_AX ? 70u : 82u) / 100u;
                 if (fn)
                     ms = ms * 78u / 100u;
                 if (lastsyl && nextp)
@@ -333,10 +273,6 @@ static void sp_sentence(spk_t *s, const int16_t *p)
                 sp_add(s, ph, XS_MAIN, ms, flg, pit, wd);
             first = 0;
         }
-        if (i + 1u < n && w[i + 1u] < 0xF000u && !(fn && LX_FN[w[i + 1u]]) && !fn)
-            sp_add(s, XP_SIL, XS_PAUSE, 26u * 64u / SPSTY[sty].dur > 40u ? 40u : 26u * 64u / SPSTY[sty].dur, 0, pit_end(s), 0xFFFFu);
-                                                     /* (2026-11-27: the words apart, a hair: clear speech; none after
-                                                      * a function word, it leans on the next) */
     }
     if (s->qn)
         s->q[s->qn - 1u].flg |= XF_END;
@@ -347,26 +283,24 @@ static void sp_targets(spk_t *s, const sq_t *e, int32_t prog)
 {
     const sph_t *P = &SPH[e->ph];
     const sph_t *N = 0;
-    uint32_t k, h = s->her, nph = 0;
-    int32_t f1 = sp_f(e->ph, 0, h), f2 = sp_f(e->ph, 1, h), f3 = sp_f(e->ph, 2, h), sc = h ? 115 : 100;
+    uint32_t k;
+    int32_t f1 = P->f1, f2 = P->f2, f3 = P->f3;
     for (k = (uint32_t)(e - s->q) + 1u; k < s->qn && k < (uint32_t)(e - s->q) + 4u; k++)   /* the vowel coming */
         if (sp_vowel(s->q[k].ph)) {
-            N = &SPH[s->q[k].ph], nph = s->q[k].ph;
+            N = &SPH[s->q[k].ph];
             break;
         }
     s->tav = s->taf = s->tah = 0;
     s->frate = 5500;                                 /* (~5 ms) */
     switch (e->sub == XS_PAUSE ? SP_SIL : P->cls) {
     case SP_DIP:
-        f1 += ((sp_f(e->ph, 3, h) - f1) * prog) >> 8, f2 += ((sp_f(e->ph, 4, h) - f2) * prog) >> 8;
-        f3 += ((sp_f(e->ph, 5, h) - f3) * prog) >> 8;
+        f1 += ((P->e1 - f1) * prog) >> 8, f2 += ((P->e2 - f2) * prog) >> 8, f3 += ((P->e3 - f3) * prog) >> 8;
         /* fall through */
     case SP_VOW:
-        s->tav = P->av * 128, s->frate = P->cls == SP_DIP ? 5000 : 1900;   /* (2026-11-27: 2600; the consonants'
-                                                     * bends into the vowel longer, heard) */
+        s->tav = P->av * 128, s->frate = P->cls == SP_DIP ? 5000 : 2600;
         break;
     case SP_GLI: case SP_LIQ:
-        s->tav = P->av * 128, s->frate = 3000;
+        s->tav = P->av * 128, s->frate = 3800;
         break;
     case SP_NAS:
         s->tav = P->av * 128, s->frate = 6000;
@@ -376,14 +310,14 @@ static void sp_targets(spk_t *s, const sq_t *e, int32_t prog)
         break;
     case SP_ASP:                                     /* h: the vowel coming, breathed */
         if (N)
-            f1 = sp_f(nph, 0, h), f2 = sp_f(nph, 1, h), f3 = sp_f(nph, 2, h);
-        s->tah = 60 * 128, s->frate = 9000;          /* (2026-11-27: 150, as loud as a vowel) */
+            f1 = N->f1, f2 = N->f2, f3 = N->f3;
+        s->tah = 150 * 128, s->frate = 9000;
         break;
     case SP_PLO: case SP_AFF:
         if (e->sub == XS_CLOS) {                     /* closed: the voice bar; the formants at the place */
-            s->tav = P->av * 96, f1 = 200 * sc / 100, f2 = P->cls == SP_PLO ? P->loc * 20 * sc / 100 : f2;
+            s->tav = P->av * 96, f1 = 200, f2 = P->cls == SP_PLO ? P->loc * 20 : f2;
             if (e->ph == XP_K || e->ph == XP_G)      /* (the velars' locus follows the vowel: front, back) */
-                f2 = (N && N->f2 > 1500 ? 2200 : 1300) * sc / 100;
+                f2 = N && N->f2 > 1500 ? 2200 : 1300;
         } else if (e->sub == XS_BURST) {
             s->taf = P->af * 128, s->tff = P->ff * 1600, s->tfb = P->fbw * 1600, s->frate = 2000;
             s->tav = P->av * 64;
@@ -391,11 +325,11 @@ static void sp_targets(spk_t *s, const sq_t *e, int32_t prog)
                 s->taf = P->af * 120;
             }
             if (N)
-                f1 = 300 * sc / 100, f2 = (f2 + sp_f(nph, 1, h)) / 2, f3 = sp_f(nph, 2, h);
+                f1 = 300, f2 = (f2 + N->f2) / 2, f3 = N->f3;
         } else {                                     /* aspiration: the vowel coming, breathed */
             if (N)
-                f1 = sp_f(nph, 0, h), f2 = sp_f(nph, 1, h), f3 = sp_f(nph, 2, h);
-            s->tah = 70 * 128, s->frate = 7000;      /* (2026-11-27: 175, a vowel's level: the plosives popped) */
+                f1 = N->f1, f2 = N->f2, f3 = N->f3;
+            s->tah = 175 * 128, s->frate = 7000;
         }
         break;
     default:
@@ -407,7 +341,7 @@ static void sp_targets(spk_t *s, const sq_t *e, int32_t prog)
 
 static void spk_reset(spk_t *s, const int16_t *p)
 {
-    s->qn = s->qi = 0, s->left = 0, s->nsent = 0, s->at = 0;
+    s->qn = s->qi = 0, s->left = 0, s->nsent = 0;
     s->txt = (uint8_t)clamp(p[P_E0], 0, LX_NTXT - 1);
     s->seed = (uint8_t)p[P_E7];
     s->rs = 0x9E3779B9u ^ ((uint32_t)(p[P_E7] + 1) * 2654435761u) ^ s->txt * 40503u;
@@ -427,7 +361,6 @@ static void spk_block(track_t *t)
     if (p[P_E0] != s->txt || p[P_E7] != s->seed || !s->rs)
         spk_reset(s, p);                             /* another text, another telling: from its beginning */
     s->sty = (uint8_t)clamp(p[P_E1], 0, ST_N_ - 1);
-    s->her = 1;                                      /* (hers, always) */
     s->wordmode = p[P_E2] == 0;
     for (i = 0; i < NVOICE; i++)
         gate |= t->v[i].active && t->v[i].gate;
@@ -439,9 +372,7 @@ static void spk_block(track_t *t)
         s->stop = 1;                                 /* let go: to the end of the word */
     rate = s->wordmode ? 256 : 128 + p[P_E2] * 2;    /* (64: as spoken; 127 twice as fast, 1 half) */
     while (s->run && s->left <= 0) {                 /* the next element */
-        if (s->at && s->qn)                          /* (the word it waited at: from its first sound) */
-            s->at = 0;
-        else if (s->qi + 1u >= s->qn || !s->qn) {
+        if (s->qi + 1u >= s->qn || !s->qn) {
             sp_sentence(s, p);
             if (!s->qn)
                 break;
@@ -450,7 +381,6 @@ static void spk_block(track_t *t)
         if ((s->q[s->qi].flg & XF_WORD) && s->stop && s->tot) {
             s->run = 0;                              /* (at a word's start: it waits there) */
             s->tot = 0;
-            s->at = 1;
             break;
         }
         s->tot = s->left = (int32_t)((uint32_t)s->q[s->qi].dur * 441u * 256u / 10u / (uint32_t)rate);
@@ -495,8 +425,8 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     uint32_t sty = s->sty, i, k, te, tp, rp, rn, inc, ph = w->ph, nz = w->nz;
     int32_t rasp = clamp(p[P_E4] + SPSTY[sty].rasp, 0, 160), brth = clamp(p[P_E5] + SPSTY[sty].brth, 0, 127);
     int32_t av = (int32_t)(((int64_t)s->cav * SPSTY[sty].av) >> 6), ah = s->cah, af = s->caf;
-    int32_t st16, ratio, f[5], b[5], oq, tilt, lp = w->lp, gv, gn, og, frc, fg1, fgb, fg2;
-    fres_t r[5], rf, rf2, rz, rp2;
+    int32_t st16, ratio, f[5], b[5], oq, tilt, lp = w->lp, gv, gn, og, frc;
+    fres_t r[5], rf;
     if (!s->run && !s->cav && !s->cah && !s->caf && av < 64 && ah < 64 && af < 64) {
         (void)out;
     }
@@ -504,15 +434,12 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     st16 = SPSTY[sty].pit * 16 + (s->cpit >> 8) + ((osc_sine(s->vph) * SPSTY[sty].vib) >> 15) + w->jit;
     inc = (uint32_t)(((uint64_t)m->inc * fmt_ratio(st16)) >> 16);
     /* the tract: SHIFT and the style's, F1 spread for SCREAM */
-    ratio = (int32_t)fmt_ratio((clamp(p[P_E3] - 4, -2, 8) + SPSTY[sty].sh) * 16);   /* (SHIFT 4 her own size; a
-                                                     * contralto at most below it: never a man's) */
+    ratio = (int32_t)fmt_ratio((p[P_E3] + SPSTY[sty].sh) * 16);
     for (k = 0; k < 3u; k++)
         f[k] = (int32_t)(((int64_t)s->cf[k] * ratio) >> 16);
     f[0] += (f[0] * SPSTY[sty].f1) >> 6;
-    f[3] = (int32_t)(((int64_t)((s->her ? 4100 : 3500) << 4) * ratio) >> 16);
-    f[4] = (int32_t)(((int64_t)((s->her ? 5000 : 4500) << 4) * ratio) >> 16);
-    b[0] = (s->her ? 80 : 70) << 4, b[1] = (s->her ? 100 : 90) << 4, b[2] = (s->her ? 170 : 150) << 4;
-    b[3] = 250 << 4, b[4] = 300 << 4;
+    f[3] = (int32_t)(((int64_t)(3500 << 4) * ratio) >> 16), f[4] = (int32_t)(((int64_t)(4500 << 4) * ratio) >> 16);
+    b[0] = 70 << 4, b[1] = 90 << 4, b[2] = 150 << 4, b[3] = 250 << 4, b[4] = 300 << 4;
     if (s->q[s->qi % SPK_Q].ph < LX_NPH && SPH[s->q[s->qi % SPK_Q].ph].cls == SP_NAS)
         b[0] = 140 << 4, b[1] = 200 << 4;           /* (a nasal: wide, damped) */
     if (sty == ST_SCREAM || sty == ST_GROWL)
@@ -521,33 +448,17 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
         f[k] = clamp(f[k], 120 * 16, 7400 * 16);
         fres_coef(&r[k], (uint32_t)f[k], (uint32_t)b[k]);
     }
-    fres_coef(&rf, (uint32_t)clamp((int32_t)(((int64_t)s->cff * 115 / 100 * (ratio + 65536) / 2) >> 16), 800 * 16,
-                                   7600 * 16),   /* (her frication higher: a shorter mouth) */
+    fres_coef(&rf, (uint32_t)clamp((int32_t)(((int64_t)s->cff * (ratio + 65536) / 2) >> 16), 800 * 16, 7600 * 16),
               (uint32_t)clamp(s->cfb, 300 * 16, 5000 * 16));
-    {   /* (the consonant sounding: its frication's shape, a nasal's zero) */
-        uint32_t cph = s->q[s->qi % SPK_Q].ph % LX_NPH;
-        const uint8_t *fx = FRX[cph];
-        int32_t tn = s->run && NASZ[cph] ? 32767 : 0;
-        fg1 = fx[0] || fx[1] ? fx[0] : 64, fgb = fx[1], fg2 = fx[2];
-        if (fg2)
-            fres_coef(&rf2, (uint32_t)clamp((int32_t)(fg2 * 100u * 16u * 115u / 100u), 800 * 16, 7600 * 16), 900u * 16u);
-        w->nas += (tn - w->nas) / 3;
-        if (w->nas < 300 && !tn)
-            w->nas = 0;
-        fres_coef(&rz, (uint32_t)((NASZ[cph] ? NASZ[cph] : 1500) * 16u * 110u / 100u), 16u);   /* (r ~1: the zeros) */
-        fres_coef(&rp2, (uint32_t)((NASZ[cph] ? NASZ[cph] : 1500) * 16u * 110u / 100u), 220u * 16u);   /* (its poles) */
-    }
     /* the source: open quotient and tilt from RASP (a pressed, rough voice), the breath */
-    oq = 54800 - rasp * 110 + (p[P_E3] > 4 ? (p[P_E3] - 4) * 700 : 0);   /* (her glottis: open longer; smaller,
-                                                     * breathier still) */
-    tilt = (s->her ? 8900 : 9500) + rasp * 30;      /* (bright enough for F2 F3: the words in them; hers softer,
-                                                     * 8300 before 2026-11-27's clearer) */
+    oq = 52000 - rasp * 110 + (p[P_E3] > 0 ? p[P_E3] * 700 : 0);   /* (a higher tract, a breathier glottis: hers) */
+    tilt = 9500 + rasp * 30;                         /* (bright enough for F2 F3: the words in them) */
     te = (uint32_t)oq << 16;
     tp = (te >> 8) * 166u;
     rp = (1u << 30) / ((tp >> 16) | 1u);
     rn = (1u << 30) / (((te - tp) >> 16) | 1u);
     gv = 32767 - brth * brth * 1;                    /* (the breath takes some of the voice) */
-    gn = brth * 120 + (ah >> 1) + (s->her ? 700 : 0);   /* (hers: a little breath always) */
+    gn = brth * 120 + (ah >> 1);
     og = 15000;
     frc = (af * SPSTY[sty].force) >> 6;
     for (i = 0; i < n; i++) {
@@ -566,8 +477,7 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
         nz ^= nz << 13, nz ^= nz >> 17, nz ^= nz << 5;
         nzs = (int32_t)(nz >> 16) - 32768;
         x = (int32_t)(((int64_t)e * av) >> 15) * gv >> 15;
-        x += (int32_t)(((int64_t)nzs * gn) >> 15) * (ph < te ? 4 : 1) / 4 * av / 32768;   /* breath with the voice:
-                                                     * puffed while the glottis is open (2026-11-27) */
+        x += (int32_t)(((int64_t)nzs * gn) >> 15) * (ph < te ? 1 : 1) * av / 32768;   /* breath with the voice */
         x += (int32_t)(((int64_t)nzs * ah) >> 16);  /* aspiration */
         if (sty == ST_WHISPER)                       /* (the voice's place breathed: every vowel a whisper) */
             x = (int32_t)(((int64_t)nzs * (s->cav + ah)) >> 15);
@@ -577,31 +487,12 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
             w->y[k][1] = w->y[k][0];
             w->y[k][0] = a = clamp(a, -(1 << 28), 1 << 28);
         }
-        if (w->nas) {                                /* (a nasal: its zero, the mouth closed behind it) */
-            int32_t zn = a - (int32_t)(((int64_t)rz.b * w->zx[0]) >> 30) + w->zx[1];   /* (zeros on the circle) */
-            zn += (int32_t)(((int64_t)rp2.b * w->zy[0] + (int64_t)rp2.c * w->zy[1]) >> 30);   /* (poles just inside:
-                                                     * a notch, its gain ~1 away from it) */
-            zn = clamp(zn, -(1 << 28), 1 << 28);
-            w->zy[1] = w->zy[0], w->zy[0] = zn;
-            w->zx[1] = w->zx[0], w->zx[0] = a;
-            a += (int32_t)(((int64_t)(zn - a) * w->nas) >> 15);
-        } else
-            w->zx[1] = w->zx[0], w->zx[0] = a, w->zy[1] = w->zy[0], w->zy[0] = a;
         fr = nzs - w->nprev;                         /* frication: first-difference noise, its resonator */
         w->nprev = nzs;
         fr = (int32_t)(((int64_t)fr * frc) >> 15);
-        {
-            int32_t fi = fr, f2r = 0;
-            fr = (int32_t)(((int64_t)rf.a * fr + (int64_t)rf.b * w->fy[0] + (int64_t)rf.c * w->fy[1] + (1 << 29)) >> 30);
-            w->fy[1] = w->fy[0];
-            w->fy[0] = fr = clamp(fr, -(1 << 26), 1 << 26);
-            if (fg2) {                               /* (a second resonance) */
-                f2r = (int32_t)(((int64_t)rf2.a * fi + (int64_t)rf2.b * w->gy[0] + (int64_t)rf2.c * w->gy[1] + (1 << 29)) >> 30);
-                w->gy[1] = w->gy[0];
-                w->gy[0] = f2r = clamp(f2r, -(1 << 26), 1 << 26);
-            }
-            fr = ((fr * fg1) >> 6) + ((fi * fgb) >> 8) + ((f2r * 40) >> 6);   /* (the flat part: raw, ~12 dB under) */
-        }
+        fr = (int32_t)(((int64_t)rf.a * fr + (int64_t)rf.b * w->fy[0] + (int64_t)rf.c * w->fy[1] + (1 << 29)) >> 30);
+        w->fy[1] = w->fy[0];
+        w->fy[0] = fr = clamp(fr, -(1 << 26), 1 << 26);
         /* the lips' radiation: + 6 dB an octave (a first difference over the cascade's output), F2 F3 heard */
         y = (int32_t)(((int64_t)a * og + (int64_t)(a - w->ya) * og * 9) >> 21) + (fr >> 3);   /* (frication ~10 dB
                                                      * under a vowel) */
@@ -665,7 +556,7 @@ static const engine_t ENG_SPEAK = {
         {"TEXT", F_ENUM, 0, LX_NTXT - 1, 0, N_TEXT6, 0},
         {"STYLE", F_ENUM, 0, ST_N_ - 1, 0, N_STYLE, 0},
         {"RATE", F_PCT, 0, 127, 64, 0, 0},
-        {"SHIFT", F_SEMI, -12, 12, 4, 0, 0},   /* (4: her own size) */
+        {"SHIFT", F_SEMI, -12, 12, 0, 0, 0},
         {"RASP", F_PCT, 0, 127, 0, 0, 0},
         {"BRTH", F_PCT, 0, 127, 8, 0, 0},
         {"MELOD", F_PCT, 0, 127, 64, 0, 0},

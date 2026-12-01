@@ -1307,10 +1307,9 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         {   /* ESPER (2026-11-25): a factory sound comes clean, its effects low (DIST, FOLD 20 %, CHORUS, DELAY 10 %,
              * REVERB 15 %): the player adds the rest. A user preset keeps its own (upreset.c) */
             static const uint8_t CAP[4] = {25, 13, 13, 19};
-            static const uint8_t CAPV[4] = {25, 6, 8, 10};   /* (VOICE, 2026-11-27: drier, the words clear) */
             for (i = 0; i < 4u; i++)
-                if (t->p[P_DIST + i] > (eng_idx(t->eng_req) == 13u ? CAPV : CAP)[i])
-                    t->p[P_DIST + i] = (eng_idx(t->eng_req) == 13u ? CAPV : CAP)[i];
+                if (t->p[P_DIST + i] > CAP[i])
+                    t->p[P_DIST + i] = CAP[i];
             if (t->p[P_ITYPE] > 25)
                 t->p[P_ITYPE] = 25;
         }
