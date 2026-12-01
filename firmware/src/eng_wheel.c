@@ -32,6 +32,16 @@
  * partials whose gain moved: percussion, rotary, knobs); the bar levels, the rotor and the
  * percussion run once per block. State: the per-track rotor and bar gains (drw_trk) and the
  * per-voice phases / gains (drw_vc) live here, indexed by part and voice; voice_t is unused. */
+/* PIPE (ESPER, 2026-12-01): REG past the sixteen drawbar settings picks a pipe registration, and the organ is a pipe
+ * organ: the ranks tuned apart a little (the beating of real pipes), each rank speaking in its own time (the low pipes
+ * slower), CHIFF (CLICK's knob: a breath of band-passed noise at the octave as a flue pipe speaks), WIND (PERC's: the
+ * wind sags as more pipes draw on it, the pitch with it, and wavers a little) and TREM (ROTR's: a tremulant, the
+ * wind's pulse, no rotors). The drawbar settings play as ever. */
+#ifndef DRW_PIPE
+#define DRW_PIPE BOARD_SMK37
+#endif
+#define DRW_NWHL 16u             /* the drawbar settings; then the pipe registrations */
+#define DRW_NREG (DRW_PIPE ? 24u : 16u)
 #define DRW_NP 9                 /* partials */
 #define DRW_FOLD 584366000u      /* ~6 kHz as a phase increment: partials above fold down an octave */
 #define DRW_XOVER 77915000u      /* ~800 Hz: below the low rotor, above the high rotor */
@@ -41,8 +51,9 @@ static const uint16_t DRW_LV[9] = {0, 2920, 4125, 5827, 8231, 11627, 16423, 2319
 
 /* the 16 registrations, one digit per bar: 16' 5 1/3' 8' 4' 2 2/3' 2' 1 3/5' 1 1/3' 1' */
 static const char *const N_DRW_REG[] = {"FLUTE", "MELLO", "HOLLW", "SMOOT", "3BAR", "BLUES", "GOSPL", "ROCK",
-                                        "TOPS", "CLARI", "REED", "STRNG", "CHAPL", "BRITE", "BASS", "FULL"};
-static const char DRW_REG[16][DRW_NP + 1] = {
+                                        "TOPS", "CLARI", "REED", "STRNG", "CHAPL", "BRITE", "BASS", "FULL",
+                                        "HYMN", "GREAT", "WOODS", "REEDS", "HUMAN", "DEEP", "BLAZE", "TUTTI"};
+static const char DRW_REG[24][DRW_NP + 1] = {
     "008000000", /* FLUTE  one soft flute */
     "008400000", /* MELLO  flute and octave */
     "800800000", /* HOLLW  sub and octave, hollow */
@@ -59,9 +70,26 @@ static const char DRW_REG[16][DRW_NP + 1] = {
     "008888000", /* BRITE  even bars, bright */
     "858000000", /* BASS   for the left hand */
     "888888888", /* FULL   everything */
+    /* PIPE (DRW_PIPE): the same footages as ranks of pipes */
+    "006500000", /* HYMN   soft principals 8' 4' */
+    "008605000", /* GREAT  the principal chorus 8' 4' 2' */
+    "008040200", /* WOODS  a stopped flute: the odd partials */
+    "008776543", /* REEDS  a trumpet's falling slope */
+    "005060403", /* HUMAN  vox humana, nasal and odd */
+    "806500000", /* DEEP   the pedal's 16' bourdon */
+    "668767565", /* BLAZE  the plenum, mixture drawn */
+    "888888888", /* TUTTI  every stop */
 };
+static int drw_pipe(const int16_t *p) { return DRW_PIPE && (uint32_t)p[P_E0] >= DRW_NWHL; }
+/* PIPE: each rank's tuning, Q16 of the increment (about -1.3 .. +1.2 cents), and how soon it speaks (a shift: the
+ * attack's tau in blocks of CTL, 2^n: 16' ~47 ms .. 1' ~6 ms) */
+static const int8_t DRW_DT[DRW_NP] = {31, -18, 0, 22, -27, 14, -35, 26, -12};
+static const uint8_t DRW_SPK[DRW_NP] = {6, 6, 5, 5, 4, 4, 4, 3, 3};
+static const param_desc_t DRW_D_WIND = {"WIND", F_INT, 0, 6, 0, 0, 0};
+static const param_desc_t DRW_D_CHIFF = {"CHIFF", F_PCT, 0, 127, 40, 0, 0};
 static const char *const N_DRW_PERC[] = {"OFF", "2ND", "3RD", "2SOFT", "3SOFT", "2SLOW", "3SLOW"};
 static const char *const N_DRW_ROTR[] = {"OFF", "SLOW", "FAST"};
+static const param_desc_t DRW_D_TREM = {"TREM", F_ENUM, 0, 2, 0, N_DRW_ROTR, 0};
 
 /* partial frequency / note frequency, as a shift-and-add of the note's increment; FOLD_LIM:
  * the note increment above which the partial would pass DRW_FOLD */
@@ -102,6 +130,9 @@ typedef struct {                 /* per part, once per block (wheel_block) */
     int32_t rwet;                /* rotary amount, Q15 (ramps on / off) */
     int32_t am[2];               /* this block's amplitude, Q15, per rotor */
     int32_t fm[2];               /* this block's pitch offset, Q16 of the increment, per rotor */
+    int32_t wsag, wfm;           /* PIPE: the wind's sag, its pitch (Q16 of the increment, both) */
+    uint32_t wph;                /* .. its waver's phase */
+    uint8_t pipe;                /* PIPE registration */
 } drw_trk_t;
 
 typedef struct {                 /* per voice */
@@ -111,6 +142,8 @@ typedef struct {                 /* per voice */
     int32_t clk;                 /* click envelope, Q15 */
     int32_t nz, hp;              /* click noise state, its high-pass state */
     uint8_t gate, init;
+    uint16_t sp[DRW_NP];         /* PIPE: each rank speaking, Q15 */
+    int32_t clp, cbp;            /* PIPE: the chiff's filter (low, band) */
 } drw_vc_t;
 
 static drw_trk_t drw_t[NPART];
@@ -121,7 +154,7 @@ static uint32_t drw_part(const track_t *t) { return (uint32_t)(t - trk) % NPART;
 /* the bar level 0..8 of partial k: the registration plus SUB / BODY / TOP */
 static int32_t drw_level(const int16_t *p, uint32_t k)
 {
-    int32_t d = DRW_REG[(uint32_t)p[P_E0] & 15u][k] - '0';
+    int32_t d = DRW_REG[(uint32_t)p[P_E0] % DRW_NREG][k] - '0';
     d += k < 2u ? p[P_E1] : k < 4u ? p[P_E2] : p[P_E3];
     return clamp(d, 0, 8);
 }
@@ -131,7 +164,7 @@ static void wheel_block(track_t *t)
 {
     drw_trk_t *T = &drw_t[drw_part(t)];
     const int16_t *p = t->p;
-    uint32_t k, perc = (uint32_t)p[P_E4] % 7u, rot = (uint32_t)p[P_E7] % 3u;
+    uint32_t k, pipe = (uint32_t)drw_pipe(p), perc = pipe ? 0u : (uint32_t)p[P_E4] % 7u, rot = (uint32_t)p[P_E7] % 3u;
     int32_t s = 0, lv[DRW_NP];
     uint32_t norm;
     for (k = 0; k < DRW_NP; k++) {
@@ -155,6 +188,28 @@ static void wheel_block(track_t *t)
     } else {
         T->dg = 0;
     }
+    T->pipe = (uint8_t)pipe;
+    if (pipe) {                                         /* PIPE: the wind and the tremulant, no rotors */
+        static const int32_t TREM[3] = {0, DRW_HZ(4.6), DRW_HZ(6.8)};
+        uint32_t held = 0, w = (uint32_t)clamp(p[P_E4], 0, 6);
+        int32_t c, tgt;
+        for (k = 0; k < NVOICE; k++)
+            held += t->v[k].active && t->v[k].gate && t->v[k].stage != 4u;
+        tgt = -(int32_t)(held > 1u ? held - 1u : 0u) * (int32_t)w * 20;   /* ~0.5 cent a pipe more, a step of WIND */
+        if (tgt < -(int32_t)w * 100)
+            tgt = -(int32_t)w * 100;      /* (at most ~2.6 cents a step: WIND 6 ~16) */
+        T->wsag += (tgt - T->wsag) >> 6;                /* (~50 ms) */
+        T->wph += (uint32_t)DRW_HZ(0.37);
+        T->wfm = T->wsag + ((sine_i(T->wph) + (sine_i(T->wph * 3u + 0x2000000u) >> 1)) * (int32_t)w * 9 >> 15);
+        T->rsp[0] += (TREM[rot] - T->rsp[0]) >> 6;
+        T->rph[0] += (uint32_t)T->rsp[0];
+        c = sine_i(T->rph[0] + 0x40000000u);
+        T->rwet += ((rot ? 32767 : 0) - T->rwet) >> 5;
+        T->am[0] = T->am[1] = 32767 - mulq15(T->rwet, mulq15(6500, (32767 - c) >> 1));   /* the pulse: ~-3.5 dB */
+        T->fm[0] = T->fm[1] = mulq15(T->rwet, (sine_i(T->rph[0]) * 14) >> 15);        /* .. and ~0.4 cent */
+        return;
+    }
+    T->wfm = 0;
     /* rotors: each speed eases to its target (high rotor tau ~0.37 s, low ~1.5 s) */
     for (k = 0; k < 2u; k++) {
         int32_t sp, c, sn, dep;
@@ -191,6 +246,9 @@ static void wheel_note_on(track_t *t, voice_t *v)
     V->clk = 32767;
     V->hp = 0;
     V->gate = 1;
+    if (drw_pipe(t->p))                                 /* PIPE: the ranks speak from silence; the chiff anew */
+        for (k = 0, V->clp = V->cbp = 0; k < DRW_NP; k++)
+            V->sp[k] = 0;
 }
 
 static void wheel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
@@ -214,7 +272,12 @@ static void wheel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         inc = drw_ratio(k, x);
         r = inc < DRW_XOVER;                            /* 1: the low rotor */
         g1 = mulq15(g1, T->am[r]);
-        inc += (uint32_t)((int32_t)(inc >> 16) * T->fm[r]);
+        if (T->pipe) {                                  /* PIPE: the rank's own tuning, the wind; it speaks */
+            V->sp[k] = (uint16_t)(V->sp[k] + ((32767 - V->sp[k]) >> DRW_SPK[k]));
+            g1 = mulq15(g1, V->sp[k]);
+            inc += (uint32_t)((int32_t)(inc >> 16) * (T->fm[r] + T->wfm + DRW_DT[k]));
+        } else
+            inc += (uint32_t)((int32_t)(inc >> 16) * T->fm[r]);
         V->gp[k] = g1;
         if (!g0 && !g1) {
             V->ph[k] = ph + inc * n;
@@ -236,6 +299,30 @@ static void wheel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         V->ph[k] = ph;
     }
     V->perc = perc1;
+    if (T->pipe) {                                      /* PIPE: the chiff, noise through a band-pass at the octave */
+        int32_t c0 = mulq15(V->clk, T->clk);
+        if (!v->gate)
+            V->gate = 0;
+        if (c0 > 16) {
+            int32_t nst = V->nz, lp = V->clp, bp = V->cbp, c1, dc;
+            int32_t f = (int32_t)(m->inc / 10430u);     /* 2 pi (2 f0) / FS, Q15 */
+            if (f > 24000)
+                f = 24000;
+            V->clk = (V->clk * 31) >> 5;                /* tau ~25 ms */
+            c1 = mulq15(V->clk, T->clk);
+            dc = c1 - c0;
+            c0 <<= 5;
+            for (i = 0; i < n; i++) {
+                int32_t z = (int32_t)(noise32(&nst) >> 17) - 16384, hi;
+                lp += (f * bp) >> 15;
+                hi = z - lp - ((12000 * bp) >> 15);  /* (Q ~2.7: a breath, not a whistle) */
+                bp += (f * hi) >> 15;
+                c0 += dc;
+                acc[i] += (bp * (c0 >> 5)) >> 12;
+            }
+            V->nz = nst, V->clp = lp, V->cbp = bp;
+        }
+    } else {
     /* key click: high-passed noise, at the key contact and (half) at the release */
     if (V->gate && !v->gate) {
         V->gate = 0;
@@ -256,6 +343,7 @@ static void wheel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         }
         V->nz = nst;
         V->hp = hp;
+    }
     }
     if (T->dg) {                                        /* overdrive */
         int32_t dg = T->dg, dcomp = T->dcomp;
@@ -284,14 +372,28 @@ static const preset_t WHEEL_PRESETS[] = {
      * leads, pads that move, bones and bells, the fold (P_ITYPE ..) and the LFO in them (XP) */
     {"VESPERS", {12, 2, 0, -3, 0, 5, 15, 1}, {40, 64, 127, 90}, 0, 0, FX(0, 40, 10, 110)},
     {"MALEFIC", {7, 0, 0, 0, 0, 70, 110, 2}, {0, 64, 127, 40}, 0, 0, FX(60, 0, 10, 40), XP(P_ITYPE, 40)},
+    /* ESPER (2026-12-01): PIPE (REG 16..: DRW_PIPE), {REG, SUB, BODY, TOP, WIND, CHIFF, DRIVE, TREM} */
+    {"BASILICA", {17, 0, 0, 0, 2, 50, 0, 0}, {10, 64, 127, 70}, 0, 0, FX(0, 0, 0, 120), PAT(5)},
+    {"REQUIEM", {16, 2, 0, -2, 3, 30, 0, 1}, {40, 64, 127, 90}, 0, 0, FX(0, 0, 10, 115), PAT(5)},
+    {"VOX HUMANA", {20, 0, 0, 0, 2, 20, 0, 1}, {20, 64, 127, 60}, 0, 0, FX(0, 0, 0, 100), PAT(6)},
+    {"TOCCATA", {22, 0, 0, 0, 4, 70, 0, 0}, {0, 64, 127, 45}, 0, 0, FX(0, 0, 15, 110), PAT(4)},
+    {"WOOD FLUTE", {18, 0, 0, 0, 1, 90, 0, 0}, {0, 64, 127, 40}, 0, 1, FX(0, 10, 20, 90), PAT(4)},
+    {"BOMBARDE", {19, 3, 0, 0, 5, 40, 40, 0}, {0, 64, 127, 50}, 0, 0, FX(25, 0, 0, 100), PAT(5)},
 #endif
 };
+
+static const param_desc_t *wheel_desc(const track_t *t, uint32_t k)   /* PIPE: PERC CLICK ROTR are WIND CHIFF TREM */
+{
+    if (!drw_pipe(t->p))
+        return 0;
+    return k == 4u ? &DRW_D_WIND : k == 5u ? &DRW_D_CHIFF : k == 7u ? &DRW_D_TREM : 0;
+}
 
 static const engine_t ENG_WHEEL = {
     .name = "WHEEL",
     .page_title = {"BARS", "TONE"},
     .edit = {
-        {"REG", F_ENUM, 0, 15, 4, N_DRW_REG, 0},
+        {"REG", F_ENUM, 0, DRW_NREG - 1u, 4, N_DRW_REG, 0},
         {"SUB", F_INT, -8, 8, 0, 0, 0},
         {"BODY", F_INT, -8, 8, 0, 0, 0},
         {"TOP", F_INT, -8, 8, 0, 0, 0},
@@ -306,4 +408,5 @@ static const engine_t ENG_WHEEL = {
     .render = wheel_render,
     .knob = {P_E0, P_E4, P_E6, P_E7},
     .block = wheel_block,
+    .desc = wheel_desc,
 };

@@ -1449,6 +1449,69 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         result("WHEELS kept with a project: saved beside it, back on load (from the flash too), after a rename, with the "
                "autosave; a project put there another way gets none", ok, ok ? 0 : why);
     }
+    {   /* (2026-12-01) WHEEL's PIPE registrations: REG past the drawbars turns it to pipes (PERC CLICK ROTR read WIND
+         * CHIFF TREM); the ranks speak in their own time; the chiff a breath at the start, gone after; WIND sags with
+         * every pipe drawn; the drawbars as before (no wind, rotors) */
+        track_t *t = &trk[0];
+        static int16_t p0[P_COUNT];
+        uint32_t eng0 = t->eng_req, pre0 = t->preset, ok = 1, i, vi;
+        int32_t sag1, sag6;
+        double e0 = 0, e1 = 0;
+        char why[200] = "";
+        const param_desc_t *d4, *d5, *d7;
+        memcpy(p0, t->p, sizeof p0);
+        song.sel = 0;
+        set_engine_of(t, 7), run_ms(100);
+        for (i = 0; i < ENG_WHEEL.npresets && strcmp(ENG_WHEEL.presets[i].name, "BASILICA"); i++)
+            ;
+        apply_preset_to(t, i), run_ms(200);
+        d4 = ENG_WHEEL.desc(t, 4), d5 = ENG_WHEEL.desc(t, 5), d7 = ENG_WHEEL.desc(t, 7);
+        if (!d4 || !d5 || !d7 || strcmp(d4->label, "WIND") || strcmp(d5->label, "CHIFF") || strcmp(d7->label, "TREM"))
+            ok = 0, snprintf(why, sizeof why, "BASILICA (%u): the knobs not WIND CHIFF TREM", i);
+        t->p[P_E4] = 6, t->p[P_E5] = 127, run_ms(30);
+        trk_note_on(t, 60, 100);
+        for (i = 0; i < 40u; i++) {                      /* the first ~30 ms: the chiff; then the pipe alone */
+            web_render(32);
+            for (uint32_t j = 0; j < 32u; j++)
+                e0 += (double)out_l[j] * out_l[j];
+        }
+        for (vi = 0; vi < NVOICE && !t->v[vi].active; vi++)
+            ;
+        vi %= NVOICE;
+        if (ok && !(drw_v[0][vi].sp[8] > drw_v[0][vi].sp[0]))
+            ok = 0, snprintf(why, sizeof why, "the high rank not speaking before the low (%u, %u)", drw_v[0][vi].sp[8],
+                             drw_v[0][vi].sp[0]);
+        run_ms(400);
+        sag1 = drw_t[0].wsag;
+        {
+            uint32_t c0 = (uint32_t)drw_v[0][vi].clk;
+            if (ok && c0 > 200u)
+                ok = 0, snprintf(why, sizeof why, "the chiff still going after 0.4 s (%u)", c0);
+        }
+        for (i = 0; i < 5u; i++)
+            trk_note_on(t, 64 + i * 3u, 100);
+        run_ms(500);
+        sag6 = drw_t[0].wsag;
+        for (i = 0; i < 40u; i++) {
+            web_render(32);
+            for (uint32_t j = 0; j < 32u; j++)
+                e1 += (double)out_l[j] * out_l[j];
+        }
+        if (ok && !(sag1 == 0 && sag6 < -500))
+            ok = 0, snprintf(why, sizeof why, "WIND 6: one pipe %d, six %d (the sag)", sag1, sag6);
+        for (i = 0; i < 5u; i++)
+            trk_note_off(t, 64 + i * 3u);
+        trk_note_off(t, 60), run_ms(400);
+        t->p[P_E0] = 15, t->p[P_E4] = 1, run_ms(60);     /* FULL: the drawbars, PERC 2ND */
+        if (ok && (ENG_WHEEL.desc(t, 4) || drw_t[0].pipe || drw_t[0].wfm))
+            ok = 0, snprintf(why, sizeof why, "back on the drawbars: still pipes");
+        printf("info  PIPE: chiff energy at the start %.3g, a chord's 30 ms %.3g; wind sag one %d, six %d\n", e0, e1,
+               sag1, sag6);
+        set_engine_of(t, eng0), run_ms(60);
+        apply_preset_to(t, pre0), memcpy(t->p, p0, sizeof p0), run_ms(60);
+        result("WHEEL PIPE: REG past the drawbars is pipes (WIND CHIFF TREM); ranks speak in turn; the chiff a breath; "
+               "WIND sags with the pipes drawn; the drawbars as before", ok, ok ? 0 : why);
+    }
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */
         static project_t q, r;
         static project_store_t st;
