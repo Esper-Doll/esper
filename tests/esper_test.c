@@ -1385,6 +1385,70 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         result("CRANK (a GURDY): TUNE legato in the drone's key; BUZZ strokes, SWELL's push, DRONE's cut as it plays; KEY "
                "turns the drone", ok, ok ? 0 : why);
     }
+    {   /* (2026-12-01) the WHEELs kept with a project (storage.c OBJ_XTRA0..): saved beside it, back on load (from the
+         * flash too, the RAM copy gone: a power-off), after a rename and with the autosave; a project put in the slot
+         * another way (the editor) finds none: every track on QUILL */
+        track_t *t = &trk[0];
+        eu_t *e;
+        static eu_t want[NTRK];
+        static step_t keep[NSTEP], bk0[NSTEP], wst[NSTEP];
+        uint8_t ww[NTRK];
+        uint32_t ok = 1, k, len0 = (uint32_t)t->p[P_SLEN], sig;
+        char why[200] = "";
+        if (song.playing)
+            seq_stop(), run_ms(200);
+        memcpy(keep, t->step, sizeof keep);
+        song.sel = 0, esq_wheel[0] = 1, esq_wheel[2] = 1;
+        e = eu_of(t), eu_reset(e), e = eu_of(t);
+        e->hits[0] = 5, e->steps[0] = 16, e->vary = 40;
+        eu_write(t), run_ms(60);
+        e->bank[(e->kind + 1u) % EU_NKIND].prog = 3;     /* (another kind's bank: kept too) */
+        memcpy(want, eu, sizeof want), memcpy(ww, esq_wheel, sizeof ww);
+        memcpy(bk0, eu_bk[0], sizeof bk0), memcpy(wst, t->step, sizeof wst);
+#define WH_SAME() (!memcmp(want, eu, sizeof want) && !memcmp(ww, esq_wheel, sizeof ww) && \
+                   !memcmp(bk0, eu_bk[0], sizeof bk0) && !memcmp(wst, t->step, sizeof wst))
+#define WH_GONE() (memset(eu, 0, sizeof eu), memset(esq_wheel, 0, sizeof esq_wheel), memset(eu_bk, 0, sizeof eu_bk))
+        if (!e->on)
+            ok = 0, snprintf(why, sizeof why, "the wheel did not take track 1");
+        if (ok && project_save_as(3, "WHEELS"))
+            ok = 0, snprintf(why, sizeof why, "save refused");
+        WH_GONE(), memset(proj_slot[3].raw, 0, sizeof proj_slot[3].raw);   /* (a power-off: from the flash) */
+        project_load(3), run_ms(60);
+        if (ok && !WH_SAME())
+            ok = 0, snprintf(why, sizeof why, "loaded: wheel %u%u%u%u, on %u, hits %u, bank prog %u", esq_wheel[0],
+                             esq_wheel[1], esq_wheel[2], esq_wheel[3], eu[0].on, eu[0].hits[0],
+                             eu[0].bank[(eu[0].kind + 1u) % EU_NKIND].prog);
+        if (ok && project_rename(3, "WHEEL2"))
+            ok = 0, snprintf(why, sizeof why, "rename refused");
+        WH_GONE(), memset(proj_slot[3].raw, 0, sizeof proj_slot[3].raw);
+        project_load(3), run_ms(60);
+        if (ok && !WH_SAME())
+            ok = 0, snprintf(why, sizeof why, "after the rename: wheel %u, on %u", esq_wheel[0], eu[0].on);
+        if (ok && project_save_as(2, "OTHER"))           /* slot 2's wheels keyed to OTHER ... */
+            ok = 0, snprintf(why, sizeof why, "save 2 refused");
+        st_save(OBJ_PROJECT0 + 2u, &proj_slot[3], sizeof proj_slot[3]);   /* .. then WHEEL2 put there (the editor) */
+        memcpy(&proj_slot[2], &proj_slot[3], sizeof proj_slot[2]);
+        project_load(2), run_ms(60);
+        for (k = 0; ok && k < NTRK; k++)
+            if (esq_wheel[k] || eu[k].on)
+                ok = 0, snprintf(why, sizeof why, "another project's wheels taken: track %u", k + 1u);
+        project_load(3), run_ms(60);                     /* the autosave: written idle, back at power-on */
+        sig = autosave_sig();
+        as.seen = sig, as.wrote = 0, as.poll = 0, as.t = fm1_ms - AS_IDLE_MS - 1u;
+        autosave_poll();
+        if (ok && (as.err || as.saved != sig))
+            ok = 0, snprintf(why, sizeof why, "the autosave was not written (err %u)", as.err);
+        WH_GONE();
+        if (ok && (!autosave_boot(1) || !WH_SAME()))
+            ok = 0, snprintf(why, sizeof why, "autosave: wheel %u, on %u", esq_wheel[0], eu[0].on);
+#undef WH_SAME
+#undef WH_GONE
+        esq_wheel[0] = esq_wheel[2] = 0, eu_reset(&eu[0]), eu_reset(&eu[2]);
+        memcpy(t->step, keep, sizeof keep), t->p[P_SLEN] = (int16_t)len0;
+        go_home(), run_ms(60);
+        result("WHEELS kept with a project: saved beside it, back on load (from the flash too), after a rename, with the "
+               "autosave; a project put there another way gets none", ok, ok ? 0 : why);
+    }
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */
         static project_t q, r;
         static project_store_t st;

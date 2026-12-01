@@ -29,7 +29,13 @@
  * The FM6 voice bank (1.4.1, fm6_vbank.c): 0xE7000, the sector above the autosave, with a commit record of the same
  * kind (type OBJ_FM6VB, not an st_load object); a new bank is first staged in the autosave's older copy (fm6_vbank.c). */
 enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK = OBJ_UPRESET0 + 2, OBJ_UPFM6,
-       OBJ_AUTOSAVE, OBJ_COUNT };
+       OBJ_AUTOSAVE,
+#if ESPER
+       OBJ_XTRA0,                              /* ESPER (2026-12-01): each project slot's companion (0..3), the autosave's
+                                                * (4): what the project has no room for (the WHEELs, esper_gen.c eu_blob) */
+       OBJ_XTRA_LAST = OBJ_XTRA0 + 4,
+#endif
+       OBJ_COUNT };
 #define OBJ_FM6VB 32u                          /* the voice bank's commit records (fm6_vbank.c; >= OBJ_COUNT: st_load
                                                 * never takes one, no object here takes its sectors) */
 
@@ -66,18 +72,29 @@ static uint32_t st_crc32(const void *p, uint32_t n) { return ~st_crc32_add(0xFFF
  * A/B neighbours: projects 0x9D000..0xA4FFF, user preset banks 0xA5000..0xA8FFF, autosave 0xA9000 /
  * 0xAA000, the user presets' FM6 patches (OBJ_UPFM6, the pair of the retired OBJ_FM6BANK) 0xAB000 / 0xAC000,
  * settings 0xAD000 / 0xAE000; the store owner tag 0xAF000 (st_owner_check), the FM6 voice bank 0xB0000
- * (fm6_vbank.c FVB_HOME); 0xB1000..0xBAFFF spare. Never near BTIF / USRTRIM (0xC0000..0xC1FFF) or key_mac
+ * (fm6_vbank.c FVB_HOME); ESPER's project companions (OBJ_XTRA0.., 2026-12-01) A/B 0xB1000..0xBAFFF, the last of
+ * FL_DATA. Never near BTIF / USRTRIM (0xC0000..0xC1FFF) or key_mac
  * (0xFF000). The same places as the other ported Felucca-family firmwares use, so the owner tag sits at the
  * same offset in all of them. */
 #define ST_SMK_BASE 0x9D000u
 #define ST_SMK_PAIRS 9u
 #define ST_SMK_SECTORS (2u * ST_SMK_PAIRS)
 #define ST_SMK_VBANK 0xB0000u                  /* the FM6 voice bank (fm6_vbank.c), one sector */
-_Static_assert(OBJ_COUNT == 10u && OBJ_UPFM6 == OBJ_FM6BANK + 1u, "SMK store: a new object needs a place");
+#if ESPER
+#define ST_SMK_XTRA 0xB1000u                   /* ESPER: the five companions, A/B neighbours */
+#define ST_SMK_NXTRA (OBJ_XTRA_LAST + 1u - OBJ_XTRA0)
+_Static_assert(ST_SMK_XTRA == ST_SMK_VBANK + ST_SECTOR && ST_SMK_XTRA + 2u * ST_SMK_NXTRA * ST_SECTOR <= 0xBB000u,
+               "SMK store: the companions above the voice bank, inside FL_DATA");
+#endif
+_Static_assert(OBJ_COUNT == (ESPER ? 15u : 10u) && OBJ_UPFM6 == OBJ_FM6BANK + 1u, "SMK store: a new object needs a place");
 _Static_assert(ST_SMK_BASE + ST_SMK_SECTORS * ST_SECTOR == 0xAF000u, "SMK store: the objects end at the owner tag");
 _Static_assert(ST_SMK_VBANK >= 0xAF000u + ST_SECTOR && ST_SMK_VBANK + ST_SECTOR <= 0xBB000u, "SMK store: past FL_DATA");
 static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy A (0) / B (1) */
 {
+#if ESPER
+    if (obj >= OBJ_XTRA0 && obj <= OBJ_XTRA_LAST)
+        return ST_SMK_XTRA + ((obj - OBJ_XTRA0) * 2u + (copy & 1u)) * ST_SECTOR;
+#endif
     static const uint8_t ORDER[OBJ_COUNT] = {
         [OBJ_PROJECT0] = 0, [OBJ_PROJECT0 + 1] = 1, [OBJ_PROJECT0 + 2] = 2, [OBJ_PROJECT0 + 3] = 3,
         [OBJ_UPRESET0] = 4, [OBJ_UPRESET0 + 1] = 5, [OBJ_AUTOSAVE] = 6, [OBJ_FM6BANK] = 7, [OBJ_UPFM6] = 7,
@@ -91,8 +108,8 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
  * (FELUCCA_DATA_FAMILY, build.py; the SMK build: GHOULBX, not Felucca's FELUCCA: GHOULBOX keeps some
  * settings in other bytes). Ours: load as ever. None (erased): data written before the
  * tag existed, kept only with FELUCCA_DATA_UNTAGGED_OK (0 here: the SMK build never had untagged data, so an erased tag
- * with objects present is another firmware's). Another family's: clear the objects (0x9D000..0xAEFFF) and the FM6
- * voice bank (0xB0000) and take the store. User samples (FL_SMP) validate themselves. Calibration, BT pairing and
+ * with objects present is another firmware's). Another family's: clear the objects (0x9D000..0xAEFFF), the FM6
+ * voice bank (0xB0000) and ESPER's companions (0xB1000..0xBAFFF) and take the store. User samples (FL_SMP) validate themselves. Calibration, BT pairing and
  * key_mac are outside FL_DATA: never touched. Called first in persist_boot (project.c), before any store read. */
 #ifndef FELUCCA_DATA_FAMILY
 #define FELUCCA_DATA_FAMILY "GHOULBX"
@@ -123,6 +140,10 @@ static void st_owner_check(void)
         for (s = 0; s < ST_SMK_SECTORS; s++)
             st_erase(ST_SMK_BASE + s * ST_SECTOR);
         st_erase(ST_SMK_VBANK);
+#if ESPER
+        for (s = 0; s < 2u * ST_SMK_NXTRA; s++)        /* (ESPER's companions) */
+            st_erase(ST_SMK_XTRA + s * ST_SECTOR);
+#endif
         st_owner_cleared = 1;
     }
     st_erase(ST_OWNER_OFF);
@@ -130,8 +151,21 @@ static void st_owner_check(void)
 }
 #else
 static void st_owner_check(void) {}
+#if ESPER
+/* ESPER on the FM-1 (2026-12-01): the project companions (OBJ_XTRA0..) have no free sectors of their own here, so
+ * they take the last ten of user sample slot 3 (0xC8000..0xDBFFF, eng_sample.c): ESPER plays no samples and never
+ * writes that slot (SMP_USER_HAS); a GHOULBOX sample found there is let go (project.c proj_xtra_save) */
+#define ST_FM1_USR3 0xC8000u
+#define ST_FM1_XTRA 0xD2000u
+_Static_assert(ST_FM1_XTRA + 2u * (OBJ_XTRA_LAST + 1u - OBJ_XTRA0) * ST_SECTOR == 0xDC000u && ST_FM1_XTRA > ST_FM1_USR3,
+               "FM-1: the companions end where the user presets begin, inside user sample slot 3");
+#endif
 static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy A (0) / B (1) */
 {
+#if ESPER
+    if (obj >= OBJ_XTRA0 && obj <= OBJ_XTRA_LAST)
+        return ST_FM1_XTRA + ((obj - OBJ_XTRA0) * 2u + (copy & 1u)) * ST_SECTOR;
+#endif
     if (obj == OBJ_SETTINGS)
         return 0xFC000u + copy * ST_SECTOR;
     if (obj == OBJ_FM6BANK || obj == OBJ_UPFM6)          /* (the same pair: see the flash map) */

@@ -1001,6 +1001,60 @@ static void proj_fetch(uint32_t slot)
 }
 #endif
 
+#if ESPER
+/* ESPER (2026-12-01): the WHEELs beside a project (esper_gen.c eu_blob), in its companion object (storage.c OBJ_XTRA0
+ * + the slot; the autosave's: + 4), keyed to the project's stored bytes as written (proj_wire) and as read back
+ * (proj_slot, the autosave's proj_wire). proj_wire carries the wheels too: free once the project is written */
+#define PROJ_XAUTO 4u
+#if !FELUCCA_FLASH                                       /* (no store, a host build: every load on QUILL) */
+static uint32_t proj_key(const project_store_t *s) { (void)s; return 0; }
+static int proj_xtra_save(uint32_t x, uint32_t key) { (void)x, (void)key; return 0; }
+static void proj_xtra_load(uint32_t x, uint32_t key) { (void)x, (void)key; eu_unblob(0, -1, 0); }
+static void proj_xtra_rekey(uint32_t x, uint32_t from, uint32_t to) { (void)x, (void)from, (void)to; }
+#else
+static uint32_t proj_key(const project_store_t *s) { return st_crc32(s, sizeof *s) | 1u; }
+_Static_assert(EUW_MAX <= sizeof(project_store_t) && EUW_MAX <= ST_PAYLOAD_MAX, "ESPER: the wheels fit a companion");
+static int proj_xtra_save(uint32_t x, uint32_t key)
+{
+#if FELUCCA_FLASH
+    if (flash_ok) {
+#if !BOARD_SMK37
+        uint32_t m = 0;                                 /* (the FM-1: the companions are user sample slot 3's tail; a */
+        if (!st_read(ST_FM1_USR3, &m, sizeof m) && m == 0x504D5346u)   /* GHOULBOX sample there ("FSMP", eng_sample.c) */
+            st_erase(ST_FM1_USR3);                      /* is let go whole: its header erased, the slot reads empty) */
+#endif
+        proj_wire_gen++;
+        return st_save(OBJ_XTRA0 + x, &proj_wire, eu_blob((uint8_t *)&proj_wire, key)) != 0;
+    }
+#endif
+    (void)x, (void)key;
+    return 0;
+}
+static int proj_xtra_read(uint32_t x)                   /* the companion -> proj_wire: its length, -1 none */
+{
+#if FELUCCA_FLASH
+    if (flash_ok) {
+        proj_wire_gen++;
+        return st_load(OBJ_XTRA0 + x, &proj_wire, sizeof proj_wire);
+    }
+#endif
+    (void)x;
+    return -1;
+}
+static void proj_xtra_load(uint32_t x, uint32_t key) { int n = proj_xtra_read(x); eu_unblob((const uint8_t *)&proj_wire, n, key); }
+static void proj_xtra_rekey(uint32_t x, uint32_t from, uint32_t to)   /* (renamed: the wheels follow) */
+{
+    int n = proj_xtra_read(x);
+    if (n > 0 && eu_blob_key((const uint8_t *)&proj_wire, (uint32_t)n) == from) {
+        eu_blob_rekey((uint8_t *)&proj_wire, to);
+#if FELUCCA_FLASH
+        st_save(OBJ_XTRA0 + x, &proj_wire, (uint32_t)n);
+#endif
+    }
+}
+#endif /* FELUCCA_FLASH */
+#endif
+
 static void project_capture(project_t *p)
 {
     uint32_t i;
@@ -1063,6 +1117,12 @@ static int project_save_as(uint32_t slot, const char *name)
         proj_name_get(proj_name, (const uint8_t *)p->name);
         proj_cur = (uint8_t)(slot & 3u);
         pat_from_set((slot & 3u) + 1u);
+#if ESPER
+        if (proj_xtra_save(slot & 3u, proj_key(&proj_slot[slot & 3u]))) {   /* ESPER: the WHEELs beside it */
+            ui_message("WHEELS NOT SAVED");
+            return 2;
+        }
+#endif
         ui_message("SAVED");
         return 0;
     }
@@ -1153,7 +1213,15 @@ static int project_rename(uint32_t slot, const char *name)
         return 2;
     }
 #endif
+#if ESPER
+    {   /* ESPER: the WHEELs keyed to the new bytes */
+        uint32_t from = proj_key(&proj_slot[slot & 3u]);
+        memcpy(&proj_slot[slot & 3u], &proj_wire, sizeof proj_wire);
+        proj_xtra_rekey(slot & 3u, from, proj_key(&proj_slot[slot & 3u]));
+    }
+#else
     memcpy(&proj_slot[slot & 3u], &proj_wire, sizeof proj_wire);
+#endif
     if (proj_cur == (slot & 3u))
         proj_name_get(proj_name, (const uint8_t *)p->name);
 #if FELUCCA_FLASH
@@ -1272,6 +1340,7 @@ static void project_load(uint32_t slot)
         pat_from_set((slot & 3u) + 1u);
 #if ESPER
         esper_mod = 0;                                  /* (ESPER: the project's sounds, as saved) */
+        proj_xtra_load(slot & 3u, proj_key(&proj_slot[slot & 3u]));   /* (.. and its WHEELs; none: QUILL) */
 #endif
     }
 }
@@ -1466,6 +1535,9 @@ static uint32_t autosave_sig(void)
             h = as_mix(h, &song.g[i], sizeof song.g[i]);
     h = as_mix(h, &motion, sizeof motion);
     h = as_mix(h, &chain_config, sizeof chain_config);
+#if ESPER
+    h = eu_blob_sig(h, as_mix);                         /* ESPER: the WHEELs (the autosave's companion) */
+#endif
     return as_mix(h, proj_name, sizeof proj_name);
 }
 
@@ -1506,6 +1578,10 @@ static void autosave_poll(void)
     project_capture(&proj_scratch);
     proj_wire_gen++;
     as.err = !proj_pack(&proj_wire, &proj_scratch) || st_save(OBJ_AUTOSAVE, &proj_wire, sizeof proj_wire) != 0;
+#if ESPER
+    if (!as.err)                                        /* ESPER: the WHEELs beside it */
+        as.err = proj_xtra_save(PROJ_XAUTO, proj_key(&proj_wire));
+#endif
     if (!as.err) {
         as.saved = sig;
         as.writes++;
@@ -1525,8 +1601,14 @@ static int autosave_boot(int allowed)
         proj_wire_gen++;
         n = st_load(OBJ_AUTOSAVE, &proj_wire, sizeof proj_wire);
         if (n > 0 && proj_import(&proj_scratch, &proj_wire, n)) {
+#if ESPER
+            uint32_t key = proj_key(&proj_wire);        /* (ESPER: its WHEELs' key, before proj_wire is reused) */
+#endif
             proj_bound(&proj_scratch);
             if (!project_restore_runtime(&proj_scratch)) {
+#if ESPER
+                proj_xtra_load(PROJ_XAUTO, key);
+#endif
                 ui_message("RESTORED");
                 rc = 1;
             }
