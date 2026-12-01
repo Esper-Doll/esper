@@ -1478,13 +1478,13 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         for (vi = 0; vi < NVOICE && !t->v[vi].active; vi++)
             ;
         vi %= NVOICE;
-        if (ok && !(drw_v[0][vi].sp[8] > drw_v[0][vi].sp[0]))
-            ok = 0, snprintf(why, sizeof why, "the high rank not speaking before the low (%u, %u)", drw_v[0][vi].sp[8],
-                             drw_v[0][vi].sp[0]);
+        if (ok && !(drw_vc(t, vi)[0].sp[8] > drw_vc(t, vi)[0].sp[0]))
+            ok = 0, snprintf(why, sizeof why, "the high rank not speaking before the low (%u, %u)", drw_vc(t, vi)[0].sp[8],
+                             drw_vc(t, vi)[0].sp[0]);
         run_ms(400);
         sag1 = drw_t[0].wsag;
         {
-            uint32_t c0 = (uint32_t)drw_v[0][vi].clk;
+            uint32_t c0 = (uint32_t)drw_vc(t, vi)[0].clk;
             if (ok && c0 > 200u)
                 ok = 0, snprintf(why, sizeof why, "the chiff still going after 0.4 s (%u)", c0);
         }

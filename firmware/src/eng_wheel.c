@@ -30,8 +30,8 @@
  * Envelope: an organ gate (the presets set A 0, S 127, a short R); the track ADSR still applies.
  * Cost: per sample and partial one table lookup and a multiply-add (a gain ramp only for the
  * partials whose gain moved: percussion, rotary, knobs); the bar levels, the rotor and the
- * percussion run once per block. State: the per-track rotor and bar gains (drw_trk) and the
- * per-voice phases / gains (drw_vc) live here, indexed by part and voice; voice_t is unused. */
+ * percussion run once per block. State: the per-track rotor and bar gains (drw_trk) live here, the per-voice
+ * phases / gains (drw_vc) in the part's engine memory (engines.c eng_mem); voice_t is unused. */
 /* PIPE (ESPER, 2026-12-01): REG past the sixteen drawbar settings picks a pipe registration, and the organ is a pipe
  * organ: the ranks tuned apart a little (the beating of real pipes), each rank speaking in its own time (the low pipes
  * slower), CHIFF (CLICK's knob: a breath of band-passed noise at the octave as a flue pipe speaks), WIND (PERC's: the
@@ -147,7 +147,11 @@ typedef struct {                 /* per voice */
 } drw_vc_t;
 
 static drw_trk_t drw_t[NPART];
-static drw_vc_t drw_v[NPART][NVOICE];
+/* the voices' state: the part's engine memory (engines.c eng_mem; 2026-12-01, ~5.5 KB of RAM back): zeroed when the
+ * part turns to WHEEL, and a voice found at zero starts its wheels anew (init) */
+typedef drw_vc_t drw_part_v[NVOICE];
+ENG_MEM_FITS("WHEEL", sizeof(drw_part_v));
+static drw_vc_t *drw_vc(const track_t *t, uint32_t vi) { return &(*(drw_part_v *)ENG_MEM((uint32_t)(t - trk) % NPART))[vi % NVOICE]; }
 
 static uint32_t drw_part(const track_t *t) { return (uint32_t)(t - trk) % NPART; }
 
@@ -232,7 +236,7 @@ static void wheel_block(track_t *t)
 static void wheel_note_on(track_t *t, voice_t *v)
 {
     uint32_t vi = (uint32_t)(v - t->v) % NVOICE, k, held = 0;
-    drw_vc_t *V = &drw_v[drw_part(t)][vi];
+    drw_vc_t *V = drw_vc(t, vi);
     for (k = 0; k < NVOICE; k++)                        /* single trigger: another key of the part held? */
         if (&t->v[k] != v && t->v[k].active && t->v[k].gate && t->v[k].stage != 4u)
             held = 1;
@@ -254,7 +258,7 @@ static void wheel_note_on(track_t *t, voice_t *v)
 static void wheel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const drw_trk_t *T = &drw_t[drw_part(t)];
-    drw_vc_t *V = &drw_v[drw_part(t)][(uint32_t)(v - t->v) % NVOICE];
+    drw_vc_t *V = drw_vc(t, (uint32_t)(v - t->v));
     int32_t acc[CTL], perc1, clk0, clk1;
     uint32_t i, k;
     if (n > CTL)
@@ -409,4 +413,5 @@ static const engine_t ENG_WHEEL = {
     .knob = {P_E0, P_E4, P_E6, P_E7},
     .block = wheel_block,
     .desc = wheel_desc,
+    .mem = sizeof(drw_part_v),
 };
