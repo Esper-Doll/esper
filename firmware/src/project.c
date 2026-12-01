@@ -1006,6 +1006,12 @@ static void proj_fetch(uint32_t slot)
  * + the slot; the autosave's: + 4), keyed to the project's stored bytes as written (proj_wire) and as read back
  * (proj_slot, the autosave's proj_wire). proj_wire carries the wheels too: free once the project is written */
 #define PROJ_XAUTO 4u
+#if !FELUCCA_FLASH                                       /* (no store, a host build: every load on QUILL) */
+static uint32_t proj_key(const project_store_t *s) { (void)s; return 0; }
+static int proj_xtra_save(uint32_t x, uint32_t key) { (void)x, (void)key; return 0; }
+static void proj_xtra_load(uint32_t x, uint32_t key) { (void)x, (void)key; eu_unblob(0, -1, 0); }
+static void proj_xtra_rekey(uint32_t x, uint32_t from, uint32_t to) { (void)x, (void)from, (void)to; }
+#else
 static uint32_t proj_key(const project_store_t *s) { return st_crc32(s, sizeof *s) | 1u; }
 _Static_assert(EUW_MAX <= sizeof(project_store_t) && EUW_MAX <= ST_PAYLOAD_MAX, "ESPER: the wheels fit a companion");
 static int proj_xtra_save(uint32_t x, uint32_t key)
@@ -1041,6 +1047,7 @@ static void proj_xtra_rekey(uint32_t x, uint32_t from, uint32_t to)   /* (rename
 #endif
     }
 }
+#endif /* FELUCCA_FLASH */
 #endif
 
 static void project_capture(project_t *p)
