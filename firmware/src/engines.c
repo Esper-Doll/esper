@@ -8,7 +8,8 @@
  * keep it in one region per part instead of an array each. The region holds the state of the engine that
  * last claimed it (eng_mem_owner); a switch to another such engine zeroes its engine_t.mem bytes, which is
  * the state each had at power-on, so a switch sounds as it did with the arrays (tests/union_test.c). State
- * that runs on across notes and switches stays outside (WHEEL's wheels, GRAIN's random numbers).
+ * that runs on across notes and switches stays outside (WHEEL's rotors, GRAIN's random numbers; WHEEL's wheels came
+ * in, 2026-12-01: they start anew on a switch, unheard).
  * Sized by the largest, PHYS (3 x SYMP's slot); an engine that needs more than ENG_MEM_PART grows it for
  * every part (x NPART of the pool). Zero-initialised pool section: main.c fm1_cstart clears it. */
 #define ENG_MEM_PART 12888u                 /* (ESPER, 2026-11-24: BLADE's one guitar a part fits under it) */
