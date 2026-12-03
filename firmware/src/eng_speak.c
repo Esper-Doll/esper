@@ -86,8 +86,8 @@ static int sp_vowel(uint32_t p) { return SPH[p].cls == SP_VOW || SPH[p].cls == S
  * consonants'; rasp, brth added to the knobs; sh: semitones to the tract; f1: F1 raised (the mouth spread) /64; vib:
  * vibrato depth (1/16 st) and rate (LFO_INC index); glide: the pitch's glide (/16, slower higher); force: the
  * consonants' noise /64; av: the voice /64 (WHISPER: none) */
-enum { ST_SPEAK, ST_CHANT, ST_PLEAD, ST_SCREAM, ST_GROWL, ST_MOAN, ST_WHISPER, ST_N_ };
-static const char *const N_STYLE[ST_N_] = {"SPEAK", "CHANT", "PLEAD", "HOWL", "GROWL", "MOAN", "WHSPR"};
+enum { ST_SPEAK, ST_CHANT, ST_PLEAD, ST_SCREAM, ST_GROWL, ST_MOAN, ST_WHISPER, ST_SING, ST_N_ };
+static const char *const N_STYLE[ST_N_] = {"SPEAK", "CHANT", "PLEAD", "HOWL", "GROWL", "MOAN", "WHSPR", "SING"};
 static const struct { int8_t pit, sh; uint8_t mel, dur, cdur, rasp, brth, f1, vib, vrate, glide, force, av; } SPSTY[ST_N_] = {
     /* SPEAK   */ {0, 0, 64, 64, 64, 0, 0, 0, 0, 40, 3, 64, 64},
     /* CHANT   */ {0, 0, 10, 110, 60, 0, 6, 0, 3, 45, 2, 56, 64},
@@ -96,6 +96,7 @@ static const struct { int8_t pit, sh; uint8_t mel, dur, cdur, rasp, brth, f1, vi
     /* GROWL   */ {-15, -4, 30, 90, 70, 120, 35, 0, 2, 30, 3, 72, 64},
     /* MOAN    */ {0, 0, 120, 170, 45, 10, 70, 6, 5, 40, 9, 24, 64},
     /* WHISPER */ {0, 0, 40, 72, 64, 0, 127, 0, 0, 40, 3, 60, 0},
+    /* SING    */ {0, 0, 0, 64, 64, 0, 0, 0, 0, 54, 2, 60, 64},   /* (a syllable a note: sp_sing, below) */
 };
 
 #define SPK_Q 300u                               /* a sentence's elements, at most */
@@ -103,6 +104,7 @@ static const struct { int8_t pit, sh; uint8_t mel, dur, cdur, rasp, brth, f1, vi
 enum { XS_MAIN, XS_CLOS, XS_BURST, XS_ASP, XS_PAUSE };
 #define XF_WORD 1u                               /* a word's first element */
 #define XF_END 2u                                /* the sentence's last */
+#define XF_HOLD 4u                               /* SING: a syllable's vowel, held while the note is */
 typedef struct { uint8_t ph, sub, dur, flg; int16_t pit; uint16_t word; } sq_t;
 typedef struct {                                 /* a voice's synthesizer */
     int32_t y[5][2], fy[2], lp, nprev, ya;
@@ -126,8 +128,21 @@ typedef struct {
     uint8_t run, stop, gate, txt, seed, sty, wordmode, lasttpl;
     uint16_t word;                               /* the word sounding (the screen) */
     uint32_t vph;                                /* the vibrato's phase */
+    /* SING (2026-12-03): a syllable a note */
+    uint16_t lyi;                                /* the next syllable's start in the lyric */
+    uint8_t rel, lastnote, held, ncoda;          /* (released; the note; holding the vowel; the coda's phonemes) */
+    uint8_t coda[4];                             /* the sounding syllable's coda (a slur plays it before the next) */
+    uint8_t lyb[160];                            /* the TEXT's sentence as syllables (no lyric given) */
     spv_t v[NVOICE];
 } spk_t;
+/* SING (2026-12-03; the user chose "ahead" by ear over "as spoken", "tight" and "a singer's"): a syllable a note:
+ * its onset squeezed into SP_ONSET ms, its vowel held as long as the note, let go: the vowel's end, its coda. The
+ * sequencer plays a SING track's notes early by spk_sing_lead (seq.c), so each vowel lands on its step; the keys
+ * play them as pressed (the onset then just after: "tight"). The lyric: spk_lyric when given (phonemes, 0xFE between
+ * syllables, 0xFF its end: a test's; the phone's, later), else the TEXT's sentences, made syllables (sp_fill) */
+static const uint8_t *spk_lyric;
+#define SP_ONSET 45u                             /* ms: an onset at most */
+#define SP_CODA 150u                             /* /256: a coda before the next syllable, quick */
 ENG_MEM_FITS("VOICE (speech)", sizeof(spk_t));
 static spk_t *spk_of(const track_t *t) { return (spk_t *)ENG_MEM(t - trk); }
 static uint32_t sp_rnd(spk_t *s) { s->rs ^= s->rs << 13; s->rs ^= s->rs >> 17; s->rs ^= s->rs << 5; return s->rs; }
@@ -339,6 +354,125 @@ static void sp_targets(spk_t *s, const sq_t *e, int32_t prog)
     s->tf[0] = f1 << 4, s->tf[1] = f2 << 4, s->tf[2] = f3 << 4;
 }
 
+/* SING: the lyric sung (a given one, or the sentence's syllables) */
+static const uint8_t *sp_lyr(const spk_t *s) { return spk_lyric ? spk_lyric : s->lyb; }
+/* the next sentence of the TEXT as syllables: each word's vowels their nuclei, one consonant between two vowels the
+ * next one's onset, the rest the coda before (a word's first consonants its first onset, its last its last coda) */
+static uint32_t sp_words(spk_t *s, uint16_t *w);
+static void sp_fill(spk_t *s)
+{
+    static uint16_t w[SPK_NW];
+    uint32_t n = sp_words(s, w), i, j, k, o = 0;
+    for (i = 0; i < n && o + 16u < sizeof s->lyb; i++) {
+        uint32_t wd = w[i], a, b, v[8], nv = 0;
+        if (wd >= 0xF000u)
+            continue;                                /* (the pauses: the music's) */
+        a = LX_OFS[wd], b = LX_OFS[wd + 1u];
+        for (j = a; j < b && nv < 8u; j++)
+            if (sp_vowel(LX_PH[j] & 63u))
+                v[nv++] = j;
+        for (k = 0; k < nv; k++) {
+            uint32_t from = k ? (v[k] - 1u > v[k - 1u] ? v[k] - 1u : v[k]) : a;
+            uint32_t to = k + 1u < nv ? (v[k + 1u] - 1u > v[k] ? v[k + 1u] - 1u : v[k + 1u]) : b;
+            for (j = from; j < to && o + 2u < sizeof s->lyb; j++)
+                s->lyb[o++] = (uint8_t)(LX_PH[j] & 63u);
+            s->lyb[o++] = 0xFEu;
+        }
+    }
+    if (!o)
+        s->lyb[o++] = XP_AH, s->lyb[o++] = 0xFEu;    /* (never none) */
+    s->lyb[o - 1u] = 0xFFu;
+}
+static void sp_next(spk_t *s)                        /* the next syllable there: past the lyric's end, its start again
+                                                      * (a given lyric) or the next sentence's */
+{
+    if (sp_lyr(s)[s->lyi] != 0xFFu)
+        return;
+    if (!spk_lyric)
+        sp_fill(s);
+    s->lyi = 0;
+}
+/* syllable at lyric index i: [a, nuc) its onset, nuc its vowel, (nuc, b) its coda; the next syllable's start */
+static uint32_t sp_syl(const uint8_t *ly, uint32_t i, uint32_t *a, uint32_t *nuc, uint32_t *b)
+{
+    uint32_t j;
+    *a = i, *nuc = 0xFFFFu;
+    for (j = i; ly[j] != 0xFEu && ly[j] != 0xFFu; j++)
+        if (*nuc == 0xFFFFu && sp_vowel(ly[j]))
+            *nuc = j;
+    *b = j;
+    if (*nuc == 0xFFFFu)
+        *nuc = *a;
+    return ly[j] == 0xFEu ? j + 1u : j;
+}
+static uint32_t sp_cms(uint32_t ph)                  /* a consonant's spoken length, ms (a plosive: all its parts) */
+{
+    const sph_t *P = &SPH[ph];
+    return P->dur + (P->cls == SP_PLO || P->cls == SP_AFF ? (P->cls == SP_AFF ? P->loc : 9u) + P->asp : 0u);
+}
+static void sp_cons(spk_t *s, uint32_t ph, uint32_t sc, uint32_t vnext)   /* a consonant at sc/256 of its length */
+{
+    const sph_t *P = &SPH[ph];
+    uint32_t ms = P->dur * sc >> 8;
+    if (P->cls == SP_PLO || P->cls == SP_AFF) {
+        sp_add(s, ph, XS_CLOS, ms, 0, 0, 0);
+        sp_add(s, ph, XS_BURST, (P->cls == SP_AFF ? P->loc : 9u) * (sc > 256u ? 256u : sc < 160u ? 160u : sc) >> 8, 0, 0, 0);
+        if (P->asp && vnext && P->cls == SP_PLO)
+            sp_add(s, ph, XS_ASP, P->asp * sc >> 8, 0, 0, 0);
+    } else
+        sp_add(s, ph, XS_MAIN, ms, 0, 0, 0);
+}
+/* the queue for the next syllable: the sounding one's coda (when its vowel still sounds: a slur), the next one's
+ * onset (squeezed into SP_ONSET ms), its vowel held, its coda, a breath of silence */
+static void sp_sing(spk_t *s, int coda)
+{
+    uint32_t a, nuc, b, i, tot = 0, sc = 256, nx;
+    const uint8_t *ly;
+    s->qn = s->qi = 0;
+    for (i = 0; coda && i < s->ncoda; i++)
+        sp_cons(s, s->coda[i], SP_CODA, 0);
+    sp_next(s);
+    ly = sp_lyr(s);
+    nx = sp_syl(ly, s->lyi, &a, &nuc, &b);
+    for (i = a; i < nuc; i++)
+        tot += sp_cms(ly[i]);
+    if (tot > SP_ONSET)
+        sc = SP_ONSET * 256u / tot;
+    for (i = a; i < nuc; i++)
+        sp_cons(s, ly[i], sc, sp_vowel(ly[i + 1u]));
+    sp_add(s, ly[nuc], XS_MAIN, SPH[ly[nuc]].dur, XF_HOLD, 0, 0);
+    for (i = nuc + 1u, s->ncoda = 0; i < b; i++) {
+        sp_cons(s, ly[i], 200u, 0);
+        if (s->ncoda < sizeof s->coda)
+            s->coda[s->ncoda++] = ly[i];
+    }
+    sp_add(s, XP_SIL, XS_PAUSE, 30, XF_END, 0, 0);
+    s->q[0].flg |= XF_WORD;
+    s->lyi = (uint16_t)nx;
+}
+/* SING (seq.c): how early, in samples, the track's next note must play so that its vowel lands on its step: the
+ * sounding syllable's coda (when it will still sound) and the next one's onset; 0: not a singing track */
+static int eng_mem_is(const track_t *t, uint32_t e);
+static uint32_t spk_sing_lead(const track_t *t)
+{
+    spk_t *s;
+    const uint8_t *ly;
+    uint32_t a, nuc, b, i, ms = 0, on = 0;
+    if (t->eng_req % NENGINES != 13u || t->p[P_E1] != ST_SING || !eng_mem_is(t, 13u))
+        return 0;
+    s = spk_of((track_t *)t);
+    if (s->run && !s->rel)
+        for (i = 0; i < s->ncoda; i++)
+            ms += sp_cms(s->coda[i]) * SP_CODA >> 8;
+    sp_next(s);
+    ly = sp_lyr(s);
+    sp_syl(ly, s->lyi, &a, &nuc, &b);
+    for (i = a; i < nuc; i++)
+        on += sp_cms(ly[i]);
+    ms += on > SP_ONSET ? SP_ONSET : on;
+    return ms * 441u / 10u;
+}
+
 static void spk_reset(spk_t *s, const int16_t *p)
 {
     s->qn = s->qi = 0, s->left = 0, s->nsent = 0;
@@ -347,6 +481,7 @@ static void spk_reset(spk_t *s, const int16_t *p)
     s->rs = 0x9E3779B9u ^ ((uint32_t)(p[P_E7] + 1) * 2654435761u) ^ s->txt * 40503u;
     sp_rnd(s);
     s->run = 0, s->stop = 0;
+    s->lyi = 0, s->rel = s->held = 0, s->ncoda = 0, s->lyb[0] = 0xFFu;   /* (SING: the TEXT's first sentence anew) */
     if (!s->cf[0])
         s->cf[0] = 500 << 4, s->cf[1] = 1500 << 4, s->cf[2] = 2500 << 4;
 }
@@ -371,6 +506,48 @@ static void spk_block(track_t *t)
     else if (!gate)
         s->stop = 1;                                 /* let go: to the end of the word */
     rate = s->wordmode ? 256 : 128 + p[P_E2] * 2;    /* (64: as spoken; 127 twice as fast, 1 half) */
+    if (s->sty == ST_SING) {                         /* SING: a syllable a note */
+        uint32_t note = 0;
+        for (i = 0; i < NVOICE; i++)
+            if (t->v[i].active && t->v[i].gate)
+                note = t->v[i].note;
+        if (gate && (rise || note != s->lastnote)) { /* a note: its syllable */
+            sp_sing(s, s->held);
+            s->left = 0, s->tot = 0, s->run = 1, s->rel = 0;
+        }
+        s->lastnote = (uint8_t)note;
+        if (!gate && !s->rel && s->run)
+            s->rel = 1;                              /* let go: the vowel ends, the coda */
+        rate = 256;
+        while (s->run && s->left <= 0) {
+            if (s->tot)
+                s->qi++;
+            s->tot = 1;
+            if (s->qi >= s->qn) {
+                s->run = 0, s->tot = 0, s->qi = s->qn ? s->qn - 1u : 0u;
+                break;
+            }
+            s->tot = s->left = (int32_t)((uint32_t)s->q[s->qi].dur * 441u / 10u);
+            if (s->tot < blk)
+                s->tot = s->left = blk;
+        }
+        s->held = (uint8_t)(s->run && (s->q[s->qi].flg & XF_HOLD));
+        s->tpit = 0;
+        if (s->run && s->qn) {
+            int32_t pg = (int32_t)(((s->tot - s->left) << 8) / (s->tot ? s->tot : 1));
+            if (s->held && !s->rel)
+                pg = 0;                              /* (held: the vowel's own, a diphthong at its first) */
+            sp_targets(s, &s->q[s->qi], pg);
+            if (!(s->held && !s->rel))
+                s->left -= blk;
+            else if (s->rel && s->left > 3528)
+                s->left = 3528;                      /* (let go: the vowel's end, ~80 ms) */
+        } else {
+            s->tav = s->taf = s->tah = 0;
+            s->frate = 1500;
+        }
+        goto glide;
+    }
     while (s->run && s->left <= 0) {                 /* the next element */
         if (s->qi + 1u >= s->qn || !s->qn) {
             sp_sentence(s, p);
@@ -396,6 +573,7 @@ static void spk_block(track_t *t)
         s->tav = s->taf = s->tah = 0;
         s->frate = 1500;
     }
+glide:
     for (i = 0; i < 3u; i++)
         s->cf[i] += (int32_t)(((int64_t)(s->tf[i] - s->cf[i]) * s->frate) >> 15);
     s->cav += ((s->tav - s->cav) * 9) >> 5;         /* (the gains: ~2.5 ms) */
