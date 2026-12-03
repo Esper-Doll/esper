@@ -1671,6 +1671,84 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                "ROLL; the chords of PROG under it; the breath hook while it plays", ok, ok ? 0 : why);
     }
 #endif
+#if ESPER
+    {   /* (2026-12-03) VOICE SING: a syllable a note; the sequencer plays each note early by its syllable's lead, so the
+         * vowel is there on the step (sequenced: loud within 30 ms of each step; the keys, pressed on the beat: later);
+         * with no lyric given the TEXT's sentences are sung; a SPEAK track gets no lead */
+        static const uint8_t LY[] = {XP_B, XP_EH, 0xFE, XP_R, XP_IY, 0xFE, XP_DH, XP_AH, 0xFE, XP_L, XP_AY, XP_T, 0xFE,
+                                     XP_S, XP_T, XP_OW, XP_N, 0xFE, XP_S, XP_IH, XP_NG, 0xFF};
+        static const uint8_t ML[6] = {64, 62, 60, 64, 65, 67};
+        track_t *t = &trk[0];
+        static int16_t p0[P_COUNT];
+        static step_t keep[NSTEP];
+        static float cap[44100 * 6];
+        uint32_t eng0 = t->eng_req, pre0 = t->preset, ok = 1, take, i, n, len0 = (uint32_t)t->p[P_SLEN];
+        int16_t bpm0 = song.g[G_BPM];
+        double on[2] = {0, 0};
+        char why[200] = "";
+        memcpy(p0, t->p, sizeof p0), memcpy(keep, t->step, sizeof keep);
+        if (song.playing)
+            seq_stop(), run_ms(200);
+        song.sel = 0, song.g[G_BPM] = 90;
+        set_engine_of(t, 13), run_ms(200);
+        for (take = 0; take < 3u; take++) {             /* 0 sequenced, 1 the keys, 2 the TEXT sung */
+            apply_preset_to(t, 0), run_ms(60);
+            t->p[P_E1] = ST_SING, t->p[P_E3] = 4, t->p[P_SDIV] = 1, t->p[P_SGATE] = 127;
+            spk_lyric = take == 2u ? 0 : LY;
+            spk_reset(spk_of(t), t->p), run_ms(60);
+            memset(t->step, 0, sizeof t->step);
+            for (i = 0; i < 6u; i++) {                   /* a note every 2 steps (an eighth each: 667 ms a note) */
+                t->step[2u * i].note[0] = ML[i], t->step[2u * i].n = 1, t->step[2u * i].time = ST_NOTE;
+                t->step[2u * i].vel = 100, t->step[2u * i + 1u].time = ST_TIE;
+            }
+            t->p[P_SLEN] = 12;
+            n = 0;
+            if (take != 1u)
+                seq_start();
+            for (i = 0; i < 6u; i++) {
+                uint32_t k;
+                if (take == 1u) {
+                    trk_note_on(t, ML[i], 100);
+                    if (i)
+                        trk_note_off(t, ML[i - 1u]);
+                }
+                for (k = 0; k < 29400u / 64u; k++) {     /* (667 ms) */
+                    uint32_t j;
+                    web_render(64);
+                    for (j = 0; j < 64u && n < NELEM(cap); j++)
+                        cap[n++] = out_l[j];
+                }
+            }
+            if (take != 1u)
+                seq_stop();
+            else
+                trk_note_off(t, ML[5]);
+            run_ms(400);
+            for (i = 1; i < 6u; i++) {                   /* (the first can not start before the transport) */
+                uint32_t b = i * 29400u / 64u * 64u, j;
+                double e = 0, f = 0;
+                for (j = 0; j < 1323u; j++) e += (double)cap[b + j] * cap[b + j];
+                for (j = 8000; j < 10000u; j++) f += (double)cap[b + j] * cap[b + j];
+                if (take < 2u)
+                    on[take] += sqrt(e / 1323.0) / (sqrt(f / 2000.0) + 1e-9) / 5.0;
+                if (take == 2u && f < 1e-6)
+                    ok = 0, snprintf(why, sizeof why, "the TEXT sung: note %u silent", i + 1u);
+            }
+        }
+        if (ok && !(on[0] > 0.7 && on[0] > on[1]))   /* (the keys: later; how much later by the consonants) */
+            ok = 0, snprintf(why, sizeof why, "the vowel 30 ms into a step: sequenced %.2f, keys %.2f", on[0], on[1]);
+        t->p[P_E1] = 0;                                  /* (SPEAK: no lead) */
+        if (ok && spk_sing_lead(t))
+            ok = 0, snprintf(why, sizeof why, "SPEAK asked for a lead");
+        printf("info  SING: the vowel 30 ms into a step (x mid-note): sequenced %.2f, the keys %.2f\n", on[0], on[1]);
+        spk_lyric = 0;
+        set_engine_of(t, eng0), run_ms(60);
+        apply_preset_to(t, pre0), memcpy(t->p, p0, sizeof p0), memcpy(t->step, keep, sizeof keep);
+        t->p[P_SLEN] = (int16_t)len0, song.g[G_BPM] = bpm0, run_ms(60);
+        result("VOICE SING: a syllable a note, the sequencer's notes early by their lead (the vowel on the step, the keys "
+               "later), the TEXT sung with no lyric, SPEAK no lead", ok, ok ? 0 : why);
+    }
+#endif
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */
         static project_t q, r;
         static project_store_t st;

@@ -1277,6 +1277,21 @@ static __attribute__((noinline)) void seq_nd_start(track_t *t, uint32_t period, 
 }
 
 static int seq_ring(const track_t *t);
+#if ESPER
+/* ESPER SING (2026-12-03): a VOICE singing a syllable a note plays each note early, by the next syllable's lead (its
+ * onset, the coda before it: eng_speak.c spk_sing_lead), so its vowel lands on the step: NUDGE's early play
+ * (nd_early, nd_fired), its time asked of the engine while the step before plays (the syllable sounding by then) */
+static int seq_sing_step(const step_t *s) { return s->time == ST_NOTE && s->n && step_ratchet(s) == 1u; }
+static void seq_sing(track_t *t, uint32_t len, uint32_t cur_len)
+{
+    uint32_t nx = (t->seq_idx + 1u) % len, back, at;
+    if (t->nd_fired == nx + 1u || (chain.running && !nx) || !seq_sing_step(&seq_steps(t)[nx]) ||
+        !(back = spk_sing_lead(t)))
+        return;
+    at = (cur_len > back ? cur_len - back : 0u) + 1u;
+    t->nd_early = t->nd_late && at < t->nd_late ? t->nd_late : at;
+}
+#endif
 static void seq_tick(track_t *t, uint32_t n)
 {
     uint32_t period, len;
@@ -1294,6 +1309,10 @@ static void seq_tick(track_t *t, uint32_t n)
     t->seq_pos += n;
     for (;;) {
         uint32_t cur_len = step_samples(t, period, t->seq_idx);
+#if ESPER
+        if (t->eng_req % NENGINES == 13u && t->p[P_E1] == ST_SING)
+            seq_sing(t, len, cur_len);                   /* (ESPER: a singing VOICE: its next note early) */
+#endif
         if (t->nd_late | t->nd_early)
             seq_nd_due(t, period, len, cur_len, n);
         if (t->seq_pos < cur_len && t->seq_pos != 0x7FFFFFFFu + n)
@@ -1301,7 +1320,11 @@ static void seq_tick(track_t *t, uint32_t n)
         t->seq_pos = t->seq_pos >= 0x7FFFFFFFu ? (chain.running ? chain.carry : 0u) : t->seq_pos - cur_len;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
         rec_hold(t, t->seq_idx, len);
-        if (t->p[P_SQNT] && !t->nd_fired)
+        if (t->p[P_SQNT] && !t->nd_fired
+#if ESPER
+            && !(t->eng_req % NENGINES == 13u && t->p[P_E1] == ST_SING)   /* (ESPER: SING plays early) */
+#endif
+            )
             seq_play(t, t->seq_idx, period);        /* QUANTIZE ON: every step on its start, as before 1.2 */
         else
             seq_nd_start(t, period, len);
