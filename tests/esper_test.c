@@ -1512,6 +1512,104 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         result("WHEEL PIPE: REG past the drawbars is pipes (WIND CHIFF TREM); ranks speak in turn; the chiff a breath; "
                "WIND sags with the pipes drawn; the drawbars as before", ok, ok ? 0 : why);
     }
+#if ESPER_CARNYX
+    {   /* (2026-12-01) CARNYX (engine 8, GRAIN's place): every preset sounds, bounded; keyed notes in tune (E2 .. A5), a
+         * fixed tube's natural harmonics too; a breath controller (aftertouch / CC2: a Casio DH-100) blows it live, louder
+         * with more breath, silent at none while the key is held; three seconds without one: the keys' velocity again */
+        track_t *t = &trk[0];
+        static int16_t p0[P_COUNT];
+        static float buf[6144];
+        uint32_t eng0 = t->eng_req, pre0 = t->preset, ok = 1, k, i;
+        char why[200] = "";
+        double rmsv[3];
+        memcpy(p0, t->p, sizeof p0);
+        song.sel = 0;
+        set_engine_of(t, 8), run_ms(200);
+        if (ENGINES[8] != &ENG_CARNYX || eng_rank(8) >= NENG_SHOWN || eng_vis(eng_rank(8)) != 8u)
+            ok = 0, snprintf(why, sizeof why, "engine 8 is %s", ENGINES[8]->name);
+#define CX_REC(ms, rms, f0) do {                                               \
+            uint32_t n_ = 0, j_, lag_, best_ = 0; double e_ = 0, bv_ = 0;      \
+            run_ms((ms) - 140u);                                                \
+            while (n_ < 6144u) { web_render(64); for (j_ = 0; j_ < 64u; j_++) buf[n_++] = out_l[j_]; } \
+            for (j_ = 0; j_ < 2048u; j_++) e_ += (double)buf[j_] * buf[j_];     \
+            (rms) = sqrt(e_ / 2048.0);                                          \
+            for (lag_ = 30; lag_ < 4000u && e_ > 1e-9; lag_++) {                \
+                double c_ = 0, q_ = 0;                                          \
+                for (j_ = 0; j_ < 2048u; j_++) c_ += buf[j_] * buf[j_ + lag_], q_ += buf[j_ + lag_] * buf[j_ + lag_]; \
+                c_ = q_ > 0 ? c_ / sqrt(q_ * e_) : 0;                           \
+                if (c_ > bv_ + 0.02) bv_ = c_, best_ = lag_;                    \
+                else if (bv_ > 0.8 && c_ < bv_ - 0.3) break;                    \
+            }                                                                   \
+            (f0) = best_ ? 44100.0 / best_ : 0;                                 \
+        } while (0)
+        for (k = 0; ok && k < ENG_CARNYX.npresets; k++) {   /* every preset sounds, bounded */
+            double r, f;
+            float pkv = 0;
+            uint32_t nn;
+            apply_preset_to(t, k), run_ms(100);
+            nn = t->p[P_E0] ? 23u + (uint32_t)t->p[P_E0] + 19u : 50u;   /* (a fixed tube: its 3rd harmonic) */
+            trk_note_on(t, nn, 110);
+            CX_REC(600, r, f);
+            for (i = 0; i < 6144u; i++) pkv = fabsf(buf[i]) > pkv ? fabsf(buf[i]) : pkv;
+            trk_note_off(t, nn), run_ms(500);
+            if (!(r > 0.003 && pkv < 0.95f))
+                ok = 0, snprintf(why, sizeof why, "%s: rms %.4f peak %.2f", ENG_CARNYX.presets[k].name, r, pkv);
+            (void)f;
+        }
+        apply_preset_to(t, 0), run_ms(100);                 /* keyed: in tune */
+        for (k = 45; ok && k <= 81u; k += 12u) {
+            double r, f, want = 440.0 * pow(2.0, ((double)k - 69.0) / 12.0), c;
+            trk_note_on(t, k, 110);
+            CX_REC(700, r, f);
+            trk_note_off(t, k), run_ms(400);
+            c = f > 0 ? 1200.0 * log2(f / want) : 9999;
+            if (fabs(c) > 35.0)
+                ok = 0, snprintf(why, sizeof why, "CARNYX note %u: %.1f Hz for %.1f (%+.0f cents)", k, f, want, c);
+        }
+        for (i = 0; i < ENG_CARNYX.npresets && strcmp(ENG_CARNYX.presets[i].name, "ALPHORN"); i++)
+            ;
+        apply_preset_to(t, i), run_ms(100);                 /* a fixed tube (F2): its 3rd .. 6th harmonics */
+        for (k = 0; ok && k < 4u; k++) {
+            static const uint8_t N[4] = {60, 65, 69, 72};
+            double r, f, want = 440.0 * pow(2.0, ((double)N[k] - 69.0) / 12.0), c;
+            trk_note_on(t, N[k], 110);
+            CX_REC(700, r, f);
+            trk_note_off(t, N[k]), run_ms(300);
+            c = f > 0 ? 1200.0 * log2(f / want) : 9999;
+            if (fabs(c) > 35.0)
+                ok = 0, snprintf(why, sizeof why, "ALPHORN harmonic %u: %.1f Hz for %.1f (%+.0f cents)", N[k], f, want, c);
+        }
+        apply_preset_to(t, 0), run_ms(100);                 /* the breath controller */
+        mod_midi(t, 0xD0u, 120, 0);
+        trk_note_on(t, 57, 40);                             /* (a soft velocity: the breath is what counts) */
+        for (k = 0; k < 3u; k++) {
+            double f;
+            static const uint8_t AT[3] = {120, 40, 0};
+            mod_midi(t, 0xD0u, AT[k], 0);
+            CX_REC(500, rmsv[k], f);
+            (void)f;
+        }
+        trk_note_off(t, 57), run_ms(400);
+        if (ok && !(rmsv[0] > rmsv[1] * 1.5 && rmsv[1] > rmsv[0] * 0.15 && rmsv[2] < rmsv[0] * 0.1))   /* (none: the reverb's tail) */
+            ok = 0, snprintf(why, sizeof why, "breath 120 / 40 / 0: rms %.4f %.4f %.4f", rmsv[0], rmsv[1], rmsv[2]);
+        run_ms(3200);                                       /* no breath for 3 s: the keys' velocity again */
+        trk_note_on(t, 57, 110);
+        {
+            double r, f;
+            CX_REC(500, r, f);
+            (void)f;
+            if (ok && r < 0.003)
+                ok = 0, snprintf(why, sizeof why, "after the breath: the keys alone silent (rms %.4f)", r);
+        }
+        trk_note_off(t, 57), run_ms(400);
+        printf("info  CARNYX breath 120 / 40 / 0: rms %.4f %.4f %.4f\n", rmsv[0], rmsv[1], rmsv[2]);
+#undef CX_REC
+        set_engine_of(t, eng0), run_ms(60);
+        apply_preset_to(t, pre0), memcpy(t->p, p0, sizeof p0), run_ms(60);
+        result("CARNYX: every preset sounds; keyed and a fixed tube in tune; a breath controller blows it (louder with "
+               "more, none: silent); the keys alone after", ok, ok ? 0 : why);
+    }
+#endif
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */
         static project_t q, r;
         static project_store_t st;

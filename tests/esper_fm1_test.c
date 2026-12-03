@@ -64,7 +64,7 @@ int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "build/esper_fm1_shots";
     char cmd[600];
-    uint32_t n, has_blade = 0, has_smp = 0;
+    uint32_t n, has_blade = 0, has_smp = 0, has_carnyx = 0;
     int16_t v0;
     snprintf(cmd, sizeof cmd, "mkdir -p '%s/ppm'", dir);
     if (system(cmd)) return 1;
@@ -74,11 +74,13 @@ int main(int argc, char **argv)
     for (n = 0; n < NENG_SHOWN; n++) {
         uint32_t e = eng_vis(n), m;
         has_blade |= e == 1u;
-        has_smp |= e == ENGI_SAMPLE || e == 8u;
+        has_smp |= e == ENGI_SAMPLE || (e == 8u && ENGINES[8] != &ENG_CARNYX);   /* (8: CARNYX, 2026-12-01) */
+        has_carnyx |= e == 8u && ENGINES[8] == &ENG_CARNYX;
         for (m = 0; m < n; m++) CHECK(eng_vis(m) != e, "an engine offered twice");
     }
     CHECK(has_blade, "BLADE is offered");
     CHECK(!has_smp, "SAMPLE and GRAIN are not offered");
+    CHECK(has_carnyx, "CARNYX is offered (engine 8, GRAIN's place)");
     CHECK(sizeof ENGINE_ORDER / sizeof ENGINE_ORDER[0] == NENG_SHOWN, "ENGINE_ORDER has NENG_SHOWN engines");
     CHECK(SMP_NSETS == 9u && smp_set_missing(0) && smp_set_missing(7) && smp_set_missing(8), "the sets kept, every one empty");
 
@@ -251,7 +253,8 @@ int main(int argc, char **argv)
     boot();
     {
         static const uint32_t E[3] = {1u, ENGI_SAMPLE, 8u};
-        static const char *const W[3] = {"BLADE sounds", "a SAMPLE sound still sounds (sine)", "a GRAIN sound still sounds (sine)"};
+        static const char *const W[3] = {"BLADE sounds", "a SAMPLE sound still sounds (sine)",
+                                         "a GRAIN sound blows CARNYX (its place)"};
         uint32_t k;
         for (k = 0; k < 3u; k++) {
             track_t *t = &trk[0];

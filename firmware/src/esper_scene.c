@@ -1894,7 +1894,7 @@ static void esper_scene_frame(uint32_t now)
                 sc.keys[3] = 1;                   /* ANALOG: a plug on its way */
         } else if (eng == 6u)
             sc.b = (int32_t)sc_rand();            /* TRIO: the noise reseeded */
-        else if (eng == 8u)
+        else if (eng == 8u && !ESPER_CARNYX)
             sc.b ^= 1;                            /* GRAIN: the glass flipped */
     }
     sc.held = (uint8_t)(held > 255u ? 255u : held);
@@ -2016,7 +2016,7 @@ static void esper_scene_frame(uint32_t now)
             break;
         }
         case 8u:                                  /* GRAIN: the sand, grain by grain */
-            if (held && sc_chance(19661))
+            if (held && !ESPER_CARNYX && sc_chance(19661))
                 sc_add(sc_puffs, Q(36), Q(25), sc_r(64) - 32, 96, 14, 0);
             break;
         case ENGI_DRUM:
@@ -2072,7 +2072,9 @@ static void esper_scene_frame(uint32_t now)
 #endif
     case 4u: sc_sample(now); break;
     case 6u: sc_trio(now); break;
-    case 8u: sc_grain(now); break;
+#if !ESPER_CARNYX
+    case 8u: sc_grain(now); break;                  /* (ESPER's CARNYX: the altar, default) */
+#endif
     case 9u: sc_phys(now); break;
     case SC_FX0: sc_fx_fold(now); break;
     case SC_FX0 + 1u: sc_fx_delay(now); break;

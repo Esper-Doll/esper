@@ -261,8 +261,11 @@ static __attribute__((noinline)) void mod_midi(track_t *t, uint32_t st, uint32_t
 {
     if (st == 0xD0u) {
         t->at = (uint8_t)d1;
+        t->br_ms = fm1_ms | 1u;                         /* (ESPER: a breath: a wind controller's, the DH-100's) */
     } else if (st == 0xB0u) {
-        if (d1 == 1u)
+        if (d1 == 2u)                                   /* ESPER: CC2 breath, as aftertouch */
+            t->at = (uint8_t)d2, t->br_ms = fm1_ms | 1u;
+        else if (d1 == 1u)
             t->mw = (uint8_t)d2;
         else if (d1 == 11u)
             t->ex_off = (uint8_t)(127u - d2);

@@ -36,6 +36,9 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #include "eng_trio.c"
 #include "eng_wheel.c"
 #include "eng_grain.c"
+#if ESPER_CARNYX
+#include "eng_carnyx.c"         /* ESPER: CARNYX, the horn (engine 8: GRAIN's place, no samples here) */
+#endif
 #include "eng_phys.c"           /* PHYS: DaisySP physical models (phys_dsp.c, MIT) */
 #if ESPER
 #include "eng_drumx.c"          /* ESPER: DRUM is JIANT's DRUM-X (drumx_voice.c) */
@@ -81,7 +84,12 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_FORMANT,                /* 5 VOICE (eng_formant.c: "voice" is a sounding note in voice.c) */
     &ENG_TRIO,                   /* 6 */
     &ENG_WHEEL,                  /* 7 */
+#if ESPER_CARNYX
+    &ENG_CARNYX,                 /* 8: ESPER (2026-12-01): CARNYX (GRAIN's place: no samples here; a GRAIN sound a
+                                  * project or a user preset holds blows the horn) */
+#else
     &ENG_GRAIN,                  /* 8 */
+#endif
     &ENG_PHYS,                   /* 9 (ENGI_PHYS) */
     &ENG_DRUM,                   /* 10 (ENGI_DRUM) */
     &ENG_NOISE,                  /* 11 */
@@ -170,6 +178,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS (SAMPLE: GHOULBOX 1.1's CC0 sets) */
 #endif
     14,                          /* GURDY (GHOULBOX) */
+#if ESPER_CARNYX
+    8,                           /* CARNYX (ESPER): after the hurdy-gurdy */
+#endif
     11,                          /* NOISE */
     10,                          /* DRUM (GHOULBOX 1.2: its CRYPT kit) */
 };                               /* GHOULBOX: SLICE not offered (every preset retired, GB_HIDDEN); it still plays

@@ -348,4 +348,6 @@ static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint3
         midi_control(ch, d1, d2);
     } else if (st == 0xD0u)
         mod_midi(midi_track(ch), st, d1, d2);
+    else if (st == 0xA0u)                               /* ESPER: poly aftertouch as the channel's (a breath) */
+        mod_midi(midi_track(ch), 0xD0u, d2, 0);
 }

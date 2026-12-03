@@ -40,7 +40,7 @@
 #define ENGI_SLICE 13u
 #define ENGI_GURDY 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - (FELUCCA_FM4 || ESPER_BLADE ? 0u : 1u) - (ESPER ? 0u : 1u) - (ESPER_SAMPLES ? 0u : 2u))   /* (ESPER: 1 is BLADE; on the FM-1 no SAMPLE, GRAIN) */   /* (ESPER: 13 is VOICE, 3 SOLMIZED) */   /* the engines one can pick: PRESETS, the EDIT layer, the editor
+#define NENG_SHOWN (NENGINES - (FELUCCA_FM4 || ESPER_BLADE ? 0u : 1u) - (ESPER ? 0u : 1u) - (ESPER_SAMPLES ? 0u : 2u) + (ESPER_CARNYX ? 1u : 0u))   /* (ESPER: 1 is BLADE; no SAMPLE, GRAIN; 8 CARNYX) */   /* (ESPER: 13 is VOICE, 3 SOLMIZED) */   /* the engines one can pick: PRESETS, the EDIT layer, the editor
                                                 * (GHOULBOX: not SLICE: engines.c ENGINE_ORDER),
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
@@ -424,7 +424,9 @@ typedef struct track {
     int16_t pe_old[8];           /* P_E0..P_E7 of the sounding engine: the fade renders with these */
     uint8_t xp_n, xp_note[4], xp_vel[4];   /* note-ons during the fade, played on the new engine */
     /* modulation matrix (mod.c): MIDI performance controllers of the track's channel, 0..127 */
-    uint8_t mw, at;              /* CC1 mod wheel, channel aftertouch */
+    uint8_t mw, at;              /* CC1 mod wheel, channel aftertouch (ESPER: or poly aftertouch, CC2 breath) */
+    uint32_t br_ms;              /* ESPER (2026-12-01): when a breath (aftertouch, CC2) came last, | 1; 0 none (a wind
+                                  * controller: CARNYX's notes blow with it, eng_carnyx.c) */
     uint8_t ex_off;              /* 127 - CC11 expression (0: full, the MIDI default) */
     uint8_t m_vel, m_key, m_vi;  /* the latest note-on: velocity, note, voice index (per-block destinations) */
     uint8_t sp_alt;              /* SPREAD: the side the next voice starts on (alternating, voice.c voice_start) */
