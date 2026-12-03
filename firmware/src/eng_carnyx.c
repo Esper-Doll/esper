@@ -52,6 +52,10 @@ typedef struct {
 } cx_slot_t;
 ENG_MEM_FITS("CARNYX", sizeof(cx_slot_t) * CX_POLY);
 
+/* the CALL wheel (esper_gen.c eu_call) phrasing a part's breath: a LONG note swelled (0.7 -> 1 of the breath over
+ * cx_swn samples), a RIP's accent (+0.3, gone in ~80 ms). Set at each step (esper_gen.c gd_step) */
+static volatile uint8_t cx_wheel[NTRK];
+static volatile int32_t cx_sw[NTRK], cx_swn[NTRK], cx_acc[NTRK];
 static const char *const N_CX_TUBE[] = {
     "KEYS", "C1", "C#1", "D1", "D#1", "E1", "F1", "F#1", "G1", "G#1", "A1", "A#1", "B1",
     "C2", "C#2", "D2", "D#2", "E2", "F2", "F#2", "G2", "G#2", "A2", "A#2", "B2",
@@ -135,6 +139,21 @@ static void cx_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
     /* the breath: the horn speaks only above a pressure, so a soft breath (or velocity) blows at least 0.45 of BLOW
      * (0.35 .. 1) and a breath controller's loudness is its own (amp); harder is brighter as well as louder */
     x = (S->br ? t->at : v->vel) * 258;                  /* 0 .. 1, Q15 */
+    {   /* the CALL wheel's phrasing: a swell, an accent (the part's, once a block) */
+        uint32_t pi = (uint32_t)(t - trk) % NTRK;
+        if (cx_wheel[pi] && !S->br) {
+            int32_t mul = 32767;
+            if (cx_sw[pi] > 0 && cx_swn[pi] > 0) {
+                mul = 22937 + (int32_t)(((int64_t)9830 * (cx_swn[pi] - cx_sw[pi])) / cx_swn[pi]);   /* 0.7 .. 1 */
+                cx_sw[pi] -= (int32_t)n;
+            }
+            mul += cx_acc[pi];
+            cx_acc[pi] = (cx_acc[pi] * 29) >> 5;          /* (~80 ms) */
+            x = (int32_t)(((int64_t)x * mul) >> 15);
+            if (x > 40000)
+                x = 40000;
+        }
+    }
     tgt = v->gate && x ? (int32_t)(((int64_t)(14746 + ((x * 18022) >> 15)) * (11469 + blow * 167)) >> 15) : 0;
     a0 = S->amp;
     if (v->gate)
