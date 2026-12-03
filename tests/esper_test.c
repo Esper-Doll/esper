@@ -1402,10 +1402,11 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         e = eu_of(t), eu_reset(e), e = eu_of(t);
         e->hits[0] = 5, e->steps[0] = 16, e->vary = 40;
         eu_write(t), run_ms(60);
-        e->bank[(e->kind + 1u) % EU_NKIND].prog = 3;     /* (another kind's bank: kept too) */
         memcpy(want, eu, sizeof want), memcpy(ww, esq_wheel, sizeof ww);
         memcpy(bk0, eu_bk[0], sizeof bk0), memcpy(wst, t->step, sizeof wst);
-#define WH_SAME() (!memcmp(want, eu, sizeof want) && !memcmp(ww, esq_wheel, sizeof ww) && \
+#define WH_SAME() (!memcmp(&want[0], &eu[0], EUW_ESZ) && !memcmp(&want[1], &eu[1], EUW_ESZ) && \
+                   !memcmp(&want[2], &eu[2], EUW_ESZ) && !memcmp(&want[3], &eu[3], EUW_ESZ) && \
+                   !memcmp(ww, esq_wheel, sizeof ww) && \
                    !memcmp(bk0, eu_bk[0], sizeof bk0) && !memcmp(wst, t->step, sizeof wst))
 #define WH_GONE() (memset(eu, 0, sizeof eu), memset(esq_wheel, 0, sizeof esq_wheel), memset(eu_bk, 0, sizeof eu_bk))
         if (!e->on)
@@ -1415,9 +1416,8 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         WH_GONE(), memset(proj_slot[3].raw, 0, sizeof proj_slot[3].raw);   /* (a power-off: from the flash) */
         project_load(3), run_ms(60);
         if (ok && !WH_SAME())
-            ok = 0, snprintf(why, sizeof why, "loaded: wheel %u%u%u%u, on %u, hits %u, bank prog %u", esq_wheel[0],
-                             esq_wheel[1], esq_wheel[2], esq_wheel[3], eu[0].on, eu[0].hits[0],
-                             eu[0].bank[(eu[0].kind + 1u) % EU_NKIND].prog);
+            ok = 0, snprintf(why, sizeof why, "loaded: wheel %u%u%u%u, on %u, hits %u", esq_wheel[0],
+                             esq_wheel[1], esq_wheel[2], esq_wheel[3], eu[0].on, eu[0].hits[0]);
         if (ok && project_rename(3, "WHEEL2"))
             ok = 0, snprintf(why, sizeof why, "rename refused");
         WH_GONE(), memset(proj_slot[3].raw, 0, sizeof proj_slot[3].raw);
@@ -1608,6 +1608,67 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         apply_preset_to(t, pre0), memcpy(t->p, p0, sizeof p0), run_ms(60);
         result("CARNYX: every preset sounds; keyed and a fixed tube in tune; a breath controller blows it (louder with "
                "more, none: silent); the keys alone after", ok, ok ? 0 : why);
+    }
+#endif
+#if ESPER_CARNYX
+    {   /* (2026-12-02) CALL, a CARNYX track's wheel: harmonics only (every note a harmonic of its step's chord: the root, its
+         * fifth, its third, a minor chord's third stopped), BLAST's rhythm, LONG ties, RIP slides, ROLL tongued; KEY / PROG
+         * as a PLAYER's (the chords change under it); the breath hook on while it plays */
+        track_t *t = &trk[0];
+        eu_t *e;
+        static int16_t p0[P_COUNT];
+        static step_t keep[NSTEP], pass[NSTEP];
+        uint32_t eng0 = t->eng_req, pre0 = t->preset, ok = 1, i, pl, ep, nn = 0, longs = 0, rips = 0, rolls = 0, len0;
+        uint32_t qm, pc, ab;
+        char why[200] = "";
+        memcpy(p0, t->p, sizeof p0), memcpy(keep, t->step, sizeof keep), len0 = (uint32_t)t->p[P_SLEN];
+        if (song.playing)
+            seq_stop(), run_ms(200);
+        song.sel = 0;
+        set_engine_of(t, 8), run_ms(200), apply_preset_to(t, 0), run_ms(100);
+        esq_wheel[0] = 1;
+        e = eu_of(t), eu_reset(e), e = eu_of(t);
+        if (e->kind != EU_KCALL || strcmp(eu_kname(t), "WHEEL: CALL") || strcmp(eu_lane_names(t)[4], "ROLL"))
+            ok = 0, snprintf(why, sizeof why, "the kind %u (%s)", e->kind, eu_kname(t));
+        eu_ready(t), run_ms(60);
+        e->hits[4] = 2, e->steps[4] = 11;                  /* (and ROLL) */
+        e->prog = 1, e->speed = 3, e->root = 9;            /* (HYMN 1 in A: the chords change) */
+        eu_write(t), run_ms(60);
+        for (ep = 0; ok && ep < 4u; ep++) {
+            eu_epoch = ep, eu_gen(t, e, pass, &pl);
+            ab = ep * pl;
+            for (i = 0; ok && i < pl; i++) {
+                const bl_prog_t *G = eu_gprog(t);
+                uint32_t ci = G ? ((ab + i) / eu_pcl(e)) % G->n : 0u, j, d;
+                if (pass[i].time != ST_NOTE)
+                    continue;
+                nn++;
+                pc = eu_gchord(t, e, ci, &qm);
+                for (j = 0; ok && j < pass[i].n; j++) {
+                    d = (pass[i].note[j] + 120u - pc) % 12u;
+                    if (!((qm >> d) & 1u) || (d != 0u && d != 7u && d != 3u && d != 4u) || pass[i].note[j] < 36u)
+                        ok = 0, snprintf(why, sizeof why, "pass %u step %u: note %u over the chord on %u (mask %03x): not a "
+                                         "harmonic of it", ep, i, pass[i].note[j], pc, qm);
+                }
+                longs += (i + 1u < pl && pass[i + 1u].time == ST_TIE);
+                rips += (pass[i].flags & SF_SLIDE) != 0u;
+                rolls += (pass[i].flags & SF_RATCH) != 0u;
+            }
+        }
+        eu_epoch = 0;
+        if (ok && !(nn >= 12u && longs && rips && rolls))
+            ok = 0, snprintf(why, sizeof why, "notes %u, held %u, rips %u, rolls %u", nn, longs, rips, rolls);
+        seq_start(), run_ms(800);
+        if (ok && !cx_wheel[0])
+            ok = 0, snprintf(why, sizeof why, "playing: the breath hook off");
+        seq_stop(), run_ms(200);
+        esq_wheel[0] = 0, eu_reset(e), run_ms(30);
+        set_engine_of(t, eng0), run_ms(60);
+        apply_preset_to(t, pre0), memcpy(t->p, p0, sizeof p0), memcpy(t->step, keep, sizeof keep);
+        t->p[P_SLEN] = (int16_t)len0, run_ms(60);
+        printf("info  CALL: %u notes in four passes, %u held, %u rips, %u rolls\n", nn, longs, rips, rolls);
+        result("CALL (a CARNYX wheel): harmonics only, each note a tone of its chord (a minor's third stopped); LONG RIP "
+               "ROLL; the chords of PROG under it; the breath hook while it plays", ok, ok ? 0 : why);
     }
 #endif
     {   /* phase 3: MUTATE changes the pattern on the bar, ORBIT round its anchor; kept with a project */

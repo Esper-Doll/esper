@@ -112,6 +112,33 @@ int main(int argc, char **argv)
     T = &trk[0];
     set_engine_of(T, 8), run_ms(300);
     printf("engine 8: %s, %u presets\n", ENGINES[8]->name, ENG_CARNYX.npresets);
+    if (argc > 2 && !strcmp(argv[2], "call")) {         /* (2026-12-02) the CALL wheel, through the sequencer */
+        static const struct { const char *pre; int8_t range; uint8_t prog, root; const char *file; } C[3] = {
+            {"CARNYX", 0, 0, 7, "call-1-carnyx-one-chord"},
+            {"TWIN HORNS", 1, 1, 9, "call-2-twin-horns-hymn"},
+            {"GJALLARHORN", -2, 0, 2, "call-3-gjallarhorn-deep"},
+        };
+        for (k = 0; k < 3u; k++) {
+            eu_t *e;
+            apply_preset_to(T, pre(C[k].pre)), run_ms(200);
+            esq_wheel[0] = 1;
+            e = eu_of(T), eu_reset(e), e = eu_of(T);
+            eu_ready(T);
+            e->rrange = C[k].range, e->prog = C[k].prog, e->root = C[k].root, e->vary = 40;
+            e->hits[4] = 1, e->steps[4] = 13;
+            eu_write(T), run_ms(100);
+            pk = 0;
+            seq_start();
+            rec(16000);
+            seq_stop();
+            rec(1500);
+            snprintf(path, sizeof path, "%s/%s.wav", dir, C[k].file);
+            printf("  %s: peak %.2f -> %s\n", C[k].pre, pk, C[k].file);
+            wsave(path);
+            esq_wheel[0] = 0, eu_reset(e), run_ms(100);
+        }
+        return 0;
+    }
     if (argc > 2 && !strcmp(argv[2], "scan")) {         /* the pitch heard across the keys, CARNYX and GROWL BASS */
         static const char *const P[2] = {"CARNYX", "GROWL BASS"};
         for (k = 0; k < 2u; k++) {

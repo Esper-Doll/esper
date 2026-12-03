@@ -305,8 +305,8 @@ enum { EU_SCL, EU_FROM = 1, EU_NEWKEY = 1 + NTRK, EU_YOURS };   /* where a melod
  * (CHORD BASS ARP HOLD, the harmony from KEY PROG SPEED); any other voice (MONO LEGATO UNISON) a LINE (TUNE PITCH
  * PUNCH LEAP SLIDE). Each kind's settings kept apart (eu_bank_t): a voice turned to another kind and back loses
  * nothing; the pattern playing stays until the wheel is touched */
-enum { EU_KLINE, EU_KPLAY, EU_KBLADE, EU_KGURDY };
-#define EU_NKIND 4u
+enum { EU_KLINE, EU_KPLAY, EU_KBLADE, EU_KGURDY, EU_KCALL };   /* (CALL: a CARNYX track, 2026-12-02) */
+#define EU_NKIND 5u
 #define EU_NLL 5u                                        /* LINE's lanes (PLAYER, BLADE: EU_NML) */
 typedef struct {
     uint8_t hits[EU_NLL], steps[EU_NLL], rot[EU_NLL], mode[4], vary, lane, prog, speed, order, used;
@@ -762,7 +762,7 @@ static uint8_t eu_gch[NTRK][NSTEP] __attribute__((section(".pool")));   /* the c
 static const bl_prog_t *eu_gprog(const track_t *t)   /* BLADE's PROG (its parameter), a PLAYER's (the wheel's) */
 {
     const eu_t *e = &eu[trk_index(t) % NTRK];
-    int32_t k = eu_guitar(t) ? t->p[BL_XPROG] : e->kind == EU_KPLAY && !e->drum ? e->prog : 0;
+    int32_t k = eu_guitar(t) ? t->p[BL_XPROG] : (e->kind == EU_KPLAY || e->kind == EU_KCALL) && !e->drum ? e->prog : 0;
     return k >= 1 && k <= (int32_t)BL_NPROG ? &BL_PROGS[k - 1] : 0;
 }
 static int eu_minor(const eu_t *e) { return !((SCALE_MASK[e->scale % EU_NSCALE] >> 4) & 1u); }
@@ -1096,9 +1096,98 @@ static void eu_gurdy(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
             lmk[i] |= 16u;
     }
 }
+/* CALL (2026-12-02, a CARNYX track): a horn player's calls, from the natural harmonics only (the user's choice): every
+ * note a harmonic of the chord's root (2 3 4 5 6 8 10 12 16: the root, its fifth, its third; over a minor chord the
+ * third a semitone down, as a horn player stops the bell), so a call always sits in its chord and sounds like a call.
+ * BLAST: where the notes start (the wheel's rhythm, VARY's turns). CLIMB, counted in notes: whether the call moves to
+ * the next harmonic up (past the range's top it falls back to its foot) or blows the same one again. LONG: the note
+ * held to the next, swelled. RIP: a rip up into the note (a slide; an accent of breath). ROLL: the note tongued two or
+ * three times (the shofar's broken blasts, a bugle's). RANGE (CLIMB's 8th card): the harmonics it keeps to. A POLY
+ * voice (TWIN HORNS): a held note answered a harmonic up. KEY PROG SPEED as a PLAYER's. Marks 1 2 4 8 16 (the lanes;
+ * gd_step: the breath, eng_carnyx.c cx_sw / cx_acc) */
+static const uint8_t EU_HSEM[9] = {12, 19, 24, 28, 31, 36, 40, 43, 48};   /* harmonics 2 3 4 5 6 8 10 12 16 */
+static uint32_t eu_hnote(uint32_t pc, uint32_t qm, int32_t x)   /* harmonic x over the chord's root (a minor third) */
+{
+    uint32_t s = EU_HSEM[clamp(x, 0, 8)];
+    if (s % 12u == 4u && !((qm >> 4) & 1u) && ((qm >> 3) & 1u))
+        s--;                                             /* (stopped: the minor third) */
+    return (uint32_t)clamp((int32_t)(24u + pc % 12u + s), 24, 96);
+}
+static void eu_call(track_t *t, eu_t *e, step_t *o, uint32_t *plen)
+{
+    static const int8_t RLO[6] = {0, 0, 1, 2, 4, 0}, RHI[6] = {3, 4, 5, 6, 8, 8};   /* DEEP LOW MID HIGH SKY WIDE */
+    uint32_t ti = trk_index(t) % NTRK, n = e->steps[0] ? e->steps[0] : 16u, h = e->hits[0], drone = h > n;
+    uint32_t turns = drone ? 1u : eu_turns(e->vary, n), len = n * turns, sd = eu_seed(e), i, ab, cl = eu_pcl(e);
+    uint32_t rg = (uint32_t)clamp(e->rrange + 2, 0, 5), c = 0, rest = 1, held = 0, qm = 0, pc;
+    int32_t x = RLO[rg];
+    const bl_prog_t *G = eu_gprog(t);
+    static uint8_t on[NSTEP], lmk[NSTEP];
+    if (len > NSTEP)
+        len = NSTEP;
+    ab = (eu_epoch / turns) * turns * n;
+    if (G)
+        e->scale = (uint8_t)(eu_gminor(t, e) ? 2u : 1u);
+    memset(o, 0, len * sizeof o[0]);
+    memset(lmk, 0, sizeof lmk);
+    memset(on, 0, sizeof on);
+    if (h && !drone)
+        eu_rhythm(on, len, turns, n, h, e->rot[0], e->vary, sd, 0, 0, ab);
+    for (i = 0; i < len; i++) {
+        step_t *st = &o[i];
+        uint32_t abs = ab + i, ci = G ? (abs / cl) % G->n : 0u, b = drone ? i == 0u : on[i];
+        pc = eu_gchord(t, e, ci, &qm);
+        st->time = ST_REST;
+        if (!b) {
+            if (held && i)
+                st->time = ST_TIE;                       /* LONG: on to the next note */
+            else
+                rest = 1;
+            continue;
+        }
+        if (e->hits[1] && eu_pm(c, e->steps[1], e->hits[1], e->rot[1])) {   /* CLIMB: the next harmonic up */
+            x = x + 1 > RHI[rg] ? RLO[rg] + (int32_t)(eu_h(sd, 'C', abs) % 2u) : x + 1;
+            lmk[i] |= 2u;
+        } else if (rest && x > RLO[rg] + 1 && eu_hc(sd, 'F', abs, 50))
+            x = RLO[rg] + (int32_t)(eu_h(sd, 'G', abs) % 2u);   /* (a new call: often from its foot again) */
+        eu_addn(st, eu_hnote(pc, qm, x));
+        st->time = ST_NOTE;
+        st->vel = (uint8_t)(rest ? 118u : 100u);         /* (a call's first note: tongued hard) */
+        lmk[i] |= 1u;
+        held = e->hits[2] && eu_pm(abs, e->steps[2], e->hits[2], e->rot[2]);
+        if (held) {
+            lmk[i] |= 4u;
+            if (t->p[P_VOICE] == V_POLY && x < 8)        /* (two horns: the held note answered a harmonic up) */
+                eu_addn(st, eu_hnote(pc, qm, x + 1));
+        }
+        if (e->hits[3] && eu_pm(abs, e->steps[3], e->hits[3], e->rot[3]))
+            st->flags |= SF_SLIDE, lmk[i] |= 8u;         /* RIP */
+        if (e->hits[4] && eu_pm(abs, e->steps[4], e->hits[4], e->rot[4]))
+            st->flags |= (uint8_t)((1u + eu_h(sd, 'R', abs) % 2u) << SF_RATCH_SH), lmk[i] |= 16u;   /* ROLL: x2, x3 */
+        c++, rest = 0;
+    }
+    if (turns > 1u && len == n * turns) {                /* (POLYMETER: this pass's turn, the loop's own length) */
+        eu_mv(o, o + (eu_epoch % turns) * n, n * sizeof o[0]);
+        eu_mv(lmk, lmk + (eu_epoch % turns) * n, n);
+        len = n;
+    }
+    memcpy(eu_lm[ti], lmk, sizeof lmk);
+    *plen = len;
+}
 static void gd_step(track_t *t, uint32_t idx, uint32_t period)   /* (seq.c seq_play: a step, before its note) */
 {
     uint32_t k = trk_index(t) % NTRK, m;
+#if ESPER_CARNYX
+    if (cx_wheel[k]) {                                   /* CALL: LONG swells the breath, RIP accents it */
+        m = eu_mk[k][idx % NSTEP];
+        if (m & 4u)
+            cx_swn[k] = cx_sw[k] = (int32_t)(period * 4u);
+        else if (m & 1u)
+            cx_sw[k] = 0;
+        if (m & 8u)
+            cx_acc[k] = 9830;
+        return;
+    }
+#endif
     if (!gd_wheel[k])
         return;
     m = eu_mk[k][idx % NSTEP];
@@ -1113,16 +1202,16 @@ static void gd_step(track_t *t, uint32_t idx, uint32_t period)   /* (seq.c seq_p
 static uint32_t eu_kind(const track_t *t)
 {
     return eu_guitar(t) ? EU_KBLADE : t->eng_req % NENGINES == ENGI_GURDY ? EU_KGURDY :
-           t->p[P_VOICE] == V_POLY ? EU_KPLAY : EU_KLINE;
+           ESPER_CARNYX && t->eng_req % NENGINES == 8u ? EU_KCALL : t->p[P_VOICE] == V_POLY ? EU_KPLAY : EU_KLINE;
 }
 static uint32_t eu_nl(const track_t *t)
 {
     uint32_t k = eu[trk_index(t) % NTRK].kind;
-    return k == EU_KLINE || k == EU_KGURDY ? EU_NLL : EU_NML;
+    return k == EU_KLINE || k == EU_KGURDY || k == EU_KCALL ? EU_NLL : EU_NML;
 }
 static const char *eu_kname(const track_t *t)            /* (SEQ's message) */
 {
-    static const char *const K[EU_NKIND] = {"WHEEL: LINE", "WHEEL: PLAYER", "WHEEL: HANDS", "WHEEL: CRANK"};
+    static const char *const K[EU_NKIND] = {"WHEEL: LINE", "WHEEL: PLAYER", "WHEEL: HANDS", "WHEEL: CRANK", "WHEEL: CALL"};
     return drum_track(t) ? "WHEEL: EUCLID" : K[eu_kind(t) % EU_NKIND];
 }
 static void eu_groove(track_t *t, eu_t *e)               /* a kind's groove, to start from */
@@ -1139,6 +1228,10 @@ static void eu_groove(track_t *t, eu_t *e)               /* a kind's groove, to 
         e->hits[0] = 5, e->hits[1] = 3, e->steps[1] = 7;
         if (!e->prog)
             e->prog = 1, e->speed = 3;
+    } else if (e->kind == EU_KCALL) {                    /* (BLAST 5 / 16, CLIMB 3 / 5, LONG 2 / 7, RIP 1 / 9; the key's
+                                                          * chord: a call sits on one) */
+        e->hits[0] = 5, e->hits[1] = 3, e->steps[1] = 5, e->hits[2] = 2, e->steps[2] = 7, e->hits[3] = 1, e->steps[3] = 9;
+        e->rrange = 0, e->speed = 3;
     } else if (e->kind == EU_KGURDY) {                   /* (TUNE 5 / 16, PITCH 3 / 5, BUZZ 3 / 8, SWELL 2 / 7) */
         e->hits[0] = 5, e->hits[1] = 3, e->steps[1] = 5, e->hits[2] = 3, e->steps[2] = 8, e->hits[3] = 2, e->steps[3] = 7;
         if (!e->mode[EU_MOTION])
@@ -1277,11 +1370,15 @@ static void eu_hands(void)
         bl_wheel[k] = (uint8_t)(esq_wheel[k] && eu[k].on && eu_guitar(&trk[k]));
         if (esq_wheel[k] && eu[k].on && !eu[k].drum && !eu[k].kmsg && eu_kind(&trk[k]) != eu[k].kind) {
             static const char *const M[EU_NKIND] = {"NEXT TOUCH: LINE", "NEXT TOUCH: PLAYER", "NEXT TOUCH: HANDS",
-                                                    "NEXT TOUCH: CRANK"};
+                                                    "NEXT TOUCH: CRANK", "NEXT TOUCH: CALL"};
             eu[k].kmsg = 1;                              /* (the pattern plays on until the wheel is touched) */
             if (k == song.sel % NTRK)
                 ui_message(M[eu_kind(&trk[k]) % EU_NKIND]);
         }
+#if ESPER_CARNYX
+        cx_wheel[k] = (uint8_t)(esq_wheel[k] && eu[k].on && !eu[k].drum && eu[k].kind == EU_KCALL &&
+                                trk[k].eng_req % NENGINES == 8u);   /* (eng_carnyx.c: the CALL wheel's breath) */
+#endif
         gd_wheel[k] = (uint8_t)(esq_wheel[k] && eu[k].on && !eu[k].drum && eu[k].kind == EU_KGURDY &&
                                 trk[k].eng_req % NENGINES == ENGI_GURDY);   /* (eng_gurdy.c: the CRANK wheel plays it) */
         gd_swon[k] = (uint8_t)(eu[k].hits[3] != 0u);
@@ -1348,7 +1445,7 @@ static void eu_mutate(uint32_t k)
     }
     for (i = 0; i < n; i++) {
         r = rng();
-        l = (r >> 8) % (e->drum ? (uint32_t)NLANE : e->kind == EU_KLINE || e->kind == EU_KGURDY ? EU_NLL : EU_NML);
+        l = (r >> 8) % (e->drum ? (uint32_t)NLANE : e->kind == EU_KLINE || e->kind == EU_KGURDY || e->kind == EU_KCALL ? EU_NLL : EU_NML);
         switch (r % 5u) {
         case 4:                                          /* BLADE: STRUM's style, a neighbour of the same feel */
             if (eu_guitar(t) && eu_style(t, r >> 7))
@@ -1405,6 +1502,8 @@ static void eu_gen(track_t *t, eu_t *e, step_t *o, uint32_t *len)   /* one pass 
         eu_player(t, e, o, len);                         /* (a POLY voice: a keyboard player) */
     else if (e->kind == EU_KGURDY)
         eu_gurdy(t, e, o, len);                          /* (a GURDY: the crank's hands) */
+    else if (e->kind == EU_KCALL)
+        eu_call(t, e, o, len);                           /* (a CARNYX: a horn player's calls) */
     else
         eu_line(t, e, o, len);                           /* (any other: a line) */
 }
@@ -1477,10 +1576,12 @@ static const char *const EU_PLANE_N[EU_NML] = {"CHORD", "BASS", "ARP", "HOLD"}; 
 static const char *const EU_CLANE_N[EU_NLL] = {"TUNE", "PITCH", "BUZZ", "SWELL", "DRONE"};   /* (CRANK) */
 static const char *const EU_CLB[8] = {"HITS", "STEPS", "TURN", "LANE", "DRIFT", "RANGE", "KEY", "VARY"};   /* (CRANK) */
 static const char *const EU_GLANE_N[EU_NML] = {"STRUM", "BASS", "RIFF", "MUTE"};   /* (a BLADE track's) */
+static const char *const EU_KLANE_N[EU_NLL] = {"BLAST", "CLIMB", "LONG", "RIP", "ROLL"};   /* (CALL) */
 static const char *const *eu_lane_names(const track_t *t)
 {
     uint32_t k = eu[trk_index(t) % NTRK].kind;
-    return k == EU_KBLADE ? EU_GLANE_N : k == EU_KPLAY ? EU_PLANE_N : k == EU_KGURDY ? EU_CLANE_N : EU_MLANE_N;
+    return k == EU_KBLADE ? EU_GLANE_N : k == EU_KPLAY ? EU_PLANE_N : k == EU_KGURDY ? EU_CLANE_N :
+           k == EU_KCALL ? EU_KLANE_N : EU_MLANE_N;
 }
 static int32_t eu_progv(const track_t *t, const eu_t *e) { return e->kind == EU_KBLADE ? t->p[BL_XPROG] : e->prog; }
 static int32_t eu_speedv(const track_t *t, const eu_t *e) { return clamp(e->kind == EU_KBLADE ? t->p[BL_XLEN] : e->speed, 0, 10); }
@@ -1537,7 +1638,8 @@ static void eu_card(uint32_t f, const char **lb, char *s, int32_t *ratio)
         }
         return;
     }
-    if (!drum && e->kind != EU_KLINE && f >= 4u && (f < 7u || e->lane % EU_NML == 2u)) {   /* BLADE, PLAYER: KEY PROG
+    if (!drum && e->kind != EU_KLINE && f >= 4u &&
+        (f < 7u || (e->kind == EU_KCALL ? e->lane % EU_NLL == 1u : e->lane % EU_NML == 2u))) {   /* BLADE, PLAYER, CALL: KEY PROG
                                                           * SPEED (RIFF: RANGE, ARP: ORDER in VARY's place) */
         int32_t v;
         *lb = EU_GLB[f];
@@ -1646,13 +1748,20 @@ static void eu_knob(uint32_t f, int32_t steps)
         ui.force = 1;
         return;
     }
+    if (!drum && e->kind == EU_KCALL && f == 7u && e->lane % EU_NLL == 1u) {   /* CALL CLIMB: RANGE */
+        e->rrange = (int8_t)clamp(e->rrange + (steps > 0 ? 1 : -1), -2, 3);
+        eu_write(t);
+        ui.force = 1;
+        return;
+    }
     if (!drum && e->kind == EU_KBLADE && f == 7u && e->lane % EU_NML == 2u) {   /* BLADE RIFF: RANGE */
         e->rrange = (int8_t)clamp(e->rrange + (steps > 0 ? 1 : -1), -2, 3);
         eu_write(t);
         ui.force = 1;
         return;
     }
-    if (!drum && e->kind == EU_KPLAY && f >= 4u && f <= 6u) {   /* PLAYER: KEY, PROG, SPEED (the wheel's own) */
+    if (!drum && (e->kind == EU_KPLAY || e->kind == EU_KCALL) && f >= 4u && f <= 6u) {   /* PLAYER, CALL: KEY, PROG,
+                                                          * SPEED (the wheel's own) */
         if (f == 4u && eu_gprog(t)) {
             e->root = (uint8_t)(((int32_t)e->root + steps % 12 + 12) % 12);
             e->scale = (uint8_t)(eu_gminor(t, e) ? 2u : 1u), e->kfix = 1;
@@ -1737,7 +1846,7 @@ static uint32_t eu_lpos(const track_t *t, uint32_t l, uint32_t ph)
     uint32_t k = trk_index(t) % NTRK, len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), ep = song.playing ? eu_ep[k] : 0u;
     const eu_t *e = &eu[k];
     uint32_t nl = e->steps[l % NLANE] ? e->steps[l % NLANE] : 16u, i, c = 0;
-    if (!e->drum && (e->kind == EU_KLINE || e->kind == EU_KGURDY) && l == 1u) {
+    if (!e->drum && (e->kind == EU_KLINE || e->kind == EU_KGURDY || e->kind == EU_KCALL) && l == 1u) {
         uint32_t h = e->hits[0] > e->steps[0] ? 1u : e->hits[0];
         for (i = 0; i <= ph && i < len; i++)
             c += eu_mk[k][i] & 1u;
@@ -1749,7 +1858,7 @@ static int eu_pnow(const track_t *t, uint32_t ph)        /* a PLAYER's chord pla
 {
     uint32_t k = trk_index(t) % NTRK, len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP);
     const bl_prog_t *G = eu_gprog(t);
-    if (!G || eu[k].kind != EU_KPLAY || !eu[k].on || !esq_wheel[k])
+    if (!G || (eu[k].kind != EU_KPLAY && eu[k].kind != EU_KCALL) || !eu[k].on || !esq_wheel[k])
         return -1;
     return (int)((((song.playing ? eu_ep[k] : 0u) * len + ph) / eu_pcl(&eu[k])) % G->n);
 }
@@ -1836,7 +1945,9 @@ static void eu_sub(char *b)                              /* .. under it: where t
  * it took (eu_bk: the way back, YOUR NOTES). It is keyed to the project's stored bytes (project.c proj_key), so a
  * slot saved, renamed or sent by the editor without it never takes another project's wheels. The rest (the pass
  * playing, the next made ahead, a KEY waiting for the bar) starts anew, as after a stop.
- * EUW_VER: bump it when eu_t's fields change meaning at the same size (a new layout is refused by its size) */
+ * EUW_VER: bump it when eu_t's fields change meaning at the same size (a new layout is refused by its size).
+ * (2026-12-02) The kinds' banks (eu_t.bank, its last field: another kind's settings while a voice is turned) are
+ * left out: five kinds' would not fit; a reload starts another kind anew */
 #define EUW_MAGIC 0x57554545u                            /* "EEUW" */
 #define EUW_VER 1u
 typedef struct {
@@ -1845,18 +1956,20 @@ typedef struct {
     uint8_t ntrk, nstep, wheel[NTRK];                    /* NTRK, NSTEP; esq_wheel */
     uint8_t rsv[2];
 } euw_hdr_t;
-#define EUW_MAX (sizeof(euw_hdr_t) + sizeof eu + sizeof eu_bk)
+#define EUW_ESZ ((uint32_t)__builtin_offsetof(eu_t, bank))   /* (a track's wheel as kept: up to its banks) */
+#define EUW_MAX (sizeof(euw_hdr_t) + NTRK * EUW_ESZ + sizeof eu_bk)
 static uint32_t eu_blob(uint8_t *b, uint32_t key)       /* the wheels -> b (EUW_MAX at most); its length */
 {
     euw_hdr_t h;
     uint32_t n, k;
     memset(&h, 0, sizeof h);
-    h.magic = EUW_MAGIC, h.key = key, h.esz = (uint16_t)sizeof(eu_t), h.ver = EUW_VER;
+    h.magic = EUW_MAGIC, h.key = key, h.esz = (uint16_t)EUW_ESZ, h.ver = EUW_VER;
     h.ntrk = NTRK, h.nstep = NSTEP;
     for (k = 0; k < NTRK; k++)
         h.wheel[k] = (uint8_t)(esq_wheel[k] != 0u);
     memcpy(b, &h, sizeof h), n = sizeof h;
-    memcpy(b + n, eu, sizeof eu), n += sizeof eu;
+    for (k = 0; k < NTRK; k++)
+        memcpy(b + n, &eu[k], EUW_ESZ), n += EUW_ESZ;
     for (k = 0; k < NTRK; k++)
         if (eu[k].on)
             memcpy(b + n, eu_bk[k], sizeof eu_bk[k]), n += sizeof eu_bk[k];
@@ -1880,21 +1993,23 @@ static int eu_unblob(const uint8_t *b, int n, uint32_t key)
 {
     euw_hdr_t h;
     eu_t one;
-    uint32_t k, need = sizeof h + sizeof eu, ok = 0;
+    uint32_t k, need = sizeof h + NTRK * EUW_ESZ, ok = 0;
     if (n >= (int)sizeof h) {
         memcpy(&h, b, sizeof h);
-        ok = h.magic == EUW_MAGIC && h.key == key && h.esz == sizeof(eu_t) && h.ver == EUW_VER && h.ntrk == NTRK &&
+        ok = h.magic == EUW_MAGIC && h.key == key && h.esz == EUW_ESZ && h.ver == EUW_VER && h.ntrk == NTRK &&
              h.nstep == NSTEP && (uint32_t)n >= need;
         for (k = 0; ok && k < NTRK; k++) {
-            memcpy(&one, b + sizeof h + k * sizeof(eu_t), sizeof one);
+            memset(&one, 0, sizeof one), memcpy(&one, b + sizeof h + k * EUW_ESZ, EUW_ESZ);
             need += one.on ? sizeof eu_bk[k] : 0u;
         }
         ok = ok && (uint32_t)n >= need;
     }
     fm1_irq_off();
     if (ok) {
-        uint32_t o = sizeof h + sizeof eu;
-        memcpy(eu, b + sizeof h, sizeof eu);
+        uint32_t o = sizeof h + NTRK * EUW_ESZ;
+        memset(eu, 0, sizeof eu);                        /* (the banks: anew) */
+        for (k = 0; k < NTRK; k++)
+            memcpy(&eu[k], b + sizeof h + k * EUW_ESZ, EUW_ESZ);
         for (k = 0; k < NTRK; k++) {
             esq_wheel[k] = (uint8_t)(h.wheel[k] != 0u);
             eu[k].kmsg = 0;
@@ -1908,6 +2023,9 @@ static int eu_unblob(const uint8_t *b, int n, uint32_t key)
     for (k = 0; k < NTRK; k++) {                         /* (the rest: as after a stop) */
         eu_play[k] = 0, eu_ep[k] = 0, eu_prep[k] = 0, eu_kpend[k] = 0, eu_mpend[k] = 0, eu_anc_ok[k] = 0;
         bl_wheel[k] = gd_wheel[k] = 0;
+#if ESPER_CARNYX
+        cx_wheel[k] = 0;
+#endif
     }
     fm1_irq_on();
     for (k = 0; ok && k < NTRK; k++)                     /* the marks of the pass the steps hold (the ring, the CRANK) */
