@@ -5,8 +5,9 @@ the pads, fader bank E, soft takeover, a red and black pixel look. It builds fro
 (the FM-1 build is unchanged, byte for byte). Controls: [SMK37.md](SMK37.md). GPL-3.0, on GHOULBOX, Felucca, the
 SMK-37 port and JIANT's DRUM-X (their notices and credits stand; the ABOUT screen lists them).
 
-Status: built with the JieLi toolchain and running on an SMK-37 Pro; everything below works on the keyboard. The
-host bench (`tests/esper_test.c`) passes every check, and the browser emulator runs the same firmware.
+Status: built with the JieLi toolchain and running on an SMK-37 Pro; "What's in it" works on the keyboard. "Added
+since" is built and passes the host bench (`tests/esper_test.c`), but not all of it has been on a keyboard yet
+(the newest: the pipes, CARNYX, CALL, the wheels kept, the link). The browser emulator runs the same firmware.
 
 ## What's in it
 
@@ -42,9 +43,44 @@ host bench (`tests/esper_test.c`) passes every check, and the browser emulator r
 - **Faders:** bank E at power-on, soft takeover (a fader takes over once it reaches its value; the header says
   where it is).
 - **Fonts:** Jacquard 12 for names, Pixelify Sans for values (both SIL OFL 1.1).
-- **No scenes:** power-on is Felucca's four parts (T3 TRIO's SYNC LEAD).
+- **No scenes:** power-on is Felucca's four parts (T1 BLADE's GRAM, T3 TRIO's SYNC LEAD).
 - **Fewer engines:** LOFI is not offered (TRIO is the chip voice; an old LOFI sound still plays); SLICE and the FLUTE
   and SAX samples (aliases of RECORDER now) are not built: ~140 KB of flash for the scenes and what comes next.
+
+## Added since (2026-11-21 .. 12-03)
+
+ESPER's own engines take the slots the SMK build never offered; a sound a project or a user preset holds in such a
+slot plays the new engine.
+
+- **BLADE** (engine 1, DIGITAL's place): an electric guitar, one per part (6 STR, 5 STR, PWR 3): its strings
+  strummed, picked, muted; its HAND page (TUNE CAPO NECK BODY, CHIME PINCH SYMPA FEEL), CHORDS (KEY PROG SPEED), an
+  amp and cabinet. Sword-named presets (GRAM at power-on).
+- **SOLMIZED** (engine 3, LOFI's place): a choir singing the notes' names in the historical solmizations.
+- **VOICE** (engine 13, SLICE's place): it speaks: stories, prayers, invocations and litanies in English, on the
+  notes held, in seven styles (SPEAK CHANT PLEAD HOWL GROWL MOAN WHISPER). CHOIR (engine 5) sings vowels.
+- **CARNYX** (engine 8, GRAIN's place: no samples here): a lip-reed horn, a physical model: TUBE (KEYS, or a fixed
+  tube whose natural harmonics the keys pick: an alphorn), LIPS BLOW MOUTH | BELL AIR GROWL RASP. Presets CARNYX
+  SHOFAR ALPHORN DIDGERIDOO GROWL BASS LUR TWIN HORNS GJALLARHORN. Two voices a part.
+- **Breath controllers** (a Casio DH-100, an EWI): channel or poly aftertouch and CC2 are a breath. A CARNYX note
+  begun within 3 s of one follows it live (soft breath: soft, not silent); the keys alone play by velocity as ever.
+  The breath is also the mod matrix's AT for every engine. The SMK has MIDI in over USB only (its TRS jack is an
+  output, unused); on the FM-1 its 3.5 mm MIDI IN takes a wind controller with a TRS-to-DIN adapter (Type A or B).
+- **WHEEL's pipes:** REG past its 16 drawbar settings picks 8 pipe registrations (HYMN GREAT WOODS REEDS HUMAN DEEP
+  BLAZE TUTTI): the ranks tuned a little apart, speaking in turn, with PERC CLICK ROTR as WIND (the pitch sags as
+  more pipes are drawn) CHIFF (a breath as a pipe speaks) TREM (a tremulant). Presets BASILICA REQUIEM VOX HUMANA
+  TOCCATA WOOD FLUTE BOMBARDE.
+- **The sequencer: QUILL or WHEEL** on each track (SEQ tapped on the sequencer page flips it). QUILL is the step
+  sequencer; the WHEEL writes the steps from euclidean rings, polymetric (each ring its own length), by the track's
+  kind: drums (EUCLID), **LINE** (a mono voice: TUNE PITCH PUNCH LEAP SLIDE), **PLAYER** (a poly voice: CHORD BASS
+  ARP HOLD over KEY PROG SPEED), **HANDS** (BLADE: STRUM BASS RIFF MUTE), **CRANK** (GURDY: TUNE PITCH BUZZ SWELL
+  DRONE) and **CALL** (CARNYX: horn calls from the chord's natural harmonics only: BLAST CLIMB LONG RIP ROLL; a
+  held note swells the breath, a rip accents it; TWIN HORNS answer a harmonic up).
+- **The wheels are kept with a project** (each slot and the autosave has a companion record, A/B in the store's
+  last sectors: on the FM-1 the tail of user sample slot 3, which ESPER does not use). Projects from before load
+  with every track on QUILL.
+- **ESPER LINK:** over USB MIDI SysEx, the keyboard answers who it is and gives and takes a whole backup (projects,
+  their wheels, settings, user presets), the format GHOULBOX's editor used; for a phone companion (Android Chrome,
+  Web MIDI). The web editor itself is still not in ESPER.
 
 ## Build on a Windows PC (WSL2)
 
@@ -62,8 +98,8 @@ USB MIDI).
    cd ~
    git clone --branch ghoulbox-smk37 https://github.com/genkigenki/Felucca.git
    cd Felucca
-   git fetch /mnt/c/Users/YOU/Downloads/esper-drumx2.bundle drumx-2:drumx-2   # the latest bundle, or a pushed branch
-   git checkout drumx-2
+   git fetch /mnt/c/Users/YOU/Downloads/esper-2026-12-01.bundle fm1-smk37:fm1-smk37   # the latest bundle
+   git checkout fm1-smk37                       # (ESPER on the SMK; esper-fm1 is ESPER on the FM-1)
    ```
 4. **The JieLi toolchain and the AC79 SDK** (once):
    ```sh
