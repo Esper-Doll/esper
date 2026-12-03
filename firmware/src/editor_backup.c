@@ -8,7 +8,17 @@
  * patches into the user presets restored before it (ids 6, 7), as the first boot after the update does (up_fm6.c).
  * Id 9 is the user presets' FM6 patches (up_fm6.c), appended in 1.0.3.
  */
+#if BOARD_SMK37
+/* ESPER (2026-12-03, esper_link.c): ids 10 .. 14 its project companions (storage.c OBJ_XTRA0 + 0 .. 4: each slot's
+ * WHEELs, the autosave's), as stored; no sample slots (ESPER plays none) */
+static const uint8_t ED_BK_IDS[15] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
+#define ED_BK_XTRA(id) ((id) >= 10u && (id) <= 14u)
+#define ED_BK_LAST 14u
+#else
 static const uint8_t ED_BK_IDS[13] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 33, 34};
+#define ED_BK_XTRA(id) 0
+#define ED_BK_LAST 9u
+#endif
 #define ED_BK_N ((uint32_t)sizeof ED_BK_IDS)
 #define ED_BK_MAX ((uint32_t)sizeof proj_wire_u.raw)
 #define ED_BK_RAW (proj_wire_u.raw)  /* reuse the existing serialized main-loop scratch */
@@ -46,6 +56,14 @@ static const uint8_t *ed_bk_object(uint32_t id, uint32_t *len)
     }
     if (id == 8u)                                   /* the retired FM6 patch bank: always empty */
         return ED_BK_RAW;
+#if BOARD_SMK37 && FELUCCA_FLASH
+    if (ED_BK_XTRA(id)) {                           /* ESPER: a companion as stored (its current copy, in st_buf) */
+        st_hdr_t h;
+        if (flash_ok && st_current(OBJ_XTRA0 + id - 10u, &h) >= 0)
+            *len = h.len;
+        return st_buf;
+    }
+#endif
     if (id == 9u) {                                 /* the user presets' FM6 patches */
         if (upf_valid(&upf)) *len = sizeof upf;
         return (const uint8_t *)&upf;
@@ -122,6 +140,15 @@ static uint32_t ed_bk_commit(void)
         upf_migrate((const fm6_bank_t *)raw);
         sync_reload = 1; ui.force = 1;
         return upf_save() == 2 ? 4u : 0u;
+#if BOARD_SMK37 && FELUCCA_FLASH
+    } else if (ED_BK_XTRA(ed_bk_id)) {              /* ESPER: a companion, as it was (an empty one: nothing kept) */
+        if (!ed_bk_len)
+            return 0;
+        if (!flash_ok || st_save(OBJ_XTRA0 + ed_bk_id - 10u, raw, ed_bk_len))
+            return 4;
+        sync_reload = 1;
+        return 0;
+#endif
     } else if (ed_bk_id == 9u) {                    /* the user presets' FM6 patches (0: none) */
         const upf_t *u = (const upf_t *)raw;
         if (ed_bk_len && (ed_bk_len != sizeof *u || !upf_valid(u) || (u->used >> (UP_SLOTS - 1u) >> 1))) return 2;
@@ -163,7 +190,7 @@ static int proj_store_len(uint32_t len)
 static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
 {
     /* the arguments first: a malformed request never stops the transport */
-    if (n < 2u || a[0] > 3u || a[1] > 9u) return 1;
+    if (n < 2u || a[0] > 3u || a[1] > ED_BK_LAST) return 1;
     if (a[0] == 0u) {
         if (n != 12u || a[6] > 15u || a[11] > 15u) return 1;
         uint32_t len = ed_bk_r32(a + 2);
@@ -171,7 +198,8 @@ static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
             (a[1] == 1u && len != sizeof(persist_t)) ||
             (a[1] >= 2u && a[1] <= 5u && len && !proj_store_len(len)) ||
             ((a[1] == 6u || a[1] == 7u) && len && len != sizeof(up_bank_t)) ||
-            (a[1] == 8u && len && len != sizeof(fm6_bank_t)) || (a[1] == 9u && len && len != sizeof(upf_t))) return 1;
+            (a[1] == 8u && len && len != sizeof(fm6_bank_t)) || (a[1] == 9u && len && len != sizeof(upf_t)) ||
+            (ED_BK_XTRA(a[1]) && len > ST_PAYLOAD_MAX)) return 1;
         if (ed_flash_stop()) return 3;
         ed_bk_valid = 0; ed_bk_put = 1; ed_bk_id = a[1]; ed_bk_len = len; ed_bk_gen = ++proj_wire_gen;
         ed_bk_crc = ed_bk_r32(a + 7); ed_bk_pos = 0;
