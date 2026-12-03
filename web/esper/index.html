@@ -1,0 +1,221 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0000">
+<title>ESPER Companion</title>
+<style>
+  :root {
+    --bg: #0b0000; --panel: #170404; --line: #3a0d0d; --red: #e01b1b; --red-dim: #8f1414; --ink: #f3dede;
+    --ink-dim: #b69595; --ok: #e8c86a; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    max-width: 560px; margin: 0 auto;
+  }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 4px 0 16px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: .18em; color: var(--red); font-weight: 800; }
+  h1 small { display: block; font-size: 12px; letter-spacing: .3em; color: var(--ink-dim); font-weight: 600; }
+  h2 { font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: var(--red); margin: 0 0 10px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 0 0 14px; }
+  p { margin: 0 0 10px; color: var(--ink-dim); }
+  p.lead { color: var(--ink); }
+  button, .btn {
+    appearance: none; border: 1px solid var(--red); background: var(--red); color: #fff; font: inherit; font-weight: 700;
+    min-height: 48px; padding: 10px 18px; border-radius: 8px; cursor: pointer; width: 100%; letter-spacing: .04em;
+  }
+  .quiet { background: transparent; color: var(--ink); border-color: var(--line); }
+  button.danger { background: transparent; color: var(--red); border-color: var(--red-dim); }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--ok); outline-offset: 2px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .status { font-size: 14px; color: var(--ink-dim); margin-top: 10px; min-height: 1.4em; }
+  .status.err { color: #ff8a8a; }
+  .status.good { color: var(--ok); }
+  .device { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 14px; margin-top: 12px; }
+  .device dt { color: var(--ink-dim); }
+  .device dd { margin: 0; }
+  progress { width: 100%; height: 10px; accent-color: var(--red); margin-top: 12px; }
+  ul.lib { list-style: none; padding: 0; margin: 0; }
+  ul.lib li { border-top: 1px solid var(--line); padding: 12px 0; }
+  ul.lib li:first-child { border-top: 0; padding-top: 0; }
+  .name { font-weight: 700; color: var(--ink); word-break: break-word; }
+  .meta { font-size: 13px; color: var(--ink-dim); margin-bottom: 8px; }
+  .lib .row button { min-height: 44px; padding: 8px; font-size: 14px; }
+  .empty { color: var(--ink-dim); font-style: italic; }
+  .demo { font-size: 12px; color: var(--ok); border: 1px solid var(--ok); border-radius: 99px; padding: 2px 8px; }
+  label.file { display: block; }
+  label.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  footer { font-size: 12px; color: var(--ink-dim); text-align: center; margin-top: 18px; }
+  a { color: var(--ok); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ESPER<small>COMPANION</small></h1>
+  <span class="demo" id="demoTag" hidden>DEMO</span>
+</header>
+
+<section id="connectCard" aria-labelledby="hConnect">
+  <h2 id="hConnect">Keyboard</h2>
+  <p class="lead" id="connectLead">Plug the SMK-37 or FM-1 into this phone with a USB OTG cable, then connect.</p>
+  <button id="connectBtn">Connect keyboard</button>
+  <dl class="device" id="device" hidden>
+    <dt>Keyboard</dt><dd id="dName"></dd>
+    <dt>Firmware</dt><dd id="dFw"></dd>
+    <dt>Link</dt><dd id="dLink"></dd>
+  </dl>
+  <div class="status" id="connectStatus" role="status" aria-live="polite"></div>
+</section>
+
+<section id="backupCard" aria-labelledby="hBackup">
+  <h2 id="hBackup">Back up</h2>
+  <p>Everything on the keyboard: the music now, the four project slots with their wheels, your presets and settings.
+     Stop playback first.</p>
+  <button id="backupBtn" disabled>Back up now</button>
+  <progress id="backupProg" max="1" value="0" hidden></progress>
+  <div class="status" id="backupStatus" role="status" aria-live="polite"></div>
+</section>
+
+<section id="libCard" aria-labelledby="hLib">
+  <h2 id="hLib">On this phone</h2>
+  <ul class="lib" id="lib"></ul>
+  <p class="empty" id="libEmpty">No backups yet.</p>
+  <label class="file"><input type="file" id="fileIn" accept=".json,application/json">
+    <span class="btn quiet" role="button" tabindex="0" id="fileBtn" style="display:flex;align-items:center;justify-content:center;margin-top:10px">Add a backup file…</span></label>
+  <progress id="restoreProg" max="1" value="0" hidden></progress>
+  <div class="status" id="libStatus" role="status" aria-live="polite"></div>
+</section>
+
+<footer>ESPER · GPL-3.0 · backups stay in this browser until you delete them</footer>
+
+<script type="module">
+import { connect, EsperLink, CAP, readBackup } from "./esperlink.js";
+import { library } from "./library.js";
+import { MockEsper } from "./mockdevice.js";
+
+const $ = (id) => document.getElementById(id);
+const DEMO = new URLSearchParams(location.search).has("demo");
+let link = null, busy = false;
+
+function say(el, text, kind = "") { el.textContent = text; el.className = "status" + (kind ? " " + kind : ""); }
+function setBusy(b) {
+  busy = b;
+  $("connectBtn").disabled = b;
+  $("backupBtn").disabled = b || !link || !link.can(CAP.BACKUP);
+  document.querySelectorAll(".lib button").forEach((x) => { x.disabled = b || (x.dataset.needs === "link" && !link); });
+}
+const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const plain = (e) => (e && e.message) || String(e);
+
+$("demoTag").hidden = !DEMO;
+if (DEMO) $("connectLead").textContent = "Demo mode: a simulated ESPER keyboard, nothing is sent anywhere.";
+
+$("connectBtn").onclick = async () => {
+  if (busy) return;
+  setBusy(true); say($("connectStatus"), "Looking for the keyboard…");
+  try {
+    if (link) link.close();
+    link = DEMO ? new EsperLink(new MockEsper({ latency: 2 }), "simulated SMK-37 Pro") : await connect();
+    const d = await link.info();
+    $("dName").textContent = link.name || "keyboard";
+    $("dFw").textContent = `ESPER ${d.esper} (Felucca ${d.felucca})`;
+    $("dLink").textContent = d.link ? `version ${d.link}${d.caps & CAP.BACKUP ? ", backup" : ""}` : "none (update ESPER)";
+    $("device").hidden = false;
+    $("connectBtn").textContent = "Reconnect";
+    say($("connectStatus"), "Connected.", "good");
+  } catch (e) {
+    link = null; $("device").hidden = true;
+    say($("connectStatus"), plain(e), "err");
+  }
+  setBusy(false);
+};
+
+$("backupBtn").onclick = async () => {
+  if (busy || !link) return;
+  setBusy(true); $("backupProg").hidden = false; $("backupProg").value = 0;
+  say($("backupStatus"), "Reading the keyboard… keep it connected.");
+  try {
+    const file = await link.backup((done, total) => { $("backupProg").value = total ? done / total : 1; });
+    const name = `Backup ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+    await library.add(name, file);
+    say($("backupStatus"), "Backed up and kept on this phone.", "good");
+    await refresh();
+  } catch (e) { say($("backupStatus"), plain(e), "err"); }
+  $("backupProg").hidden = true;
+  setBusy(false);
+};
+
+function download(entry) {
+  const blob = new Blob([JSON.stringify(entry.file)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${entry.name.replace(/[^\w .-]+/g, "_")}.esper.json`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+async function restore(entry) {
+  if (!link) return say($("libStatus"), "Connect the keyboard first.", "err");
+  if (!confirm(`Restore "${entry.name}"?\n\nThis replaces the keyboard's four project slots, their wheels, your presets, ` +
+               `its settings and the music now. Stop playback first and keep it connected.`)) return;
+  setBusy(true); $("restoreProg").hidden = false; $("restoreProg").value = 0;
+  say($("libStatus"), "Restoring… keep the keyboard connected.");
+  try {
+    await link.restore(entry.file, (done, total) => { $("restoreProg").value = total ? done / total : 1; });
+    say($("libStatus"), `Restored "${entry.name}".`, "good");
+  } catch (e) { say($("libStatus"), plain(e) + " (A part may have been written: restore again to be sure.)", "err"); }
+  $("restoreProg").hidden = true;
+  setBusy(false);
+}
+
+async function refresh() {
+  let items = [];
+  try { items = await library.list(); }
+  catch (e) { say($("libStatus"), "This browser cannot keep backups: " + plain(e), "err"); }
+  const ul = $("lib"); ul.textContent = "";
+  $("libEmpty").hidden = items.length > 0;
+  for (const e of items) {
+    const li = document.createElement("li");
+    const nm = document.createElement("div"); nm.className = "name"; nm.textContent = e.name;
+    const meta = document.createElement("div"); meta.className = "meta";
+    meta.textContent = `${when(e.created)} · ${e.firmware || "unknown firmware"}`;
+    const row = document.createElement("div"); row.className = "row";
+    const mk = (label, cls, f, needs) => { const b = document.createElement("button"); b.textContent = label; b.className = cls; if (needs) b.dataset.needs = needs; b.onclick = f; return b; };
+    row.append(
+      mk("Restore", "", () => restore(e), "link"),
+      mk("Save file", "quiet", () => download(e)),
+      mk("Rename", "quiet", async () => { const n = prompt("Name", e.name); if (n && n.trim()) { await library.rename(e.id, n.trim()); refresh(); } }),
+      mk("Delete", "danger", async () => { if (confirm(`Delete "${e.name}" from this phone? This cannot be undone.`)) { await library.remove(e.id); refresh(); } }),
+    );
+    li.append(nm, meta, row);
+    ul.append(li);
+  }
+  setBusy(busy);
+}
+
+$("fileBtn").onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); $("fileIn").click(); } };
+$("fileIn").onchange = async () => {
+  const f = $("fileIn").files[0];
+  $("fileIn").value = "";
+  if (!f) return;
+  try {
+    const file = JSON.parse(await f.text());
+    readBackup(file);                                   // (every byte checked before it is kept)
+    await library.add(f.name.replace(/\.esper\.json$|\.json$/i, ""), file);
+    say($("libStatus"), `Added "${f.name}".`, "good");
+    refresh();
+  } catch (e) { say($("libStatus"), "Not a usable backup: " + plain(e), "err"); }
+};
+
+refresh();
+</script>
+</body>
+</html>
