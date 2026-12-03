@@ -44,7 +44,12 @@ static const char *const PRESET_CAT[16] = {   /* GHOULBOX: its sounds after Felu
                                   * STRING MACH, SHAWM */
     "KKKKK" "KKKK" ESPER_CAT("KK" "KPKKLK"),     /* 7 WHEEL: the organs; CRYPT ORGAN, CATHEDRAL, HARMONIUM, TOWER FLUTE;
                                                   * ESPER's pipes: BASILICA REQUIEM VOX HUMANA TOCCATA WOOD FLUTE BOMBARDE */
+#if ESPER_CARNYX
+    "LLLBBLPL",                  /* 8 CARNYX (ESPER, GRAIN's place): CARNYX, SHOFAR, ALPHORN, DIDGERIDOO, GROWL BASS, LUR,
+                                  * TWIN HORNS, GJALLARHORN */
+#else
     "PFPP" ESPER_CAT("PF" "PF"),                      /* 8 GRAIN: CLOUD PAD, GLITCH, FROZEN, SHIMMER */
+#endif
     "UUUPUDDPU" "UKUP" ESPER_CAT("UUUP" "F"),          /* 9 PHYS: BELL TREE, MARIMBA, PLUCK, BOWED METAL, KALIMBA, HAND DRUM, TOMS, DRONE
                                   * STRING, HARP; LUTE, HARPSICHORD, DUNGEON HARP, GURDY DRONE */
     "D" "DD",                    /* 10 DRUM: DRUM KIT; CRYPT KIT, TOMB DRUMS */

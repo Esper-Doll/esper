@@ -22,6 +22,9 @@
 #ifndef ESPER_SAMPLES
 #define ESPER_SAMPLES (!BOARD_SMK37)
 #endif
+#ifndef ESPER_CARNYX                     /* ESPER (2026-12-01): CARNYX in GRAIN's place, engine 8 (eng_carnyx.c) */
+#define ESPER_CARNYX (BOARD_SMK37 && !ESPER_SAMPLES)
+#endif
 #if BOARD_SMK37 && !defined(SMK_MODEL)
 #define SMK_MODEL "SMK-37 Pro"
 #endif
