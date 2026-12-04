@@ -103,7 +103,7 @@ int main(int argc, char **argv)
     T = &trk[0];
     set_engine_of(T, 13), run_ms(300);
     song.g[G_BPM] = 90;
-    for (x = TX_TALE; x < LX_NTXT; x++) {
+    for (x = TX_TALE; x <= TX_CUTUP; x++) {
         apply_preset_to(T, 0), run_ms(100);
         T->p[P_E0] = (int16_t)x, T->p[P_E7] = (int16_t)seed;
         T->p[P_E1] = ST_SING, T->p[P_E3] = 4, T->p[P_E4] = 0, T->p[P_E5] = 10;

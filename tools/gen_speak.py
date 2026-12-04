@@ -1007,8 +1007,9 @@ TPL = {
         "control , control , the {A} {N} .",
     ],
 }
-TEXTS = ["STORY", "PRAYER", "INVOKE", "BEG", "LITANY", "CRY", "INITIATION", "TRANCE", "MANTRA", "PRAISE", "SYCOPHANCY",
-         "TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP"]   # (2026-12-04: the rework's families after the goddess's)
+TEXTS = ["TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP",
+         "STORY", "PRAYER", "INVOKE", "BEG", "LITANY", "CRY", "INITIATION", "TRANCE", "MANTRA", "PRAISE", "SYCOPHANCY"]
+# (2026-12-04: the rework's families first, the goddess texts second, as the user asked)
 # how a text runs (LX_TFLAG): 1 a story (retold after six to eight lines), 2 it begins with its first line, 4 any line
 # in any order (else never the same twice running), 8 CUTUP (other families' lines sliced and folded); 16 (added: the
 # goddess texts, TALE) the SEED's topic's words first, then every word but the new families' own
