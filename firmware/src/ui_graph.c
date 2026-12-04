@@ -17,6 +17,7 @@ static int32_t graph_ht = 100;
 #if ESPER
 #include "ui_drumx.c"                                /* ESPER: EDIT > DRUM A, DRUM B: the struck drum's two patches */
 #include "esper_gen.c"                               /* ESPER: SEQ > MUTATE, EUCLID (after JIANT's) */
+#include "esper_lyric.c"                             /* ESPER: EDIT > LYRIC, VOICE's own lines */
 #endif
 
 /* Matches voice.c: attack is linear, decay and release are exponential

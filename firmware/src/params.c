@@ -550,7 +550,8 @@ enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_
        GR_FMOP, GR_FMOP2, GR_FMENV,     /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
        GR_DXA, GR_DXA2, GR_DXB, GR_DXB2, GR_DXM, GR_DXM2,   /* ESPER: DRUM LAYER, DRUM PART, DRUM MIX (ui_drumx.c) */
        GR_MUT, GR_EUC, GR_EUC2,              /* ESPER: MUTATE, EUCLID (esper_gen.c) */
-       GR_EFOLD, GR_EDLY, GR_EREV, GR_ECHO };   /* ESPER: the FOLD, DELAY, REVERB, CHORUS rings (their scenes:
+       GR_EFOLD, GR_EDLY, GR_EREV, GR_ECHO,
+       GR_LYR, GR_LYR2 };                   /* ESPER: VOICE's LYRIC (esper_lyric.c) */   /* ESPER: the FOLD, DELAY, REVERB, CHORUS rings (their scenes:
                                                  * esper_scene.c) */
 
 typedef struct {
@@ -608,6 +609,9 @@ static const page_t PAGES[] = {
     {"HAND", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM1_SUS, P_FM2_ATK, P_FM1_REL, P_FM2_DEC}},   /* ESPER: BLADE's hand: TUNE CAPO
                                                                                           * NECK BODY */
     {"HAND 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_FM2_SUS, P_FM2_REL, P_FM3_ATK, P_FM3_DEC}},   /* .. CHIME PINCH PICKUP FEEL */
+    /* ESPER (2026-12-04): VOICE's LYRIC: your own lines from the word bank (esper_lyric.c; ui.c page_visible) */
+    {"LYRIC", FAM_EDIT, SC_TRACK, GR_LYR, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"LYRIC 2", FAM_EDIT, SC_TRACK, GR_LYR2, {0xFF, 0xFF, 0xFF, 0xFF}},
 #endif
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},

@@ -103,6 +103,43 @@ int main(int argc, char **argv)
     T = &trk[0];
     set_engine_of(T, 13), run_ms(300);
     song.g[G_BPM] = 90;
+    {   /* (2026-12-04) a lyric written on the LYRIC page, from the bank, sung: LYRIC.wav */
+        static const char *const L[4][8] = {{"THE", "CRIMSON", "WIZARD", "CLIMBED", "THE", "TOWER."},
+                                            {"I", "HOLD", "THE", "BURNING", "STAFF,"}, {"AND", "THE", "COMETS", "FELL!"},
+                                            {"SUMMON", "THE", "ARCANE", "FLOWER."}};
+        uint32_t l, j, k;
+        memset(ly_w, 0, sizeof ly_w);
+        for (l = 0; l < 4u; l++)
+            for (j = 0; j < 8u && L[l][j]; j++) {
+                char nm[16];
+                uint32_t e = 0, m;
+                str_cpy(nm, L[l][j], sizeof nm);
+                m = str_len(nm);
+                if (m && (nm[m - 1u] == '.' || nm[m - 1u] == ',' || nm[m - 1u] == '!'))
+                    e = nm[m - 1u] == ',' ? 1u : nm[m - 1u] == '.' ? 2u : 3u, nm[m - 1u] = 0;
+                for (k = 0; k < LX_NW && !str_eq(LX_NAME[k], nm); k++)
+                    ;
+                if (k < LX_NW)
+                    ly_w[l][j] = (uint16_t)((k + 1u) | e << 12);
+            }
+        apply_preset_to(T, 0), run_ms(100);
+        T->p[P_E0] = TX_LYRIC;
+        T->p[P_E1] = ST_SING, T->p[P_E3] = 4, T->p[P_E4] = 0, T->p[P_E5] = 10;
+        T->p[P_SDIV] = 1, T->p[P_SGATE] = 127;
+        spk_lyric = 0;
+        spk_reset(spk_of(T), T->p);
+        printf("LYRIC (written)"), putchar(10);
+        words_of(spk_of(T), 4);
+        run_ms(100);
+        pk = 0;
+        program();
+        seq_start();
+        rec(3 * 40 * STEP_MS + 200);
+        seq_stop();
+        rec(1500);
+        snprintf(path, sizeof path, "%s/LYRIC.wav", dir);
+        wsave(path);
+    }
     for (x = TX_TALE; x <= TX_CUTUP; x++) {
         apply_preset_to(T, 0), run_ms(100);
         T->p[P_E0] = (int16_t)x, T->p[P_E7] = (int16_t)seed;

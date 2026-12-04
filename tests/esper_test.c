@@ -3485,7 +3485,127 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                      own[TX_LUST], own[TX_FILTH], own[TX_WIRES], twice);
         result("VOICE families: TALE WIZARD LUST FILTH WIRES CUTUP; their words kept out of the goddess texts and TALE",
                !leak && !twice && said > 500u && own[TX_WIZARD] > 20u && own[TX_LUST] > 20u && own[TX_FILTH] > 20u &&
-               own[TX_WIRES] > 20u && LX_NTXT == 17u && str_eq(N_TEXT6[TX_CUTUP], "CUTUP"), why);
+               own[TX_WIRES] > 20u && LX_NTXT == 18u && str_eq(N_TEXT6[TX_CUTUP], "CUTUP"), why);
+    }
+    {   /* (2026-12-04) VOICE's LYRIC: lines written from the word bank (esper_lyric.c): PICK in a group (WIZARD PEOPLE),
+         * END, WORD, EDIT, COPY, GRAB from an ad-lib line, RHYME; TEXT LYRIC says them in turn; kept and given back */
+        static spk_t sp;
+        static int16_t pp[P_COUNT];
+        static uint8_t blob[LY_BLOB + 8];
+        static uint16_t keep[LY_NL][LY_NW];
+        uint16_t w[SPK_NW];
+        uint32_t n, i, ok = 1, g, w0, w1, rh = 1, nb;
+        char why[160] = "";
+        memset(ly_w, 0, sizeof ly_w);
+        ly_ln = ly_pos = 0, ly_fam = 1, ly_kind = 0, ly_rhy = 0;
+        ly_build();
+        memset(&sp, 0, sizeof sp);
+        pp[P_E0] = TX_LYRIC, pp[P_E7] = 0;
+        spk_reset(&sp, pp);
+        n = sp_words(&sp, w);
+        ok &= n == 1u && w[0] == 0xF002u;                   /* (nothing written: a pause) */
+        if (!ok) snprintf(why, sizeof why, "empty: %u", n);
+        ly_knob(2, 1), ly_knob(2, 1);                        /* WIZARD PEOPLE's second word */
+        w0 = ly_word(0, 0);
+        g = 1u * LG_NKIND + 0u;
+        ok &= w0 < LX_NW && w0 == LX_GRP[LX_GRPOFS[g] + 1u];
+        if (!ok && !why[0]) snprintf(why, sizeof why, "PICK %u", w0);
+        ly_knob(3, 1);                                       /* END: , */
+        ly_knob(1, 1), ly_pad(8u + 2u), ly_pad(6);           /* the next word: LUST DESCRIBE */
+        ly_knob(2, 1);
+        w1 = ly_word(0, 1);
+        ok &= w1 < LX_NW && w1 == LX_GRP[LX_GRPOFS[2u * LG_NKIND + 6u]];
+        if (!ok && !why[0]) snprintf(why, sizeof why, "PICK 2 %u", w1);
+        if (ok && !why[0]) {
+            memset(&sp, 0, sizeof sp), spk_reset(&sp, pp);
+            n = sp_words(&sp, w);
+            ok &= n == 4u && w[0] == w0 && w[1] == 0xF001u && w[2] == w1 && w[3] == 0xF002u;
+            if (!ok) snprintf(why, sizeof why, "the line said: n %u", n);
+        }
+        ly_knob(0, 1), ly_knob(7, 1);                        /* COPY: line 2 = line 1 */
+        ok &= ly_word(1, 0) == w0 && ly_word(1, 1) == w1;
+        if (!ok && !why[0]) snprintf(why, sizeof why, "COPY");
+        ly_pos = 0, ly_knob(6, 1);                           /* EDIT: a gap first */
+        ok &= ly_word(1, 0) == LX_NW && ly_word(1, 1) == w0;
+        if (!ok && !why[0]) snprintf(why, sizeof why, "EDIT in");
+        ly_knob(6, -1);                                      /* .. out again */
+        ok &= ly_word(1, 0) == w0;
+        if (!ok && !why[0]) snprintf(why, sizeof why, "EDIT out");
+        if (ok) {                                            /* TEXT LYRIC: line 1, line 2, line 1 again */
+            memset(&sp, 0, sizeof sp), spk_reset(&sp, pp);
+            sp_words(&sp, w), n = sp_words(&sp, w);
+            ok &= n == 4u && w[0] == w0;
+            n = sp_words(&sp, w);
+            ok &= w[0] == w0 && sp.nsent == 1u;
+            if (!ok) snprintf(why, sizeof why, "in turn");
+        }
+        memset(&sp, 0, sizeof sp);                           /* GRAB: an ad-lib line */
+        pp[P_E0] = TX_WIZARD, pp[P_E7] = 3;
+        spk_reset(&sp, pp);
+        n = sp_words(&sp, w);
+        ly_ln = 2, ly_knob(5, 1);
+        for (i = 0, nb = 0; i < n; i++)
+            if (w[i] < LX_NW)
+                ok &= ly_word(2, nb++) == w[i];
+        if (!ok && !why[0]) snprintf(why, sizeof why, "GRAB");
+        ly_ln = 3, ly_fam = 5, ly_kind = 1, ly_rhy = 1, ly_build();   /* RHYME: GODDESS THINGS rhyming line 3's last */
+        {
+            uint32_t t = ly_target();
+            for (i = 1; i < ly_ncand && ly_rhy_none < 2u; i++)
+                rh &= ly_rhy_none ? LX_RHV[ly_cand[i]] == LX_RHV[t] : LX_RHY[ly_cand[i]] == LX_RHY[t];
+            ly_fam = 1, ly_build();                          /* (WIZARD has POWER, HOUR: true rhymes) */
+            for (i = 1; i < ly_ncand; i++)
+                rh &= LX_RHY[ly_cand[i]] == LX_RHY[t];
+            rh &= ly_rhy_none == 0u && ly_ncand > 2u;
+            ok &= t < LX_NW && ly_ncand > 1u && rh;
+            if (!ok && !why[0]) snprintf(why, sizeof why, "RHYME: %s, %u", t < LX_NW ? LX_NAME[t] : "-", ly_ncand);
+        }
+        memcpy(keep, ly_w, sizeof keep);                     /* kept with the project and back */
+        nb = ly_blob(blob);
+        memset(ly_w, 0, sizeof ly_w);
+        ly_unblob(blob, (int)nb, 1);
+        ok &= !memcmp(keep, ly_w, sizeof keep);
+        ly_unblob(blob, (int)nb, 0);                         /* (another project's: none) */
+        ok &= !ly_w[0][0];
+        if (ok)
+            snprintf(why, sizeof why, "%s, %s ... GRAB %u words; rhymes: %u", LX_NAME[w0], LX_NAME[w1], nb, ly_ncand - 1u);
+        result("VOICE LYRIC: words picked from the bank by pad and knob, END, EDIT, COPY, GRAB, RHYME; said in turn; kept",
+               ok, why);
+        {   /* the page itself, as written: (SHOTS) 40_lyric */
+            static const char *const L[3][8] = {{"THE", "CRIMSON", "WIZARD", "CLIMBED", "THE", "TOWER."},
+                                                {"I", "HOLD", "THE", "BURNING", "STAFF,"}, {"AND", "THE", "COMETS", "FELL!"}};
+            uint32_t pg, l, j, k;
+            memset(ly_w, 0, sizeof ly_w);
+            for (l = 0; l < 3u; l++)
+                for (j = 0; j < 8u && L[l][j]; j++) {
+                    char nm[16];
+                    uint32_t e = 0, m;
+                    str_cpy(nm, L[l][j], sizeof nm);
+                    m = str_len(nm);
+                    if (m && (nm[m - 1u] == '.' || nm[m - 1u] == ',' || nm[m - 1u] == '!'))
+                        e = nm[m - 1u] == ',' ? 1u : nm[m - 1u] == '.' ? 2u : 3u, nm[m - 1u] = 0;
+                    for (k = 0; k < LX_NW && !str_eq(LX_NAME[k], nm); k++)
+                        ;
+                    if (k < LX_NW)
+                        ly_w[l][j] = (uint16_t)((k + 1u) | e << 12);
+                    else
+                        printf("info  LYRIC shot: no word %s", nm), printf("%c", 10);
+                }
+            for (pg = 0; pg < NPAGES && PAGES[pg].graph != GR_LYR; pg++)
+                ;
+            song.sel = 0;
+            set_engine_of(&trk[0], 13), run_ms(300);
+            ui.home = 0, ui.menu = 0, ui.page = (uint8_t)pg, ui.force = 1;
+            ly_ln = 1, ly_pos = 3, ly_fam = 1, ly_kind = 6, ly_rhy = 0, ly_build();
+            run_ms(120);
+            shot("40_lyric");
+            ly_rhy = 1, ly_ln = 1, ly_pos = 4, ly_kind = 1, ly_build(), ui.force = 1;
+            run_ms(120);
+            shot("41_lyric_rhyme");
+            ok = esper_pad_mode == 3u && lyr_page();
+            result("VOICE LYRIC page: open on a VOICE track (EDIT), its own screen, the pads its word groups", ok, 0);
+        }
+        memset(ly_w, 0, sizeof ly_w);
     }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;

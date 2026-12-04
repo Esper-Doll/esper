@@ -766,6 +766,7 @@ clean A : K L IY1 N
 """
 
 TPL = {
+    "LYRIC": ["the {N} ."],   # (2026-12-04: never said: TEXT LYRIC sings the LYRIC page's lines)
     "STORY": [
         "once , in the {A} {P} , there was a {A} {C} .",
         "{CP} {VT} the {N} with her {BODY} .",
@@ -1007,13 +1008,18 @@ TPL = {
         "control , control , the {A} {N} .",
     ],
 }
-TEXTS = ["TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP",
+# THE WORD BANK (2026-12-04, the LYRIC page: esper_lyric.c): a family (the bottom pads) and a kind (the top pads)
+# pick a group, its words in alphabetical order; SMALL (the function words) is every family's
+GFAM = ["TALE", "WIZARD", "LUST", "FILTH", "WIRES", "GODDESS", "COSMIC", "YOURS"]
+GKIND = ["PEOPLE", "THINGS", "PLACES", "BODY", "DID", "DO", "DESCRIBE", "SMALL"]
+TEXTS = ["LYRIC", "TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP",
          "STORY", "PRAYER", "INVOKE", "BEG", "LITANY", "CRY", "INITIATION", "TRANCE", "MANTRA", "PRAISE", "SYCOPHANCY"]
 # (2026-12-04: the rework's families first, the goddess texts second, as the user asked)
 # how a text runs (LX_TFLAG): 1 a story (retold after six to eight lines), 2 it begins with its first line, 4 any line
-# in any order (else never the same twice running), 8 CUTUP (other families' lines sliced and folded); 16 (added: the
+# in any order (else never the same twice running), 8 CUTUP (other families' lines sliced and folded), 32 LYRIC (the
+# lines written on the LYRIC page, esper_lyric.c; its template never used); 16 (added: the
 # goddess texts, TALE) the SEED's topic's words first, then every word but the new families' own
-TFLAG = {"STORY": 3, "PRAYER": 2, "INVOKE": 2, "BEG": 0, "LITANY": 4, "CRY": 4, "INITIATION": 2, "TRANCE": 2,
+TFLAG = {"LYRIC": 32, "STORY": 3, "PRAYER": 2, "INVOKE": 2, "BEG": 0, "LITANY": 4, "CRY": 4, "INITIATION": 2, "TRANCE": 2,
          "MANTRA": 6, "PRAISE": 2, "SYCOPHANCY": 2, "TALE": 3, "WIZARD": 2, "LUST": 0, "FILTH": 4, "WIRES": 2,
          "CUTUP": 8}
 # each new family's own words (a slot it has three or more of: only those); TALE: every word but the other
@@ -1090,6 +1096,10 @@ EXTRA = {"stand": "S T AE1 N D", "close": "K L OW1 Z", "born": "B AO1 R N", "ope
          "yours": "Y AO1 R Z", "still": "S T IH1 L", "drifting": "D R IH1 F T IH0 NG", "grow": "G R OW1",
          "breath": "B R EH1 TH", "carry": "K AE1 R IY0", "nothing": "N AH1 TH IH0 NG", "holds": "HH OW1 L D Z",
          "as": "AE1 Z", "go": None, "them": None}
+
+
+def q_st(q):
+    return q[-1] if q[-1] in "012" else ""
 
 
 def main():
@@ -1245,6 +1255,63 @@ def main():
     o.append("static const uint16_t LX_XCAT[%d] = {%s};" % (max(1, len(xall)), ", ".join(map(str, xall)) or "0"))
     o.append("static const uint16_t LX_XCATOFS[LX_NTXT][LS_N_ + 1] = {%s};" %
              ", ".join("{" + ", ".join(map(str, r)) + "}" for r in xofs))
+    # the word bank: each family's words (TALE: its section and DOLL's; GODDESS: the words before the rework's;
+    # COSMIC: the gnostic section; the four families: their own), sorted, a group a kind
+    sect_of, sect, before = {}, "", True
+    for line in LEX.strip().splitlines():
+        line = line.strip()
+        if line.startswith("# ---- 2026-12-04"):
+            before = False
+        if line.startswith("#"):
+            sect = line
+            continue
+        if line:
+            w = line.split(":")[0].split()[0]
+            sect_of[w] = ("old" if before else "") + "|" + sect
+    fam = {f: set() for f in GFAM}
+    fam["TALE"] = {w for w in words if "# TALE" in sect_of.get(w, "")} | set(TWORDS["DOLL"].split())
+    fam["GODDESS"] = {w for w in words if sect_of.get(w, "").startswith("old|")}
+    fam["TALE"] |= {w for w in fam["GODDESS"] if set(tags[w]) & {"VT", "VI", "IMP", "BASE", "A", "ADV", "BODY", "BODYPL"}}
+    fam["COSMIC"] = {w for w in words if "GLORY's topic made gnostic" in sect_of.get(w, "")}
+    for f in ("WIZARD", "LUST", "FILTH", "WIRES"):
+        fam[f] = set(FWORDS[f].split())
+    def kind_of(w, k):
+        tg = set(tags[w])
+        if k == "PEOPLE": return bool(tg & {"CHAR", "GOD"})
+        if k == "THINGS": return bool(tg & {"N", "NPL"}) and not tg & {"CHAR", "PLACE", "BODY", "BODYPL", "GOD"}
+        if k == "PLACES": return "PLACE" in tg
+        if k == "BODY": return bool(tg & {"BODY", "BODYPL"})
+        if k == "DID": return bool(tg & {"VT", "VI"})
+        if k == "DO": return bool(tg & {"IMP", "BASE"})
+        if k == "DESCRIBE": return bool(tg & {"A", "ADV"})
+        return "FN" in tg
+    gall, gofs = [], []
+    for fi, f in enumerate(GFAM):
+        for k in GKIND:
+            gofs.append(len(gall))
+            if k == "SMALL" and fi:
+                continue                                # (SMALL: family 0's, every family's)
+            pool = words if k == "SMALL" else fam[f]
+            gall += [idx[w] for w in sorted(w for w in pool if w in idx and kind_of(w, k))]
+    gofs.append(len(gall))
+    o.append("#define LG_NFAM %d" % len(GFAM))
+    o.append("#define LG_NKIND %d" % len(GKIND))
+    o.append("static const char *const LG_FAMN[LG_NFAM] = {%s};" % ", ".join('"%s"' % f for f in GFAM))
+    o.append("static const char *const LG_KINDN[LG_NKIND] = {%s};" % ", ".join('"%s"' % k for k in GKIND))
+    o.append("static const uint16_t LX_GRP[%d] = {%s};" % (max(1, len(gall)), ", ".join(map(str, gall)) or "0"))
+    o.append("static const uint16_t LX_GRPOFS[LG_NFAM * LG_NKIND + 1] = {%s};" % ", ".join(map(str, gofs)))
+    # rhymes: from a word's last stressed vowel to its end (LX_RHY, an id), and that vowel (LX_RHV)
+    rid, rhy, rhv = {}, [], []
+    for w in words:
+        pr = prons[w]
+        vi = [i for i, q in enumerate(pr) if q.rstrip("012") in VOW]
+        st = [i for i in vi if q_st(pr[i]) in ("1", "2")]
+        at = (st or vi or [len(pr) - 1])[-1]
+        tail = tuple(q.rstrip("012") for q in pr[at:])
+        rhy.append(rid.setdefault(tail, len(rid) + 1))
+        rhv.append(PH.index(pr[at].rstrip("012")))
+    o.append("static const uint16_t LX_RHY[LX_NW] = {%s};" % ", ".join(map(str, rhy)))
+    o.append("static const uint8_t LX_RHV[LX_NW] = {%s};" % ", ".join(map(str, rhv)))
     xo = [0] * ((len(words) + 7) // 8)                  # (the new families' own words, a bit each: the bench's)
     for w in excl:
         xo[idx[w] >> 3] |= 1 << (idx[w] & 7)

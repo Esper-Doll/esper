@@ -1118,6 +1118,15 @@ static void draw_columns(void)
         }
         return;
     }
+    if (cur_page()->graph == GR_LYR || cur_page()->graph == GR_LYR2) {   /* ESPER: VOICE's LYRIC (esper_lyric.c) */
+        for (c = 0; c < 4u; c++) {
+            const char *lb;
+            int32_t r;
+            ly_card(c + (cur_page()->graph == GR_LYR2 ? 4u : 0u), &lb, val, &r);
+            draw_column(c, lb, val, "", VAL(c), r, ICON_AUTO);
+        }
+        return;
+    }
     if (dxp_page(cur_page()->graph)) {                   /* ESPER: DRUM A / B, the struck lane's (ui_drumx.c) */
         for (c = 0; c < 4u; c++) {
             const char *lb;

@@ -1009,11 +1009,12 @@ static void proj_fetch(uint32_t slot)
 #if !FELUCCA_FLASH                                       /* (no store, a host build: every load on QUILL) */
 static uint32_t proj_key(const project_store_t *s) { (void)s; return 0; }
 static int proj_xtra_save(uint32_t x, uint32_t key) { (void)x, (void)key; return 0; }
-static void proj_xtra_load(uint32_t x, uint32_t key) { (void)x, (void)key; eu_unblob(0, -1, 0); }
+static void proj_xtra_load(uint32_t x, uint32_t key) { (void)x, (void)key; eu_unblob(0, -1, 0); ly_unblob(0, -1, 0); }
 static void proj_xtra_rekey(uint32_t x, uint32_t from, uint32_t to) { (void)x, (void)from, (void)to; }
 #else
 static uint32_t proj_key(const project_store_t *s) { return st_crc32(s, sizeof *s) | 1u; }
-_Static_assert(EUW_MAX <= sizeof(project_store_t) && EUW_MAX <= ST_PAYLOAD_MAX, "ESPER: the wheels fit a companion");
+_Static_assert(EUW_MAX + LY_BLOB <= sizeof(project_store_t) && EUW_MAX + LY_BLOB <= ST_PAYLOAD_MAX,
+               "ESPER: the wheels and the lyric fit a companion");
 static int proj_xtra_save(uint32_t x, uint32_t key)
 {
 #if FELUCCA_FLASH
@@ -1024,7 +1025,9 @@ static int proj_xtra_save(uint32_t x, uint32_t key)
             st_erase(ST_FM1_USR3);                      /* is let go whole: its header erased, the slot reads empty) */
 #endif
         proj_wire_gen++;
-        return st_save(OBJ_XTRA0 + x, &proj_wire, eu_blob((uint8_t *)&proj_wire, key)) != 0;
+        uint32_t n = eu_blob((uint8_t *)&proj_wire, key);
+        n += ly_blob((uint8_t *)&proj_wire + n);        /* (the LYRIC after them, esper_lyric.c) */
+        return st_save(OBJ_XTRA0 + x, &proj_wire, n) != 0;
     }
 #endif
     (void)x, (void)key;
@@ -1041,7 +1044,12 @@ static int proj_xtra_read(uint32_t x)                   /* the companion -> proj
     (void)x;
     return -1;
 }
-static void proj_xtra_load(uint32_t x, uint32_t key) { int n = proj_xtra_read(x); eu_unblob((const uint8_t *)&proj_wire, n, key); }
+static void proj_xtra_load(uint32_t x, uint32_t key)
+{
+    int n = proj_xtra_read(x);
+    eu_unblob((const uint8_t *)&proj_wire, n, key);
+    ly_unblob((const uint8_t *)&proj_wire, n, n > 0 && eu_blob_key((const uint8_t *)&proj_wire, (uint32_t)n) == key);
+}
 static void proj_xtra_rekey(uint32_t x, uint32_t from, uint32_t to)   /* (renamed: the wheels follow) */
 {
     int n = proj_xtra_read(x);
@@ -1537,6 +1545,7 @@ static uint32_t autosave_sig(void)
     h = as_mix(h, &chain_config, sizeof chain_config);
 #if ESPER
     h = eu_blob_sig(h, as_mix);                         /* ESPER: the WHEELs (the autosave's companion) */
+    h = ly_sig(h, as_mix);                              /* .. and the LYRIC */
 #endif
     return as_mix(h, proj_name, sizeof proj_name);
 }
