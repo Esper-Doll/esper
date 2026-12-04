@@ -3417,7 +3417,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         static spk_t sp;
         static int16_t pp[P_COUNT];
         static const uint8_t SEEDS[4] = {3, 20, 100, 113};
-        static const uint8_t TXT[6] = {0, 1, 2, 4, 9, 10};
+        static const uint8_t TXT[6] = {TX_STORY, TX_PRAYER, TX_INVOKE, TX_LITANY, TX_PRAISE, TX_SYCOPHANCY};
         uint16_t w[SPK_NW];
         uint32_t a, b, i, j, k, n, one = 1, ok2 = 1, gods = 0, ga = LX_CATOFS[LS_GOD], gb = LX_CATOFS[LS_GOD + 1u];
         char why[160] = "";
@@ -3443,7 +3443,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         for (i = 0; i < LX_NW; i++)
             ok2 &= !str_eq(LX_NAME[i], "BAAL") && !str_eq(LX_NAME[i], "PAIMON") && !str_eq(LX_NAME[i], "ASMODEUS");
         memset(&sp, 0, sizeof sp);
-        pp[P_E0] = 9, pp[P_E7] = 112;                       /* PRAISE, GLORY 1: "glory be to inanna .." */
+        pp[P_E0] = TX_PRAISE, pp[P_E7] = 112;                       /* PRAISE, GLORY 1: "glory be to inanna .." */
         spk_reset(&sp, pp);
         n = sp_words(&sp, w);
         ok2 &= n > 4u && str_eq(LX_NAME[w[0]], "GLORY") && str_eq(LX_NAME[w[3]], "INANNA");
@@ -3472,7 +3472,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                     said += n;
                     for (i = 0; i < n; i++) {
                         uint32_t fam = w[i] < LX_NW && (LX_XONLY[w[i] >> 3] >> (w[i] & 7u) & 1u);
-                        if (fam && (x < TX_TALE || x == TX_TALE) && !leak)
+                        if (fam && (LX_TFLAG[x] & 24u) == 16u && !leak)
                             leak = 1, snprintf(why, sizeof why, "%s seed %u: %s", LX_TXT[x], SEEDS[a], LX_NAME[w[i]]);
                         own[x] += fam;
                         if (x == TX_CUTUP && i && w[i] < LX_NW && w[i] == w[i - 1u])

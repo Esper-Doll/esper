@@ -734,9 +734,9 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     w->ph = ph, w->nz = nz, w->lp = lp;
 }
 
-static const char *const N_TEXT6[LX_NTXT] = {"STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "TRANCE",
-                                              "MANTRA", "PRAISE", "SYCOPH",
-                                              "TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP"};   /* (six letters: left to overhang; a
+static const char *const N_TEXT6[LX_NTXT] = {"TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP",
+                                              "STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "TRANCE",
+                                              "MANTRA", "PRAISE", "SYCOPH"};   /* (six letters: left to overhang; a
                                               * second circle for them on the VOICE page, later) */
 /* SEED: its knob named by its topic, its value the telling (2026-11-25: "WYRM 3" was cut to five letters) */
 static const char *const N_SEEDNO[128] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"};
@@ -756,21 +756,21 @@ static const param_desc_t *spk_desc(const track_t *t, uint32_t k)
 }
 static const preset_t SPEAK_PRESETS[] = {
     /* TEXT STYLE RATE SHIFT | RASP BRTH MELOD SEED */
-    {"HEX STORY", {0, 0, 64, 4, 0, 16, 64, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40)},
-    {"VESPERS", {1, 1, 52, 4, 0, 14, 64, 3}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},
-    {"SUMMONING", {2, 4, 60, -2, 40, 10, 64, 7}, {0, 30, 127, 50}, 0, 1, FX(25, 0, 10, 80)},
-    {"SUPPLICANT", {3, 2, 58, 5, 6, 26, 64, 11}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 30, 70)},
-    {"BANSHEE CRY", {5, 3, 60, 5, 30, 30, 64, 2}, {0, 30, 127, 60}, 0, 1, FX(10, 0, 40, 90)},
-    {"LITANY", {4, 1, 48, 3, 0, 12, 64, 5}, {12, 40, 127, 100}, 0, 0, FX(0, 50, 5, 110)},
-    {"LAMENT", {1, 5, 50, 4, 0, 34, 70, 9}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 35, 100)},
-    {"CONFESSION", {0, 6, 66, 4, 0, 0, 64, 13}, {0, 20, 127, 50}, 0, 1, FX(0, 0, 20, 60)},
-    {"BLACK MASS", {2, 1, 46, -5, 30, 10, 64, 49}, {15, 40, 127, 100}, 0, 0, FX(15, 40, 0, 110)},
-    {"LITTLE DOLL", {0, 0, 70, 7, 0, 12, 80, 85}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50)},
-    {"THE RITE", {6, 1, 50, 4, 0, 16, 64, 4}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 15, 100)},   /* (mystical initiation) */
-    {"TRANCE", {7, 0, 38, 4, 0, 38, 22, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80)},     /* (a trance: deeper, deeper) */
-    {"MANTRA", {8, 1, 46, 4, 0, 24, 30, 9}, {15, 40, 127, 90}, 0, 0, FX(0, 40, 20, 100)},   /* (i am .. i am ..) */
-    {"PRAISE SONG", {9, 1, 50, 3, 0, 14, 60, 112}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},   /* (glory be: GLORY 1, Inanna) */
-    {"SYCOPHANT", {10, 2, 60, 6, 4, 22, 70, 80}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 25, 70)},   /* (you are great: DOLL 1, Aphrodite) */
+    {"HEX STORY", {TX_STORY, 0, 64, 4, 0, 16, 64, 0}, {0, 20, 127, 40}, 0, 1, FX(0, 0, 15, 40)},
+    {"VESPERS", {TX_PRAYER, 1, 52, 4, 0, 14, 64, 3}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},
+    {"SUMMONING", {TX_INVOKE, 4, 60, -2, 40, 10, 64, 7}, {0, 30, 127, 50}, 0, 1, FX(25, 0, 10, 80)},
+    {"SUPPLICANT", {TX_BEG, 2, 58, 5, 6, 26, 64, 11}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 30, 70)},
+    {"BANSHEE CRY", {TX_CRY, 3, 60, 5, 30, 30, 64, 2}, {0, 30, 127, 60}, 0, 1, FX(10, 0, 40, 90)},
+    {"LITANY", {TX_LITANY, 1, 48, 3, 0, 12, 64, 5}, {12, 40, 127, 100}, 0, 0, FX(0, 50, 5, 110)},
+    {"LAMENT", {TX_PRAYER, 5, 50, 4, 0, 34, 70, 9}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 35, 100)},
+    {"CONFESSION", {TX_STORY, 6, 66, 4, 0, 0, 64, 13}, {0, 20, 127, 50}, 0, 1, FX(0, 0, 20, 60)},
+    {"BLACK MASS", {TX_INVOKE, 1, 46, -5, 30, 10, 64, 49}, {15, 40, 127, 100}, 0, 0, FX(15, 40, 0, 110)},
+    {"LITTLE DOLL", {TX_STORY, 0, 70, 7, 0, 12, 80, 85}, {0, 20, 127, 40}, 0, 1, FX(0, 20, 20, 50)},
+    {"THE RITE", {TX_INITIATION, 1, 50, 4, 0, 16, 64, 4}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 15, 100)},   /* (mystical initiation) */
+    {"TRANCE", {TX_TRANCE, 0, 38, 4, 0, 38, 22, 6}, {20, 40, 127, 90}, 0, 1, FX(0, 30, 30, 80)},     /* (a trance: deeper, deeper) */
+    {"MANTRA", {TX_MANTRA, 1, 46, 4, 0, 24, 30, 9}, {15, 40, 127, 90}, 0, 0, FX(0, 40, 20, 100)},   /* (i am .. i am ..) */
+    {"PRAISE SONG", {TX_PRAISE, 1, 50, 3, 0, 14, 60, 112}, {10, 40, 127, 90}, 0, 0, FX(0, 40, 10, 105)},   /* (glory be: GLORY 1, Inanna) */
+    {"SYCOPHANT", {TX_SYCOPHANCY, 2, 60, 6, 4, 22, 70, 80}, {0, 30, 127, 60}, 0, 1, FX(0, 20, 25, 70)},   /* (you are great: DOLL 1, Aphrodite) */
 };
 static const engine_t ENG_SPEAK = {
     .name = "VOICE",
