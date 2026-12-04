@@ -2264,9 +2264,11 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
                d > e * 0.05f && corr > 0.85f && corr > ca + 0.03f && corr > cb + 0.03f && smm > sab * 0.8f &&
                smm < sab * 1.25f, why);
         /* the cost: all 8 lanes struck, 1 s rendered, A alone vs both */
-        for (i = 0; i < 2u; i++) {
+        c1 = c2 = 1e30;                           /* (the best of three each: the PC's own load can't fail it) */
+        for (i = 0; i < 6u; i++) {
             uint32_t l;
-            trk[3].p[P_E5] = i ? 64 : 0;
+            double c;
+            trk[3].p[P_E5] = i & 1u ? 64 : 0;
             run_ms(1500);
             t0 = clock();
             for (l = 0; l < 8u; l++)
@@ -2275,7 +2277,11 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
             for (l = 0; l < 8u; l++)
                 web_smk_pad(l, 0);
             run_ms(960);
-            *(i ? &c2 : &c1) = (double)(clock() - t0);
+            c = (double)(clock() - t0);
+            if (i & 1u)
+                c2 = c < c2 ? c : c2;
+            else
+                c1 = c < c1 ? c : c1;
         }
         snprintf(why, sizeof why, "1 s with 8 lanes ringing: both layers x%.2f the time of one (the whole emulator)",
                  c2 / (c1 > 0 ? c1 : 1));

@@ -38,23 +38,26 @@ people's devices and files, the bottom ones are presentation.
 - [ ] LYRIC on the FM-1: the key lights should show the picked family and kind.
 - [ ] YOURS (the user's own LYRIC words): fill it from the phone for 1.0, or hide the group until 1.1.
 - [ ] Every page looked at on both screens. Some were only checked in bench screenshots.
-- [ ] Flaky tests: DRUM-X, and the dollhouse "every room visited" test (needs a fixed seed). A release build
-      should pass every test, every time.
-- [ ] The SMK bench doesn't compile in the FM-1 worktree (`~/fm1wt`). Make one command that runs both benches
-      from either branch.
+- [x] Flaky tests: DRUM-X, and the dollhouse "every room visited" test (needs a fixed seed). A release build
+      should pass every test, every time. *(The dollhouse walk was already seeded. The DRUM-X STACK cost check timed
+      itself with the PC's clock; it now takes the best of three runs.)*
+- [x] The SMK bench doesn't compile in the FM-1 worktree (`~/fm1wt`). Make one command that runs both benches
+      from either branch. *(`tools/bench.sh`: the SMK bench, then the FM-1 bench where the branch has it.)*
 
 ## 3. Credit and licensing
 
-- [ ] **README.md is still GHOULBOX's**, with GHOULBOX's title, links, installer and videos. Rewrite it for ESPER and
-      move ESPER.md's intro into it. Keep a clear "built on" section instead of GHOULBOX's own pitch.
-- [ ] **Credits.** Say plainly that ESPER is a fork of GHOULBOX, which is a fork of Felucca by Hügelton
+- [x] **README.md is still GHOULBOX's**, with GHOULBOX's title, links, installer and videos. Rewrite it for ESPER and
+      move ESPER.md's intro into it. Keep a clear "built on" section instead of GHOULBOX's own pitch. *(Done; GHOULBOX's
+      README is kept as GHOULBOX.md.)*
+- [x] **Credits.** Say plainly that ESPER is a fork of GHOULBOX, which is a fork of Felucca by Hügelton
       Instruments. Credit the SMK-37 port and JIANT's DRUM-X too. Keep the ABOUT screen's list in step with this.
-- [ ] **GPL-3.0.** Keep `LICENSE` and the notices. Every release has its source tagged on GitHub.
-- [ ] **Fonts.** `LICENSES/` has the Pixelify Sans and Jacquard 12 licenses, but `LICENSING.md`'s table has no
+      *(The ABOUT screen now names GHOULBOX's author too.)*
+- [x] **GPL-3.0.** Keep `LICENSE` and the notices. Every release has its source tagged on GitHub.
+- [x] **Fonts.** `LICENSES/` has the Pixelify Sans and Jacquard 12 licenses, but `LICENSING.md`'s table has no
       rows for them. Add them, and check every other ESPER asset (sprites, word lists, demos) is listed too.
-- [ ] **Hardware names.** Say "for the M-Vave FM-1 and SMK-37 Pro", with no maker logos and nothing that
+- [x] **Hardware names.** Say "for the M-Vave FM-1 and SMK-37 Pro", with no maker logos and nothing that
       reads as official.
-- [ ] GHOULBOX's own links (ghoulbox.messy.quest, its installer and videos) appear only as credits, never as
+- [x] GHOULBOX's own links (ghoulbox.messy.quest, its installer and videos) appear only as credits, never as
       ESPER's.
 
 ## 4. Docs
@@ -73,7 +76,7 @@ people's devices and files, the bottom ones are presentation.
 
 ## 6. Release day
 
-- [ ] Both benches pass; both builds pass their image and RAM checks.
+- [ ] `tools/bench.sh` passes on both branches; both builds pass their image and RAM checks.
 - [ ] Both packages built from the tagged commits, installed and played once more.
 - [ ] Tag `esper-1.0` on both branches (fm1-smk37 and esper-fm1) and push the tags to `github`.
 - [ ] A GitHub Release on Esper-Doll/esper:

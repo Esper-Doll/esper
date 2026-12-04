@@ -40,6 +40,10 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"ESPER", MC_TITLE},                    /* the SMK-37 controls rework, on GHOULBOX and its SMK-37 port: GPL-3.0 */
     {"on GHOULBOX and its SMK-37 port: GPL-3.0", MC_TEXT},
     {"", MC_TEXT},
+    {"GHOULBOX", MC_TITLE},                 /* (ESPER's base: its wordmark is ESPER's name now, so its author here) */
+    {"Jason Persinger: GPL-3.0", MC_TEXT},
+    {"https://github.com/jasonpersinger/ghoulbox-fm1-dungeon-synth", MC_URL},
+    {"", MC_TEXT},
     {"SMK-37 PORT", MC_TITLE},
     {"M. Geisler (genkigenki)", MC_TEXT},
     {"https://github.com/genkigenki/Felucca", MC_URL},
