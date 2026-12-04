@@ -1812,7 +1812,7 @@ static uint32_t esper_pad_steps(void)
         seen[p] = c;
         keys |= 1u << SMK_WHITE_NOTE[p];
         if (esper_pad_mode == 3u)
-            ly_pad(p);
+            ly_pad(esper_pad_low(p), esper_pad_lane(p));
         if (esper_pad_mode == 2u) {
             uint32_t i = ui.bank * 16u + p;
             char b[12];
@@ -1913,6 +1913,13 @@ static void ui_input(void)
     }
 #elif ESPER
     esper_tracks();                                     /* ESPER: the drum track, the keys' track */
+    esper_lyr_keys = (uint8_t)lyr_page();               /* LYRIC: the lowest 16 keys pick the words' group, silent */
+    if (esper_lyr_keys) {
+        for (k = 0; k < 16u; k++)
+            if ((notes >> k) & 1u)
+                ly_pad(k < 8u, k % 8u);
+        notes &= ~0xFFFFu;
+    }
 #endif
     fm6_poll();                                         /* FM6: PTCH turned -> its patch */
 #if !FELUCCA_FM4

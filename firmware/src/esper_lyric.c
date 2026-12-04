@@ -190,13 +190,14 @@ static void ly_card(uint32_t c, const char **lb, char *s, int32_t *ratio)
     default: str_cpy(s, ly_ln ? "UP/CLR" : "CLR", 12); break;
     }
 }
-static void ly_pad(uint32_t p)                    /* the top row the kind, the bottom row the family */
+static void ly_pad(uint32_t lo, uint32_t l)      /* SMK: the top row the kind, the bottom row the family; FM-1: the
+                                                  * lowest 8 keys the family, the next 8 the kind */
 {
     char b[24];
-    if (esper_pad_low(p))
-        ly_fam = (uint8_t)esper_pad_lane(p);
+    if (lo)
+        ly_fam = (uint8_t)(l % LG_NFAM);
     else
-        ly_kind = (uint8_t)esper_pad_lane(p);
+        ly_kind = (uint8_t)(l % LG_NKIND);
     ly_build();
     str_cpy(b, ly_kind == LG_NKIND - 1u ? "" : LG_FAMN[ly_fam], sizeof b);
     if (b[0])
