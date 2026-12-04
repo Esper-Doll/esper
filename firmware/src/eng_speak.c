@@ -134,6 +134,7 @@ typedef struct {
     uint8_t coda[4];                             /* the sounding syllable's coda (a slur plays it before the next) */
     uint8_t lyb[160];                            /* the TEXT's sentence as syllables (no lyric given) */
     uint8_t ptxt;                                /* the family a line is made from (CUTUP: its source's words) */
+    uint8_t lgen;                                /* LYRIC: ly_gen when it last started anew */
     spv_t v[NVOICE];
 } spk_t;
 /* SING (2026-12-03; the user chose "ahead" by ear over "as spoken", "tight" and "a singer's"): a syllable a note:
@@ -165,9 +166,64 @@ static uint32_t sp_pick(spk_t *s, uint32_t slot)
 }
 
 /* ---- a sentence: words, then its elements with their lengths and melody */
+/* ---- LYRIC (2026-12-04): the lines written on the LYRIC page (esper_lyric.c), the project's (project.c): LY_NL lines
+ * of LY_NW words, each 1 + the word | its END << 12 (1 , 2 . 3 !), 0 a gap. TEXT LYRIC says them in turn (a sentence a
+ * line, a line's end its full stop), the empty lines passed over. ly_gen: bumped when the lyric changes or a word is
+ * previewed (ly_prev, the page's PICK: said once, SPEAK for SING), and every VOICE track starts anew. ly_last: the last
+ * sentence an ad-lib TEXT made (GRAB takes it into the lyric) */
+#define LY_NL 8u
+#define LY_NW 12u
+static uint16_t ly_w[LY_NL][LY_NW];
+static volatile uint8_t ly_gen;
+static volatile uint16_t ly_prev = 0xFFFFu;
+static uint16_t ly_last[SPK_NW];
+static uint8_t ly_nlast;
+static uint32_t ly_line(spk_t *s, uint16_t *w)   /* TEXT LYRIC: the next written line's words; none: a pause */
+{
+    uint32_t k, l = 0, i, n = 0;
+    for (k = 0; k < LY_NL; k++) {
+        l = (s->nsent + k) % LY_NL;
+        for (i = 0; i < LY_NW && !ly_w[l][i]; i++)
+            ;
+        if (i < LY_NW)
+            break;
+    }
+    if (k == LY_NL) {
+        w[0] = 0xF002u;
+        return 1;
+    }
+    s->nsent = (uint16_t)(l + 1u);
+    for (i = 0; i < LY_NW && n + 2u < SPK_NW; i++) {
+        uint32_t tk = ly_w[l][i], wd = (tk & 0xFFFu) - 1u;
+        if (!tk || wd >= LX_NW)
+            continue;
+        w[n++] = (uint16_t)wd;
+        if (tk >> 12)
+            w[n++] = (uint16_t)(0xF000u + (tk >> 12));
+    }
+    if (!n || w[n - 1u] < 0xF000u)
+        w[n++] = 0xF002u;
+    return n;
+}
 static uint32_t sp_tpl(spk_t *s, uint16_t *w, uint32_t tp);
 static uint32_t sp_cutup(spk_t *s, uint16_t *w);
+static uint32_t sp_made(spk_t *s, uint16_t *w);
 static uint32_t sp_words(spk_t *s, uint16_t *w)  /* the next sentence's words (0xF00x the pauses); their count */
+{
+    uint32_t n, i;
+    if (ly_prev < LX_NW) {                           /* (the LYRIC page's PICK: the word, once) */
+        w[0] = ly_prev, w[1] = 0xF002u;
+        return 2;
+    }
+    if (LX_TFLAG[s->txt] & 32u)
+        return ly_line(s, w);
+    n = sp_made(s, w);
+    for (i = 0; i < n; i++)                          /* (GRAB's: the line just made) */
+        ly_last[i] = w[i];
+    ly_nlast = (uint8_t)n;
+    return n;
+}
+static uint32_t sp_made(spk_t *s, uint16_t *w)   /* an ad-lib TEXT's next sentence */
 {
     uint32_t f = LX_TFIRST[s->txt], nt = LX_TFIRST[s->txt + 1u] - f, k, fl = LX_TFLAG[s->txt];
     s->ptxt = s->txt;
@@ -540,7 +596,14 @@ static void spk_block(track_t *t)
     int32_t blk = CTL, rate;
     if (p[P_E0] != s->txt || p[P_E7] != s->seed || !s->rs)
         spk_reset(s, p);                             /* another text, another telling: from its beginning */
+    if (s->lgen != ly_gen) {                         /* LYRIC: written or previewed: from the first line, at once */
+        s->lgen = ly_gen;
+        s->qn = s->qi = 0, s->nsent = 0, s->left = 0, s->tot = 0;
+        s->lyi = 0, s->lyb[0] = 0xFFu, s->ncoda = 0;
+    }
     s->sty = (uint8_t)clamp(p[P_E1], 0, ST_N_ - 1);
+    if (ly_prev < LX_NW && s->sty == ST_SING)
+        s->sty = ST_SPEAK;                           /* (a word previewed: said whole) */
     s->wordmode = p[P_E2] == 0;
     for (i = 0; i < NVOICE; i++)
         gate |= t->v[i].active && t->v[i].gate;
@@ -734,7 +797,7 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     w->ph = ph, w->nz = nz, w->lp = lp;
 }
 
-static const char *const N_TEXT6[LX_NTXT] = {"TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP",
+static const char *const N_TEXT6[LX_NTXT] = {"LYRIC", "TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP",
                                               "STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "TRANCE",
                                               "MANTRA", "PRAISE", "SYCOPH"};   /* (six letters: left to overhang; a
                                               * second circle for them on the VOICE page, later) */

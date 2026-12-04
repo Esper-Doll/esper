@@ -408,6 +408,8 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES == 0u;   /* ESPER: ANALOG's FLT (TYPE) and FILTER pages */
     if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] == P_E4 && PAGES[i].id[3] == P_E7)
         return TSEL->eng_req % NENGINES != 0u;   /* (EDIT 2: ANALOG has FLT instead) */
+    if (PAGES[i].graph == GR_LYR || PAGES[i].graph == GR_LYR2)
+        return TSEL->eng_req % NENGINES == 13u;  /* ESPER: VOICE's LYRIC */
     if (str_eq(PAGES[i].title, "CHORDS") || str_eq(PAGES[i].title, "HAND") || str_eq(PAGES[i].title, "HAND 2"))
         return TSEL->eng_req % NENGINES == ENGI_DIGITAL;   /* ESPER: BLADE's CHORDS (SEQ), HAND (EDIT) */
 #endif

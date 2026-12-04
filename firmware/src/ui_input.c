@@ -431,6 +431,21 @@ static int esper_pads_led(uint32_t br)
         }
         return 1;
     }
+    if (esper_pad_mode == 3u) {                         /* LYRIC: the kinds above, the families below, the picked bright */
+        uint16_t c = esper_tcol(song.sel % NTRK);
+        uint32_t r = (c >> 11) << 3, g = ((c >> 5) & 63u) << 2, b = (c & 31u) << 3;
+        for (p = 0; p < SMK_NPAD; p++) {
+            uint32_t l = esper_pad_lane(p), lo = esper_pad_low(p), pick = lo ? l == ly_fam : l == ly_kind;
+            uint32_t on = (fm1_in.pad_st[p] & 0x80u) != 0u;
+            if (lo && l == LG_NFAM - 1u && LX_GRPOFS[LG_NFAM * LG_NKIND] == LX_GRPOFS[(LG_NFAM - 1u) * LG_NKIND])
+                esper_pad_rgb(p, r, g, b, on ? 120u : pick ? 40u : 4u);   /* (YOURS: none yet) */
+            else if (lo)
+                esper_pad_rgb(p, r, g, b, on || pick ? 256u : 30u);
+            else
+                esper_pad_rgb(p, 255, 230, 230, on || pick ? 220u : 34u);
+        }
+        return 1;
+    }
     if (esper_pad_mode == 2u) {
         const track_t *t = TSEL;
         uint16_t c = esper_tcol(song.sel % NTRK);
@@ -1052,6 +1067,10 @@ static void edit_param(uint32_t slot, int32_t steps)
         eu_knob((slot & 3u) + (pg->graph == GR_EUC2 ? 4u : 0u), steps);
         return;
     }
+    if (pg->graph == GR_LYR || pg->graph == GR_LYR2) {   /* ESPER: VOICE's LYRIC (esper_lyric.c) */
+        ly_knob((slot & 3u) + (pg->graph == GR_LYR2 ? 4u : 0u), steps);
+        return;
+    }
 #endif
     if (pg->graph == GR_MOD && slot == 0u) {             /* MOD: KNOB 1 the slot, 2..4 its SRC DST AMT */
         mod_ui_slot = (uint8_t)clamp((int32_t)mod_ui_slot + (steps > 0 ? 1 : -1), 0, 3);
@@ -1579,7 +1598,7 @@ static const char *const ESPER_PAIRS[][2] = {
     {"REVERB", "REVERB 2"}, {"CHORUS", "CHORUS 2"}, {"SCL", "CHORD"},
     {"EDIT 1", "EDIT 2"}, {"LANES", "LANES 2"}, {"OP1 ENV", "OP2 ENV"}, {"OP3 ENV", "OP4 ENV"}, {"VOICE", "VOICE 2"},
     {"ARP", "ARP 2"}, {"CLOCK", "KEYS"}, {"DRUM LAYER", "DRUM LAYER 2"}, {"DRUM PART", "DRUM PART 2"}, {"DRUM MIX", "DRUM MIX 2"}, {"EUCLID", "EUCLID 2"},
-    {"HAND", "HAND 2"},
+    {"HAND", "HAND 2"}, {"LYRIC", "LYRIC 2"},
 };
 #define ESPER_NONE 0xFFu
 #define ESPER_SECOND 0x80u                      /* (| the first's index: this page is the partner of that one) */
@@ -1738,8 +1757,11 @@ static void esper_tracks(void)
         esper_play_t = song.sel;
     else if (esper_play_t == d)                  /* (the drums selected from the start: the first other track) */
         esper_play_t = (uint8_t)(d == 0u ? 1u : 0u);
+    ly_service();                                /* (LYRIC: a previewed word's end) */
     if (name_on() || ui.layer || layer_held())
         m = 0;                                   /* NAME, a layer: the pads are its keys, as GHOULBOX's */
+    else if (lyr_page())
+        m = 3u;                                  /* LYRIC: the word groups */
     else if (!ui.home && !ui.menu && !page_over && pg->fam == FAM_SEQ && pg->graph == GR_ROLL)
         m = grid_on() ? 0u : 2u;                 /* SEQ > STEP: the DRUM grid (GHOULBOX's), or the steps */
     else
@@ -1759,6 +1781,8 @@ static uint32_t esper_pad_steps(void)
             continue;
         seen[p] = c;
         keys |= 1u << SMK_WHITE_NOTE[p];
+        if (esper_pad_mode == 3u)
+            ly_pad(p);
         if (esper_pad_mode == 2u) {
             uint32_t i = ui.bank * 16u + p;
             char b[12];
@@ -2210,6 +2234,7 @@ static void ui_input(void)
             || pg->graph == GR_SONG || (pg->graph == GR_SLICES && k < 2u) || fop_page(pg->graph)
 #if BOARD_SMK37
             || dxp_page(pg->graph) || pg->graph == GR_MUT   /* (ESPER: DRUM A / B, MUTATE, EUCLID's used knobs) */
+            || pg->graph == GR_LYR || pg->graph == GR_LYR2
             || ((pg->graph == GR_EUC || pg->graph == GR_EUC2) && eu_used((k & 3u) + (pg->graph == GR_EUC2 ? 4u : 0u)))
 #endif
             ) {                                                                                       /* (not an empty

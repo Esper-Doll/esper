@@ -336,6 +336,7 @@ static int esper_ring_page(void)                 /* the pages the ring draws (th
     case GR_TRK:
     case GR_DXA: case GR_DXA2: case GR_DXB: case GR_DXB2: case GR_DXM: case GR_DXM2:   /* (the drum editor: 8 each) */
     case GR_MUT: case GR_EUC: case GR_EUC2:                 /* (MUTATE, EUCLID) */
+    case GR_LYR: case GR_LYR2:                              /* (VOICE's LYRIC) */
     case GR_EFOLD: case GR_EDLY: case GR_EREV: case GR_ECHO:   /* (the effects' rings) */
         return 1;
     default:
@@ -1012,6 +1013,76 @@ static void esper_step_lo(void)
     esper_store(3, "SPAN", b, "", T_THEME, TSEL->p[P_SLEN] * 1000 / NSTEP);
 }
 
+/* VOICE's LYRIC (esper_lyric.c): its lines, the one written on bright, the word at the cursor boxed, a line too long
+ * slid to keep it in sight; the group under them, the words either side of the pick; the knobs' cards below */
+static void ly_screen(uint16_t tc, uint32_t hot)
+{
+    uint32_t l0, k, i, a, here;
+    int32_t y, x, cx0 = 0, cx1 = 0;
+    char b[40];
+    if (!ly_ncand)
+        ly_build();
+    cv_text(4, 17, &AF_S, "LYRIC", E_RED);
+    str_cpy(b, "LINE ", sizeof b);
+    fmt_int(b + 5, ly_ln + 1);
+    str_cpy(b + str_len(b), " / 8", 5);
+    cv_text_r(236, 17, &AF_S, b, E_MID, E_BLACK);
+    l0 = ly_ln < 2u ? 0u : ly_ln > LY_NL - 3u ? LY_NL - 5u : ly_ln - 2u;
+    for (k = 0; k < 5u; k++) {
+        uint32_t l = l0 + k, n = ly_len(l), cur = l == ly_ln;
+        int32_t off = 0;
+        y = 34 + (int32_t)k * 19;
+        if (cur)
+            cv_rect(0, y + 5, 2, 8, tc);
+        for (a = 0; a < 2u; a++) {               /* (twice: the cursor's place, then drawn slid) */
+            x = 6 - off;
+            for (i = 0; i < (cur ? (n > ly_pos ? n : ly_pos + 1u) : n); i++) {
+                uint32_t w = ly_word(l, i), e = ly_w[l][i] >> 12 & 3u;
+                int32_t ww;
+                str_cpy(b, w < LX_NW ? LX_NAME[w] : "_", sizeof b);
+                if (e)
+                    str_cpy(b + str_len(b), LY_END[e], 2);
+                ww = text_w(&AF_S, b);
+                here = cur && i == ly_pos;
+                if (here)
+                    cx0 = x, cx1 = x + ww;
+                if (a) {
+                    if (here)
+                        cv_rect(x - 2, y + 2, ww + 4, 14, tc);
+                    if (x + ww > 0 && x < 240)
+                        cv_text(x, y + 1, &AF_S, b, here ? E_BLACK : cur ? ec.rose1 : E_MID);
+                }
+                x += ww + 6;
+            }
+            if (!a && cur && cx1 > 232)
+                off = cx1 - 232;
+        }
+        if (!n && !cur)
+            cv_text(6, y + 1, &AF_S, ".", E_DARK);
+    }
+    (void)cx0;
+    str_cpy(b, ly_kind == LG_NKIND - 1u ? "" : LG_FAMN[ly_fam], sizeof b);   /* the group */
+    if (b[0])
+        str_cpy(b + str_len(b), "  ", 3);
+    str_cpy(b + str_len(b), LG_KINDN[ly_kind], sizeof b - str_len(b));
+    if (ly_rhy)
+        str_cpy(b + str_len(b), ly_rhy_none == 2u ? "  NO RHYME" : ly_rhy_none ? "  NEAR RHYMES" : "  RHYMES", sizeof b - str_len(b));
+    cv_text(120 - text_w(&AF_S, b) / 2, 132, &AF_S, b, tc);
+    here = ly_at();
+    if (ly_ncand > 1u) {                         /* the pick and its neighbours */
+        uint32_t c = here ? here : 0u;
+        if (c > 1u)
+            cv_text_r(70, 150, &AF_S, LX_NAME[ly_cand[c - 1u]], E_MID, E_BLACK);
+        esper_text_c(120, 150, &AF_S, c ? LX_NAME[ly_cand[c]] : "--", 14, c ? E_WHITE : E_MID);
+        if (c + 1u < ly_ncand)
+            cv_text(170, 150, &AF_S, LX_NAME[ly_cand[c + 1u]], E_MID);
+    } else
+    {
+        const char *q = ly_fam == LG_NFAM - 1u ? "YOURS: FROM THE PHONE" : "NO WORDS HERE";
+        cv_text(120 - text_w(&AF_S, q) / 2, 150, &AF_S, q, E_MID);
+    }
+    eu_cards(tc, hot);
+}
 static void esper_strip(int32_t y0, uint32_t hot)
 {
     uint32_t i, sel = song.sel % NTRK, n, m;
@@ -1025,6 +1096,10 @@ static void esper_strip(int32_t y0, uint32_t hot)
         cv_oy = 0;
         cv_blit(0, (uint32_t)y0);
         return;
+    }
+    if (lyr_page()) {                             /* VOICE's LYRIC: its own screen */
+        ly_screen(tc, hot);
+        goto header;
     }
     r = (int32_t)(fm1_ms / 60u % 24u);           /* the rings, widening (dotted, inside the outer one) */
     for (i = 0; i < 3u && !esq_on(); i++)       /* (not round the sequencer's circle) */
@@ -1052,6 +1127,7 @@ static void esper_strip(int32_t y0, uint32_t hot)
     }
     for (i = 0; i < 8u && !esq_on(); i++)
         esper_knob(i, tc, i == hot);
+header:
     /* the header: the track (Pixelify), its sound's name (Jacquard); a message (Pixelify) in its place */
     b[0] = 'T', b[1] = (char)('1' + sel), b[2] = 0;
     if (ui.msg_t && ui.msg[0]) {
@@ -1075,7 +1151,7 @@ static void esper_strip(int32_t y0, uint32_t hot)
     fmt_int(b, song.g[G_BPM]);
     cv_text_r(236, 1, &AF_S, b, E_RED, E_BLACK);
     /* the footer: the tracks' dots left of the bottom knob (the sequencer: the cards are there) */
-    if (!esq_on()) {   /* the keys' track: a bar under its dot; when it is not the selected one (the drums selected), named too */
+    if (!esq_on() && !lyr_page()) {   /* the keys' track: a bar under its dot; when it is not the selected one (the drums selected), named too */
         uint32_t kt = esper_key_trk() % NTRK;
         if (kt != sel) {
             str_cpy(b, "KEYS T", sizeof b);
@@ -1085,9 +1161,9 @@ static void esper_strip(int32_t y0, uint32_t hot)
             cv_text(4, 222, &AF_S, "ESPER", E_DARK);
         cv_rect(58 + (int32_t)kt * 12 - 3, 236, 7, 2, esper_tcol(kt));
     }
-    for (i = 0; i < NTRK && !esq_on(); i++)
+    for (i = 0; i < NTRK && !esq_on() && !lyr_page(); i++)
         esper_disc(58 + (int32_t)i * 12, 230, i == sel ? 4 : 2, i == sel ? esper_tcol(i) : pk[i] > 16 ? esper_dim(esper_tcol(i), 160u) : E_DARK);
-    if (esq_on()) {
+    if (esq_on() || lyr_page()) {
     } else if (ui.home) {                        /* what < / > do here: the sounds (the kits on DRUM) */
         cv_text_r(236, 222, &AF_S, esper_is_drum(sel) ? "<> KIT" : "<> SOUND", E_MID, E_BLACK);
     } else {                                     /* .. the pages */
