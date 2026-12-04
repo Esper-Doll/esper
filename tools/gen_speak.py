@@ -493,6 +493,276 @@ rotting A : R AA1 T IH0 NG
 torn A : T AO1 R N
 rusted A : R AH1 S T IH0 D
 fallen A : F AO1 L AH0 N
+# ---- 2026-12-04: the shelved rework's families (2026-11-27) brought back beside the goddess texts
+# ---- 2026-11-27: the new families' words (TALE's people, WIZARD, LUST, FILTH, WIRES, CUTUP)
+# TALE: people and their places
+lover N,CHAR : L AH1 V ER0
+stranger N,CHAR : S T R EY1 N JH ER0
+brother N,CHAR : B R AH1 DH ER0
+father N,CHAR : F AA1 DH ER0
+kitchen N,PLACE : K IH1 CH AH0 N
+letter N : L EH1 T ER0
+photograph N : F OW1 T AH0 G R AE2 F
+car N,PLACE : K AA1 R
+highway N,PLACE : HH AY1 W EY2
+town N,PLACE : T AW1 N
+left VT : L EH1 F T
+lied VI : L AY1 D
+drove VI : D R OW1 V
+kept FN : K EH1 P T
+years FN : Y IH1 R Z
+back FN : B AE1 K
+knew FN : N UW1
+# WIZARD
+wizard N,CHAR : W IH1 Z ER0 D
+wizards NPL : W IH1 Z ER0 D Z
+sorceress N,CHAR : S AO1 R S ER0 AH0 S
+warlock N,CHAR : W AO1 R L AA2 K
+magician N,CHAR : M AH0 JH IH1 SH AH0 N
+staff N : S T AE1 F
+robe N : R OW1 B
+robes NPL : R OW1 B Z
+hat N : HH AE1 T
+tower N,PLACE : T AW1 ER0
+towers NPL : T AW1 ER0 Z
+spell N : S P EH1 L
+spells NPL : S P EH1 L Z
+rune N : R UW1 N
+runes NPL : R UW1 N Z
+grimoire N : G R IH0 M W AA1 R
+book N : B UH1 K
+familiar N : F AH0 M IH1 L Y ER0
+crystal N : K R IH1 S T AH0 L
+comet N : K AA1 M AH0 T
+comets NPL : K AA1 M AH0 T S
+potion N : P OW1 SH AH0 N
+cauldron N : K AO1 L D R AH0 N
+wand N : W AA1 N D
+orb N : AO1 R B
+labyrinth N,PLACE : L AE1 B ER0 IH2 N TH
+dungeon N,PLACE : D AH1 N JH AH0 N
+citadel N,PLACE : S IH1 T AH0 D EH2 L
+kingdom N,PLACE : K IH1 NG D AH0 M
+madness N : M AE1 D N AH0 S
+mad A : M AE1 D
+laughing A : L AE1 F IH0 NG
+mystic A : M IH1 S T IH0 K
+arcane A : AA0 R K EY1 N
+eldritch A : EH1 L D R IH0 CH
+crimson A : K R IH1 M Z AH0 N
+violet A : V AY1 AH0 L AH0 T
+conjured VT : K AA1 N JH ER0 D
+summoned VT : S AH1 M AH0 N D
+banished VT : B AE1 N IH0 SH T
+bound VT : B AW1 N D
+cast VT : K AE1 S T
+climbed VT : K L AY1 M D
+conjure IMP : K AA1 N JH ER0
+summon IMP : S AH1 M AH0 N
+banish IMP : B AE1 N IH0 SH
+raved VI : R EY1 V D
+cackled VI : K AE1 K AH0 L D
+vanished VI : V AE1 N IH0 SH T
+rise BASE : R AY1 Z
+fly BASE : F L AY1
+wear FN : W EH1 R
+# LUST
+baby N,CHAR : B EY1 B IY0
+candy N : K AE1 N D IY0
+sugar N : SH UH1 G ER0
+glitter N : G L IH1 T ER0
+lipstick N : L IH1 P S T IH2 K
+lips NPL,BODYPL : L IH1 P S
+hips NPL,BODYPL : HH IH1 P S
+thighs NPL,BODYPL : TH AY1 Z
+neck N,BODY : N EH1 K
+champagne N : SH AE0 M P EY1 N
+diamond N : D AY1 M AH0 N D
+diamonds NPL : D AY1 M AH0 N D Z
+heels NPL : HH IY1 L Z
+latex N : L EY1 T EH2 K S
+leather N : L EH1 DH ER0
+bed N,PLACE : B EH1 D
+club N,PLACE : K L AH1 B
+dancefloor N,PLACE : D AE1 N S F L AO2 R
+limo N,PLACE : L IH1 M OW0
+princess N,CHAR : P R IH1 N S EH0 S
+boy N : B OY1
+boys NPL : B OY1 Z
+brat N,CHAR : B R AE1 T
+cherry N : CH EH1 R IY0
+money N : M AH1 N IY0
+cash N : K AE1 SH
+hot A : HH AA1 T
+sexy A : S EH1 K S IY0
+sticky A : S T IH1 K IY0
+shiny A : SH AY1 N IY0
+juicy A : JH UW1 S IY0
+dumb A : D AH1 M
+bad A : B AE1 D
+cute A : K Y UW1 T
+licked VT : L IH1 K T
+teased VT : T IY1 Z D
+touched VT : T AH1 CH T
+wanted VT : W AA1 N T IH0 D
+lick IMP : L IH1 K
+tease IMP : T IY1 Z
+spank IMP : S P AE1 NG K
+moaned VI : M OW1 N D
+giggled VI : G IH1 G AH0 L D
+posed VI : P OW1 Z D
+dance BASE : D AE1 N S
+party BASE : P AA1 R T IY0
+make FN : M EY1 K
+meet FN : M IY1 T
+bring FN : B R IH1 NG
+know FN : N OW1
+# FILTH
+fuck IMP,BASE : F AH1 K
+fucked VT : F AH1 K T
+fucking A : F AH1 K IH0 NG
+shit N : SH IH1 T
+dirty A : D ER1 T IY0
+filthy A : F IH1 L TH IY0
+nasty A : N AE1 S T IY0
+greasy A : G R IY1 S IY0
+sweaty A : S W EH1 T IY0
+slut N,CHAR : S L AH1 T
+sluts NPL : S L AH1 T S
+bitch N,CHAR : B IH1 CH
+pig N,CHAR : P IH1 G
+pigs NPL : P IH1 G Z
+dog N : D AO1 G
+dogs NPL : D AO1 G Z
+cock N,BODY : K AA1 K
+pussy N,BODY : P UH1 S IY0
+ass N,BODY : AE1 S
+dick N,BODY : D IH1 K
+sweat N : S W EH1 T
+grease N : G R IY1 S
+chain N : CH EY1 N
+chains NPL : CH EY1 N Z
+gutter N,PLACE : G AH1 T ER0
+alley N,PLACE : AE1 L IY0
+motel N,PLACE : M OW0 T EH1 L
+basement N,PLACE : B EY1 S M AH0 N T
+rubber N : R AH1 B ER0
+whip N : W IH1 P
+spit N,IMP : S P IH1 T
+choke IMP : CH OW1 K
+grind IMP,BASE : G R AY1 N D
+crawl IMP,BASE : K R AO1 L
+squirmed VI : S K W ER1 M D
+sweated VI : S W EH1 T IH0 D
+grunted VI : G R AH1 N T IH0 D
+harder FN : HH AA1 R D ER0
+# WIRES
+wire N : W AY1 ER0
+wires NPL : W AY1 ER0 Z
+signal N : S IH1 G N AH0 L
+signals NPL : S IH1 G N AH0 L Z
+static N,A : S T AE1 T IH0 K
+screen N,PLACE : S K R IY1 N
+screens NPL : S K R IY1 N Z
+network N,PLACE : N EH1 T W ER2 K
+code N : K OW1 D
+machine N,CHAR : M AH0 SH IY1 N
+machines NPL : M AH0 SH IY1 N Z
+current N : K ER1 AH0 N T
+loom N : L UW1 M
+thread N : TH R EH1 D
+threads NPL : TH R EH1 D Z
+web N : W EH1 B
+circuit N : S ER1 K AH0 T
+circuits NPL : S ER1 K AH0 T S
+chrome N,A : K R OW1 M
+glass N : G L AE1 S
+zero N : Z IY1 R OW0
+zeros NPL : Z IY1 R OW0 Z
+ones NPL : W AH1 N Z
+hum N : HH AH1 M
+feedback N : F IY1 D B AE2 K
+cable N : K EY1 B AH0 L
+cables NPL : K EY1 B AH0 L Z
+operator N,CHAR : AA1 P ER0 EY2 T ER0
+weaver N,CHAR : W IY1 V ER0
+electric A : IH0 L EH1 K T R IH0 K
+humming A : HH AH1 M IH0 NG
+flickering A : F L IH1 K ER0 IH0 NG
+woven A : W OW1 V AH0 N
+wired A : W AY1 ER0 D
+wove VT : W OW1 V
+plugged VT : P L AH1 G D
+flickered VI : F L IH1 K ER0 D
+hummed VI : HH AH1 M D
+weave IMP,BASE : W IY1 V
+plug FN : P L AH1 G
+hums FN : HH AH1 M Z
+# CUTUP
+virus N : V AY1 R AH0 S
+control N : K AH0 N T R OW1 L
+# ---- 2026-11-27: GLORY's topic made gnostic, cosmic, trippy (the holy words cut): the fullness and its fall
+pleroma N,PLACE : P L IH0 R OW1 M AH0
+aeon N : IY1 AA0 N
+aeons NPL : IY1 AA0 N Z
+archon N,CHAR : AA1 R K AA0 N
+archons NPL : AA1 R K AA0 N Z
+demiurge N,CHAR : D EH1 M IY0 ER2 JH
+sophia GOD : S OW0 F IY1 AH0
+barbelo GOD : B AA1 R B EH0 L OW0
+gnosis N : N OW1 S IH0 S
+logos N : L OW1 G OW0 S
+emanation N : EH2 M AH0 N EY1 SH AH0 N
+eschaton N,PLACE : EH1 S K AH0 T AA2 N
+apocalypse N : AH0 P AA1 K AH0 L IH2 P S
+prison N,PLACE : P R IH1 Z AH0 N
+beam N : B IY1 M
+fnord N : F N AO1 R D
+chaos N : K EY1 AA0 S
+discord N : D IH1 S K AO0 R D
+apple N : AE1 P AH0 L
+gnostic A : N AA1 S T IH0 K
+cosmic A : K AA1 Z M IH0 K
+infinite A : IH1 N F AH0 N AH0 T
+luminous A : L UW1 M AH0 N AH0 S
+eternal A : IH0 T ER1 N AH0 L
+hidden A : HH IH1 D AH0 N
+trembling A : T R EH1 M B L IH0 NG
+emanated VI : EH1 M AH0 N EY2 T IH0 D
+# ---- 2026-11-27: rhyme partners (RHYME), each family's
+power N : P AW1 ER0
+hour N : AW1 ER0
+flower N : F L AW1 ER0
+gown N : G AW1 N
+pyre N : P AY1 ER0
+desire N : D IH0 Z AY1 ER0
+bell N : B EH1 L
+stone N : S T OW1 N
+sight N : S AY1 T
+flight N : F L AY1 T
+bright A : B R AY1 T
+crazy A : K R EY1 Z IY0
+lazy A : L EY1 Z IY0
+daisy N : D EY1 Z IY0
+bliss N : B L IH1 S
+tight A : T AY1 T
+head N,BODY : HH EH1 D
+bitter A : B IH1 T ER0
+dirt N : D ER1 T
+skirt N : S K ER1 T
+gut N,BODY : G AH1 T
+rut N : R AH1 T
+flood N : F L AH1 D
+blind A : B L AY1 N D
+mind N : M AY1 N D
+line N : L AY1 N
+sign N : S AY1 N
+spine N,BODY : S P AY1 N
+shine N : SH AY1 N
+road N,PLACE : R OW1 D
+glowed VI : G L OW1 D
+green A : G R IY1 N
+clean A : K L IY1 N
 """
 
 TPL = {
@@ -646,8 +916,132 @@ TPL = {
         "{GOD} !", "stop !", "blood !", "please !", "set me free !", "open the door !", "{BASE} !",
         "ah !", "oh , {GOD} !", "no , no , no !",
     ],
+    "TALE": [   # (2026-11-27: STORY made human: people, no goddess)
+        "once , in the {A} {P} , there was a {A} {C} .",
+        "{CP} {VT} the {N} with her {BODY} .",
+        "and every night the {NPL} {VI} {PREP} the {P} .",
+        "her mother was a {C} of {NPL} , and her {BODY} was {A} .",
+        "nobody {VT} the {A} {N} , so it {VI} {ADV} .",
+        "they {VT} the {C} in a {A} {PLACE} .",
+        "the {C} {VI} , and the {NPL} {VI} with her .",
+        "{CP} had {A} {BODYPL} and a {A} {N} .",
+        "when the {N} {VI} , {CP} {VT} her {A} {N} .",
+        "and {CP} {VT} the {NPL} , one by one .",
+        "long ago , the {NPL} {VT} her {BODY} .",
+        "{CP} went down to the {P} , and {CP} {VI} .",
+        "her brother left in the {A} car , and never came back .",
+        "{CP} kept a letter in the {A} {N} for seven years .",
+        "the stranger {VT} her {N} , and {CP} {VI} {ADV} .",
+        "in the kitchen , {CP} {VT} the {N} and waited .",
+        "there was a {N} in her {BODY} , {A} like {N} .",
+        "her lover {VI} on the highway , {A} and {A} .",
+    ],
+    "WIZARD": [   # (2026-11-27: wizards and demons, grand and a little mad; INITIATION's, TRANCE's, MANTRA's best folded in)
+        "the {A} wizard climbed the {A} tower .",
+        "in the {PLACE} of {NPL} , the sorceress {VT} the {N} .",
+        "{CP} {VT} a {N} of {NPL} , and laughed , and laughed .",
+        "seven {NPL} for the {A} {N} , and one for the {N} .",
+        "i wear the {A} hat , i hold the {A} staff .",
+        "speak the word , and the {A} {N} opens .",
+        "kneel , child of {NPL} , and close your eyes .",
+        "you are the {N} , and the {N} is you .",
+        "the first gate is {N} . the second gate is {N} .",
+        "deeper now , deeper into the {A} {PLACE} .",
+        "i am {A} . i am {A} . i am {R1} , {R2} , and {A} .",
+        "the demon {VT} the {N} , and the {NPL} went mad .",
+        "{IMP} the {N} ! {IMP} the {A} {N} !",
+        "the comets fell , the {NPL} {VI} , and the wizard {VI} .",
+        "by the {A} rune and the {A} {N} , {IMP} me .",
+        "madness in the {PLACE} , madness in my {BODY} .",
+        "{CP} {VT} the {A} grimoire , and the {NPL} {VI} .",
+        "now you die ... and now you are born again .",
+        "the {C} {VI} in the {A} {PLACE} , and nobody knew .",
+    ],
+    "LUST": [   # (2026-11-27: glossy, bratty, flirty: an adult's, consenting)
+        "baby , {IMP} my {BODYPL} , make me {A} .",
+        "i am so {A} , i am so {A} , i want your {N} .",
+        "pink {N} , {A} {N} , {A} {BODYPL} .",
+        "meet me in the {PLACE} , bring the {N} .",
+        "you {VT} my {BODY} , and i {VI} .",
+        "{IMP} me , {IMP} me , {IMP} me , baby .",
+        "diamonds on my {BODYPL} , {N} on my {BODY} .",
+        "i am a {A} {C} , and you know it .",
+        "all the boys want my {N} , all the girls want my {N} .",
+        "say my name , i am your {A} {C} .",
+        "sugar , honey , {N} , {N} .",
+        "i {VI} on the dancefloor , {A} and {A} .",
+        "lipstick on the {N} , {N} on my {BODY} .",
+        "{A} {N} , {A} {N} , {A} me .",
+    ],
+    "FILTH": [   # (2026-11-27: grimy, vulgar, barked over a beat)
+        "{IMP} the {N} , you {A} {C} !",
+        "{A} {C} in the {PLACE} , {A} and {A} .",
+        "get down , get dirty , {IMP} it !",
+        "{A} {N} , {A} {N} , {A} {N} .",
+        "i {VT} the {C} in the {PLACE} .",
+        "you {A} {C} , {IMP} my {BODY} .",
+        "chains and {N} and {N} and {N} .",
+        "crawl to me , you {A} pig .",
+        "{IMP} it , {IMP} it , {IMP} it , harder .",
+        "sweat on the {N} , {N} on the {N} .",
+        "fuck the {N} , fuck the {NPL} , fuck it all .",
+        "down in the {PLACE} , {A} as {N} .",
+        "the {NPL} {VI} , and you {VI} .",
+    ],
+    "WIRES": [   # (2026-11-27: the woman in the machine, cold networks: images, not theory)
+        "the {N} hums in the {A} {PLACE} .",
+        "{CP} {VT} the {NPL} into a {A} {N} .",
+        "{A} {NPL} , {A} {NPL} , and a voice in the {N} .",
+        "i am the {N} in the {N} .",
+        "the {A} {C} {VT} the {N} .",
+        "static in my {BODY} , {N} in my {BODYPL} .",
+        "weave the {NPL} , weave the {NPL} .",
+        "there is a ghost in the {N} , and it is {A} .",
+        "the {NPL} {VI} all night , {A} and {A} .",
+        "zeros and ones , {NPL} and {NPL} .",
+        "plug me in , {IMP} my {N} .",
+    ],
+    "CUTUP": [   # (2026-11-27: its own few; it cuts the other families' lines and folds them, sp_words)
+        "the {N} is a virus .",
+        "cut the {NPL} , cut the {N} .",
+        "control , control , the {A} {N} .",
+    ],
 }
-TEXTS = ["STORY", "PRAYER", "INVOKE", "BEG", "LITANY", "CRY", "INITIATION", "TRANCE", "MANTRA", "PRAISE", "SYCOPHANCY"]
+TEXTS = ["STORY", "PRAYER", "INVOKE", "BEG", "LITANY", "CRY", "INITIATION", "TRANCE", "MANTRA", "PRAISE", "SYCOPHANCY",
+         "TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP"]   # (2026-12-04: the rework's families after the goddess's)
+# how a text runs (LX_TFLAG): 1 a story (retold after six to eight lines), 2 it begins with its first line, 4 any line
+# in any order (else never the same twice running), 8 CUTUP (other families' lines sliced and folded); 16 (added: the
+# goddess texts, TALE) the SEED's topic's words first, then every word but the new families' own
+TFLAG = {"STORY": 3, "PRAYER": 2, "INVOKE": 2, "BEG": 0, "LITANY": 4, "CRY": 4, "INITIATION": 2, "TRANCE": 2,
+         "MANTRA": 6, "PRAISE": 2, "SYCOPHANCY": 2, "TALE": 3, "WIZARD": 2, "LUST": 0, "FILTH": 4, "WIRES": 2,
+         "CUTUP": 8}
+# each new family's own words (a slot it has three or more of: only those); TALE: every word but the other
+# families' own (its people, not wizards); the goddess texts: as ever (the SEED's topic)
+FWORDS = {
+    "WIZARD": "wizard wizards sorceress warlock magician staff robe robes hat tower towers spell spells rune runes  power hour flower gown pyre desire bell stone sight flight bright light "
+              "grimoire book familiar crystal comet comets potion cauldron wand orb labyrinth dungeon citadel kingdom "
+              "madness star stars moon demon demons dragon dragons storm thunder lightning fire flame flames smoke "
+              "throne crown skull bones raven ravens mirror void abyss key name secret secrets circle sigil eye eyes "
+              "hand hands mad laughing mystic arcane eldritch crimson violet ancient silver golden black burning "
+              "endless terrible mighty conjured summoned banished bound cast climbed devoured stole found broke burned "
+              "conjure summon banish burn break consume raved cackled vanished laughed screamed fell danced rise fly "
+              "sink fall",
+    "LUST": "baby candy sugar glitter lipstick lips hips thighs neck champagne diamond diamonds heels latex bed club  crazy lazy daisy bliss tight head bitter bed red "
+            "dancefloor limo princess brat boy boys cherry money cash kiss honey milk mirror rose roses mouth tongue "
+            "body heart hot sexy sticky shiny juicy dumb bad cute pink sweet soft wet pretty naked velvet licked "
+            "teased touched wanted kissed lick tease spank touch hold take moaned giggled posed danced laughed dance "
+            "party",
+    "FILTH": "shit slut sluts bitch pig pigs dog dogs cock pussy ass dick sweat grease chains chain gutter alley motel  dirt skirt gut rut flood blind mind blood mud "
+             "basement cellar rubber whip spit leather latex knife blood teeth mouth throat skin mud rust iron dirty "
+             "filthy nasty greasy sweaty fucking wet rotten naked starving fucked buried swallowed devoured fuck "
+             "choke grind crawl take eat swallow break burn squirmed sweated grunted crawled screamed",
+    "WIRES": "wire wires signal signals static screen screens network code machine machines current loom thread  line sign spine shine road glowed green clean screen "
+             "threads web circuit circuits chrome glass zero zeros ones hum feedback cable cables operator weaver "
+             "ghost ghosts spider spiders needle needles void silence mirror eye eyes hand hands throat mouth "
+             "electric humming flickering woven wired silver pale endless dead hollow silent wove plugged swallowed "
+             "opened sewed counted flickered hummed whispered slept died woke weave hold open feed sleep forget sink",
+}
+
 SLOTS = ["N", "NPL", "A", "VT", "VI", "IMP", "BASE", "BODY", "BODYPL", "PLACE", "GOD", "C", "P", "CP",
          "ADV", "PREP", "KIN", "R1", "R2", "R3"]   # (R1..R3: the sentence's first .. third slot word again: a mantra's call-back)
 PREPS = ["under", "beneath", "through", "inside", "behind", "upon", "into"]
@@ -716,6 +1110,7 @@ def main():
             prons[w] = pr.split()
             tags[w] = ["FN"]
     idx = {w: i for i, w in enumerate(words)}
+    excl = set(['aeon', 'aeons', 'alley', 'apocalypse', 'apple', 'arcane', 'archon', 'archons', 'ass', 'baby', 'bad', 'banish', 'banished', 'barbelo', 'basement', 'beam', 'bed', 'bell', 'bitch', 'bitter', 'blind', 'bliss', 'book', 'bound', 'boy', 'boys', 'brat', 'bright', 'bring', 'cable', 'cables', 'cackled', 'candy', 'cash', 'cast', 'cauldron', 'chain', 'chains', 'champagne', 'chaos', 'cherry', 'choke', 'chrome', 'circuit', 'circuits', 'citadel', 'clean', 'climbed', 'club', 'cock', 'code', 'comet', 'comets', 'conjure', 'conjured', 'control', 'cosmic', 'crawl', 'crazy', 'crimson', 'crystal', 'current', 'cute', 'daisy', 'dance', 'dancefloor', 'demiurge', 'desire', 'diamond', 'diamonds', 'dick', 'dirt', 'dirty', 'discord', 'dog', 'dogs', 'dumb', 'dungeon', 'eldritch', 'electric', 'emanated', 'emanation', 'eschaton', 'eternal', 'familiar', 'feedback', 'filthy', 'flickered', 'flickering', 'flight', 'flood', 'flower', 'fly', 'fnord', 'fuck', 'fucked', 'fucking', 'giggled', 'glass', 'glitter', 'glowed', 'gnosis', 'gnostic', 'gown', 'grease', 'greasy', 'green', 'grimoire', 'grind', 'grunted', 'gut', 'gutter', 'harder', 'hat', 'head', 'heels', 'hidden', 'hips', 'hot', 'hour', 'hum', 'hummed', 'humming', 'hums', 'infinite', 'juicy', 'kingdom', 'know', 'labyrinth', 'latex', 'laughing', 'lazy', 'leather', 'lick', 'licked', 'limo', 'line', 'lips', 'lipstick', 'logos', 'loom', 'luminous', 'machine', 'machines', 'mad', 'madness', 'magician', 'make', 'meet', 'mind', 'moaned', 'money', 'motel', 'mystic', 'nasty', 'neck', 'network', 'ones', 'operator', 'orb', 'party', 'pig', 'pigs', 'pleroma', 'plug', 'plugged', 'posed', 'potion', 'power', 'princess', 'prison', 'pussy', 'pyre', 'raved', 'rise', 'road', 'robe', 'robes', 'rubber', 'rune', 'runes', 'rut', 'screen', 'screens', 'sexy', 'shine', 'shiny', 'shit', 'sight', 'sign', 'signal', 'signals', 'skirt', 'slut', 'sluts', 'sophia', 'sorceress', 'spank', 'spell', 'spells', 'spine', 'spit', 'squirmed', 'staff', 'static', 'sticky', 'stone', 'sugar', 'summon', 'summoned', 'sweat', 'sweated', 'sweaty', 'tease', 'teased', 'thighs', 'thread', 'threads', 'tight', 'touched', 'tower', 'towers', 'trembling', 'vanished', 'violet', 'virus', 'wand', 'wanted', 'warlock', 'wear', 'weave', 'weaver', 'web', 'whip', 'wire', 'wired', 'wires', 'wizard', 'wizards', 'wove', 'woven', 'zero', 'zeros'])
     for w in words:
         for p in prons[w]:
             b = p.rstrip("012")
@@ -830,6 +1225,32 @@ def main():
     o.append("};")
     o.append("static const uint16_t LX_TOFS[%d] = {%s};" % (len(tofs), ", ".join(map(str, tofs))))
     o.append("static const uint8_t LX_TFIRST[LX_NTXT + 1] = {%s};" % ", ".join(map(str, ntpl)))
+    xall, xofs = [], []                                 # (each new family's own words, a slot: LX_XCAT)
+    for t in TEXTS:
+        row = []
+        home = t not in FWORDS                         # (the goddess texts, TALE: every word but the families' own)
+        fw = set(FWORDS[t].split()) if not home else set(w for w in words if w not in excl)
+        for w in fw:
+            if w not in idx:
+                raise SystemExit("family %s: not in the lexicon: %s" % (t, w))
+        for sl in SLOTS:
+            row.append(len(xall))
+            ok = TSLOTS + ["VT", "VI", "IMP", "BASE", "C"] + (["KIN", "ADV"] if home else [])
+            pick = [w for w in cats[sl] if w in fw] if sl in ok else []
+            if len(pick) >= 3:
+                xall += [idx[w] for w in pick]
+        row.append(len(xall))
+        xofs.append(row)
+    o.append("static const uint16_t LX_XCAT[%d] = {%s};" % (max(1, len(xall)), ", ".join(map(str, xall)) or "0"))
+    o.append("static const uint16_t LX_XCATOFS[LX_NTXT][LS_N_ + 1] = {%s};" %
+             ", ".join("{" + ", ".join(map(str, r)) + "}" for r in xofs))
+    xo = [0] * ((len(words) + 7) // 8)                  # (the new families' own words, a bit each: the bench's)
+    for w in excl:
+        xo[idx[w] >> 3] |= 1 << (idx[w] & 7)
+    o.append("static const uint8_t LX_XONLY[%d] = {%s};" % (len(xo), ", ".join(map(str, xo))))
+    o.append("static const uint8_t LX_TFLAG[LX_NTXT] = {%s};" % ", ".join(str(TFLAG[t] | (16 if t not in FWORDS else 0)) for t in TEXTS))
+    for t in TEXTS:
+        o.append("#define TX_%s %du" % (t, TEXTS.index(t)))
     for w in ("a", "an", "she", "the"):
         o.append("#define LW_%s %du" % (w.upper(), idx[w]))
     print("\n".join(o))

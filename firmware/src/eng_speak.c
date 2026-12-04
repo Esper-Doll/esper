@@ -133,6 +133,7 @@ typedef struct {
     uint8_t rel, lastnote, held, ncoda;          /* (released; the note; holding the vowel; the coda's phonemes) */
     uint8_t coda[4];                             /* the sounding syllable's coda (a slur plays it before the next) */
     uint8_t lyb[160];                            /* the TEXT's sentence as syllables (no lyric given) */
+    uint8_t ptxt;                                /* the family a line is made from (CUTUP: its source's words) */
     spv_t v[NVOICE];
 } spk_t;
 /* SING (2026-12-03; the user chose "ahead" by ear over "as spoken", "tight" and "a singer's"): a syllable a note:
@@ -150,38 +151,82 @@ static uint32_t sp_rnd(spk_t *s) { s->rs ^= s->rs << 13; s->rs ^= s->rs >> 17; s
  * has none of: any) */
 static uint32_t sp_pick(spk_t *s, uint32_t slot)
 {
-    uint32_t t = (s->seed & 127u) / 16u, a = LX_CATOFS[slot], b = LX_CATOFS[slot + 1u];
+    uint32_t t = (s->seed & 127u) / 16u, a = LX_CATOFS[slot], b = LX_CATOFS[slot + 1u], x = s->ptxt % LX_NTXT;
+    uint32_t xa = LX_XCATOFS[x][slot], xb = LX_XCATOFS[x][slot + 1u];
+    if (!(LX_TFLAG[x] & 16u) && xb > xa)             /* (2026-12-04: a new family's own words: WIZARD's wizards ..) */
+        return LX_XCAT[xa + sp_rnd(s) % (xb - xa)];
     if (t && t < LX_NTOP && LX_TCATOFS[t][slot + 1u] > LX_TCATOFS[t][slot]) {
         a = LX_TCATOFS[t][slot], b = LX_TCATOFS[t][slot + 1u];
         return LX_TCAT[a + sp_rnd(s) % (b - a)];
     }
+    if (xb > xa)                                     /* (the goddess texts, TALE: every word but the families' own) */
+        return LX_XCAT[xa + sp_rnd(s) % (xb - xa)];
     return LX_CAT[a + sp_rnd(s) % (b - a)];
 }
 
 /* ---- a sentence: words, then its elements with their lengths and melody */
+static uint32_t sp_tpl(spk_t *s, uint16_t *w, uint32_t tp);
+static uint32_t sp_cutup(spk_t *s, uint16_t *w);
 static uint32_t sp_words(spk_t *s, uint16_t *w)  /* the next sentence's words (0xF00x the pauses); their count */
 {
-    uint32_t f = LX_TFIRST[s->txt], nt = LX_TFIRST[s->txt + 1u] - f, k, i, n = 0, nf = 0;
-    uint16_t fill[8];                                /* (the slots' words in order: MANTRA's call-backs) */
-    if (s->txt == 0u && s->nsent >= 6u + s->rs % 3u)
+    uint32_t f = LX_TFIRST[s->txt], nt = LX_TFIRST[s->txt + 1u] - f, k, fl = LX_TFLAG[s->txt];
+    s->ptxt = s->txt;
+    if ((fl & 1u) && s->nsent >= 6u + s->rs % 3u)
         s->nsent = 0;                                /* (a story told: another) */
     if (s->nsent == 0u) {                            /* a story's (a prayer's ..) own: its character, its place .. */
         s->m_char = (uint16_t)sp_pick(s, LS_C), s->m_place = (uint16_t)sp_pick(s, LS_P);
         s->m_god = LX_SGOD[s->seed & 127u], s->m_dem = 0;   /* (one goddess a SEED: every {GOD} of the telling) */
     }
-    if (s->nsent == 0u && (s->txt <= 2u || s->txt >= 6u))
+    if ((fl & 8u) && s->nsent) {                     /* CUTUP: its own line first, then the others' cut up */
+        s->nsent++;
+        return sp_cutup(s, w);
+    }
+    if (s->nsent == 0u && (fl & 2u))
         k = 0;                                       /* (it begins as such things begin) */
+    else if (nt < 2u)
+        k = 0;
     else {
         k = 1u + sp_rnd(s) % (nt - 1u);
         if (k == s->lasttpl && nt > 2u)
             k = 1u + (k % (nt - 1u));
-        if (s->txt == 4u || s->txt == 5u || s->txt == 8u)   /* (LITANY, CRY, MANTRA: any) */
+        if (fl & 4u)                                 /* (LITANY, CRY, MANTRA, FILTH: any) */
             k = sp_rnd(s) % nt;
     }
     s->lasttpl = (uint8_t)k;
     s->nsent++;
-    nf = 0;
-    for (i = LX_TOFS[f + k]; LX_TOK[i] != 0xFFFFu && n < SPK_NW; i++) {   /* (0xFFFF ends a template) */
+    return sp_tpl(s, w, f + k);
+}
+/* CUTUP (2026-11-27, the shelved rework's): two lines of other families, sliced and folded together, Burroughs's way */
+static uint32_t sp_cutup(spk_t *s, uint16_t *w)
+{
+    static const uint8_t SRC[4] = {TX_TALE, TX_WIZARD, TX_WIRES, TX_CUTUP};
+    static uint16_t a[SPK_NW], b[SPK_NW];
+    uint32_t sa = SRC[sp_rnd(s) % 3u], sb = SRC[sp_rnd(s) % 4u], na, nb, i = 0, j = 0, n = 0, c;
+    s->ptxt = (uint8_t)sa;
+    na = sp_tpl(s, a, LX_TFIRST[sa] + sp_rnd(s) % (uint32_t)(LX_TFIRST[sa + 1u] - LX_TFIRST[sa]));
+    s->ptxt = (uint8_t)sb;
+    nb = sp_tpl(s, b, LX_TFIRST[sb] + sp_rnd(s) % (uint32_t)(LX_TFIRST[sb + 1u] - LX_TFIRST[sb]));
+    while ((i < na || j < nb) && n + 6u < SPK_NW) {
+        for (c = 2u + sp_rnd(s) % 2u; c && i < na; i++)   /* (two or three of the one's words, then the other's) */
+            if (a[i] < 0xF000u && (!n || w[n - 1u] != a[i]))   /* (never a word twice running) */
+                w[n++] = a[i], c--;
+        for (c = 2u + sp_rnd(s) % 2u; c && j < nb; j++)
+            if (b[j] < 0xF000u && (!n || w[n - 1u] != b[j]))   /* (never a word twice running) */
+                w[n++] = b[j], c--;
+        if (sp_rnd(s) % 3u == 0u && n && w[n - 1u] < 0xF000u)
+            w[n++] = 0xF001u;                        /* (a break, here and there) */
+    }
+    if (n && w[n - 1u] >= 0xF000u)
+        n--;
+    w[n++] = 0xF002u;
+    s->ptxt = TX_CUTUP;
+    return n;
+}
+static uint32_t sp_tpl(spk_t *s, uint16_t *w, uint32_t tp)   /* template tp's words, its slots filled */
+{
+    uint32_t i, n = 0, nf = 0;
+    uint16_t fill[8];                                /* (the slots' words in order: MANTRA's call-backs) */
+    for (i = LX_TOFS[tp]; LX_TOK[i] != 0xFFFFu && n < SPK_NW; i++) {   /* (0xFFFF ends a template) */
         uint32_t tk = LX_TOK[i];
         if (tk >= 0xF000u)                           /* a pause */
             w[n++] = (uint16_t)tk;
@@ -690,7 +735,8 @@ static void spk_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
 }
 
 static const char *const N_TEXT6[LX_NTXT] = {"STORY", "PRAYR", "INVOK", "BEG", "LITNY", "CRY", "INITIA", "TRANCE",
-                                              "MANTRA", "PRAISE", "SYCOPH"};   /* (six letters: left to overhang; a
+                                              "MANTRA", "PRAISE", "SYCOPH",
+                                              "TALE", "WIZARD", "LUST", "FILTH", "WIRES", "CUTUP"};   /* (six letters: left to overhang; a
                                               * second circle for them on the VOICE page, later) */
 /* SEED: its knob named by its topic, its value the telling (2026-11-25: "WYRM 3" was cut to five letters) */
 static const char *const N_SEEDNO[128] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"};

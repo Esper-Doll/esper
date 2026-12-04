@@ -3454,6 +3454,39 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         result("VOICE: one goddess a SEED in every text; SEED's topics named (WYRM: Tiamat, Inanna); PRAISE; no spirits",
                one && ok2 && gods > 10u, why);
     }
+    {   /* (2026-12-04) the shelved rework's families as TEXTs beside the goddess's: their own words never in the goddess
+         * texts (nor TALE's); WIZARD LUST FILTH WIRES speak their own; CUTUP never a word twice running */
+        static spk_t sp;
+        static int16_t pp[P_COUNT];
+        static const uint8_t SEEDS[4] = {3, 20, 100, 113};
+        uint16_t w[SPK_NW];
+        uint32_t a, x, i, k, n, leak = 0, own[LX_NTXT] = {0}, twice = 0, said = 0;
+        char why[160] = "";
+        for (x = 0; x < LX_NTXT; x++)
+            for (a = 0; a < 4u; a++) {
+                memset(&sp, 0, sizeof sp);
+                pp[P_E0] = (int16_t)x, pp[P_E7] = SEEDS[a];
+                spk_reset(&sp, pp);
+                for (k = 0; k < 12u; k++) {
+                    n = sp_words(&sp, w);
+                    said += n;
+                    for (i = 0; i < n; i++) {
+                        uint32_t fam = w[i] < LX_NW && (LX_XONLY[w[i] >> 3] >> (w[i] & 7u) & 1u);
+                        if (fam && (x < TX_TALE || x == TX_TALE) && !leak)
+                            leak = 1, snprintf(why, sizeof why, "%s seed %u: %s", LX_TXT[x], SEEDS[a], LX_NAME[w[i]]);
+                        own[x] += fam;
+                        if (x == TX_CUTUP && i && w[i] < LX_NW && w[i] == w[i - 1u])
+                            twice++;
+                    }
+                }
+            }
+        if (!leak)
+            snprintf(why, sizeof why, "own words: WIZARD %u LUST %u FILTH %u WIRES %u; CUTUP twice %u", own[TX_WIZARD],
+                     own[TX_LUST], own[TX_FILTH], own[TX_WIRES], twice);
+        result("VOICE families: TALE WIZARD LUST FILTH WIRES CUTUP; their words kept out of the goddess texts and TALE",
+               !leak && !twice && said > 500u && own[TX_WIZARD] > 20u && own[TX_LUST] > 20u && own[TX_FILTH] > 20u &&
+               own[TX_WIRES] > 20u && LX_NTXT == 17u && str_eq(N_TEXT6[TX_CUTUP], "CUTUP"), why);
+    }
     printf("\n%d failed, %d to do\n", fails, todos);
     return fails;
 }
