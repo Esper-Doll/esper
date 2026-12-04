@@ -1782,7 +1782,7 @@ static uint32_t esper_pad_steps(void)
         seen[p] = c;
         keys |= 1u << SMK_WHITE_NOTE[p];
         if (esper_pad_mode == 3u)
-            ly_pad(p);
+            ly_pad(esper_pad_low(p), esper_pad_lane(p));
         if (esper_pad_mode == 2u) {
             uint32_t i = ui.bank * 16u + p;
             char b[12];

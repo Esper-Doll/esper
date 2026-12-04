@@ -740,6 +740,7 @@ static void key_off(uint32_t k, track_t *t) { key_off_from(t, kb_chord[k], &kb_c
  * (main.c smk_grid), so pad p is white key p. A hit plays through key_on_to, so an armed DRUM track records it.
  * esper_pad_cnt[p] counts the presses (the UI compares: no lock) */
 #define ESPER_NO_DRUM 0xFFu
+static volatile uint8_t esper_lyr_keys;          /* (FM-1: the LYRIC page has the lowest 16 keys) */
 static volatile uint8_t esper_pad_mode, esper_drum_t = ESPER_NO_DRUM, esper_play_t;
 static volatile uint8_t esper_dk_page;            /* the drum editor shown (the UI's): 1 DRUM LAYER (the pads pick the
                                                    * side too), 2 DRUM PART / MIX; 0 none */
@@ -885,6 +886,9 @@ static void keyboard_block(void)
     esper_pads_block();                          /* ESPER: the pads (drums, steps) */
     cur = esper_pad_mode ? fm1_in.knotes : fm1_in.notes;
     ext_keys_block();
+#elif ESPER
+    if (esper_lyr_keys)
+        cur &= ~0xFFFFu;                         /* (LYRIC: the lowest 16 keys pick groups, ui_input.c) */
 #endif
     ch = cur ^ kb_prev;                          /* keys also sound while entering steps */
     if (perf_remap)
