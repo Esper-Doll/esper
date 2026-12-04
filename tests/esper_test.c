@@ -3511,7 +3511,7 @@ int ESPER_BENCH_MAIN(int argc, char **argv)
         ok &= w0 < LX_NW && w0 == LX_GRP[LX_GRPOFS[g] + 1u];
         if (!ok && !why[0]) snprintf(why, sizeof why, "PICK %u", w0);
         ly_knob(3, 1);                                       /* END: , */
-        ly_knob(1, 1), ly_pad(8u + 2u), ly_pad(6);           /* the next word: LUST DESCRIBE */
+        ly_knob(1, 1), ly_pad(esper_pad_low(8u + 2u), esper_pad_lane(8u + 2u)), ly_pad(esper_pad_low(6), esper_pad_lane(6));           /* the next word: LUST DESCRIBE */
         ly_knob(2, 1);
         w1 = ly_word(0, 1);
         ok &= w1 < LX_NW && w1 == LX_GRP[LX_GRPOFS[2u * LG_NKIND + 6u]];
