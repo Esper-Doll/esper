@@ -20,6 +20,8 @@ It builds on Felucca's own web tools, which have already proven themselves on th
 |---|---|
 | `esperlink.js` | Web MIDI (`BackupConnection` from `../fm1backup.js`): INFO, backups, the keys heard, CCs, link v2's frames (MIRROR, ROWS, PAGE, KNOB) |
 | `seance.js` | The SÉANCE's pure parts: ROWS into a screen, PAGE, the knob follower (the pad's position to knob clicks, closed on the knob's ratio), the demo recording |
+| `graph.js`, `stars.js`, `vault.js`, `zip.js` | The firmament (threads as stars, papers as points, drawn in ESPER's pixels); the Obsidian vault's ESPER/ folder, saved as a zip |
+| `hearth.js`, `HEARTH.md` | The Hearth, the owner's own PC over Tailscale: the phone's half, and the contract the PC's half must meet (PDFs, the vault, a local model; its security) |
 | `zotero.js`, `reader.js`, `codex.js` | The Zotero Web API client (sync, files, annotations), the PDF reader (vendor/pdfjs, loaded when a paper opens), the CODEX page |
 | `soul.js`, `voice.js`, `lines.json` | Her state and its rules (pure); her words, chosen and filled in |
 | `toiler.js`, `themes.js`, `pad.js` | Her house and the altar (canvas), the firmware's colours, the XY pad |
@@ -35,6 +37,7 @@ The keyboard side is `firmware/src/esper_link.c` (the protocol in its header com
 cd web && python3 -m http.server 8791      # then http://localhost:8791/esper/?demo&nosw  (or without ?demo, a keyboard plugged in)
 node esper/test_esper.mjs                  # the link against the simulated keyboard
 node esper/test_soul.mjs                   # her rules
+node esper/test_firmament.mjs              # the graph and its layout, the vault, the zip, the Hearth client against a pretend PC
 node esper/test_codex.mjs                  # Zotero's shapes, the client against a pretend api.zotero.org, highlight lines
 node esper/test_seance.mjs                 # the screen decoder against the recording, the knob follower
 node test_backup.mjs                       # Felucca's archive tests (unchanged behaviour)

@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="esper-version" content="0.6.0">
+<meta name="esper-version" content="0.7.0">
 <meta name="description" content="ESPER's companion: the Toiler, her goddess, the keyboard's screen and an XY pad over it, and backups.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -194,6 +194,18 @@
   .pg .draft { position: absolute; border: 2px dashed var(--t2); background: color-mix(in srgb, var(--t2) 14%, transparent); }
   #rArea[aria-pressed="true"] { background: var(--t2); color: var(--bg); border-color: var(--t2); }
   #rAreaHint { position: absolute; left: 50%; transform: translateX(-50%); top: calc(70px + env(safe-area-inset-top)); z-index: 6; background: var(--bg); border: 2px solid var(--t2); color: var(--t2); padding: 6px 10px; font-size: 13px; letter-spacing: .08em; white-space: nowrap; }
+  /* the firmament: the reading as a star chart, over everything like the reader */
+  #v-stars { position: fixed; inset: 0; z-index: 9; background: var(--bg); }
+  #stCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  #stTitle { font-family: "Jacquard 12", serif; font-size: 22px; color: var(--tx); line-height: 1.1; }
+  #stSub { font-size: 11px; color: var(--mid); letter-spacing: .1em; }
+  #stMenu { position: fixed; right: 8px; top: calc(56px + env(safe-area-inset-top)); z-index: 10; background: var(--bg); border: 2px solid var(--fr); padding: 8px; display: flex; flex-direction: column; gap: 6px; width: 260px; }
+  #stEmpty { position: absolute; left: 24px; right: 24px; top: 40%; text-align: center; color: var(--rose2); }
+  .stLegend { position: absolute; left: 10px; bottom: max(10px, env(safe-area-inset-bottom)); font-size: 11px; letter-spacing: .1em; color: var(--mid); pointer-events: none; text-transform: uppercase; }
+  .stLegend b { color: var(--t2); font-weight: 400; } .stLegend i { color: var(--rose1); font-style: normal; } .stLegend u { color: var(--t1); text-decoration: none; }
+  #stName { font-size: 26px; line-height: 1.05; color: var(--tx); margin: 0 0 6px; }
+  #stWhy { color: var(--t2); }
+  #zpGist { white-space: pre-wrap; font-size: 15px; line-height: 1.4; color: var(--tx); }
   /* the Toiler, reading along in the corner */
   #rAlong { position: absolute; left: 8px; bottom: calc(112px + env(safe-area-inset-bottom)); z-index: 5; width: 126px; border: 2px solid var(--fr); background: #000; transition: bottom .18s; cursor: pointer; }
   #v-reader.bare #rAlong { bottom: max(10px, env(safe-area-inset-bottom)); }
@@ -456,8 +468,11 @@
   </div>
   <div class="panel" id="zThreadBox" hidden style="margin-top:14px">
     <h2>Threads</h2>
-    <p class="quiet small">Names you've tied to highlights, across papers.</p>
+    <p class="quiet small" id="zThreadLead">Names you've tied to highlights, across papers.</p>
     <div class="chips" id="zThreads"></div>
+    <button class="primary" id="zSky" style="margin-top:4px">✶ The firmament</button>
+    <button class="ghost" id="zVault" style="margin-top:8px">Write the Obsidian vault</button>
+    <p class="quiet small" id="zVaultNote" style="margin:6px 0 0">Saved as a zip: unzip it into your vault (it makes an ESPER folder). With the Hearth, it goes straight in.</p>
   </div>
   <div class="panel" style="margin-top:14px">
     <h2>A Paper on This Phone</h2>
@@ -495,6 +510,11 @@
       <ul class="papers" id="zpLinkList"></ul>
     </div>
   </div>
+  <div class="panel" id="zpGistBox" hidden>
+    <h3 style="margin-top:0">What it argues <span class="quiet">· your PC's model</span></h3>
+    <p id="zpGist"></p>
+    <button class="ghost" id="zpGistBtn">Ask your PC</button>
+  </div>
   <div class="panel" id="zpAbsBox"><details class="zd"><summary>Abstract</summary><div id="zpAbs"></div></details></div>
   <div class="panel">
     <h3 style="margin-top:0">Highlights <span id="zpN"></span></h3>
@@ -506,6 +526,29 @@
   <p class="quiet small" id="zpCite"></p>
  </div>
 </section>
+
+<div id="v-stars" hidden role="dialog" aria-label="The firmament">
+  <canvas id="stCv" aria-label="Your threads and papers as a star chart"></canvas>
+  <div class="rbar">
+    <button id="stBack" aria-label="Back">‹</button>
+    <div class="rt"><div id="stTitle">The Firmament</div><div id="stSub"></div></div>
+    <button id="stMenuBtn" aria-label="More">⋯</button>
+  </div>
+  <div id="stMenu" hidden>
+    <button id="stVault">Write the Obsidian vault</button>
+    <button id="stFaint" hidden>Ask your PC for faint lines</button>
+    <button id="stFaintClear" hidden>Clear the faint lines</button>
+  </div>
+  <p id="stEmpty" hidden>No threads yet. Tie a highlight to a thread (the note sheet, in the reader) and it will rise here.</p>
+  <div class="stLegend" id="stLegend"><b>✶ thread</b> · <i>▪ paper</i> · <u>┄ speaking</u></div>
+  <div class="rsheet" id="stSheet" hidden>
+    <div class="phead"><b id="stKind"></b><button class="ghost" id="stX" aria-label="Close">✕</button></div>
+    <h2 id="stName"></h2>
+    <p class="quiet small" id="stMeta"></p>
+    <p class="small" id="stWhy" hidden></p>
+    <button class="primary" id="stOpen">Open</button>
+  </div>
+</div>
 
 <div id="v-reader" hidden role="dialog" aria-label="Reader">
   <div id="rd"></div>
@@ -574,6 +617,21 @@
     <label class="btn ghost" style="margin-top:8px"><input type="file" id="fileIn" accept=".json,application/json" hidden>Add a backup file…</label>
     <progress id="restoreProg" max="1" value="0" hidden></progress>
     <div class="status" id="libStatus" role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="panel" id="hearthPanel">
+    <h2>The Hearth</h2>
+    <p class="quiet small">Your own PC at home, reached over your private network (Tailscale): PDFs from Zotero desktop, your Obsidian vault written, your own language model. Nothing is opened to the internet. ESPER works without it; set it up when you're ready.</p>
+    <div id="hOff">
+      <input type="url" id="hUrl" placeholder="https://your-pc.your-tailnet.ts.net" aria-label="Your PC's address" autocomplete="off" spellcheck="false">
+      <input type="password" id="hSecret" placeholder="the pairing secret your PC shows" aria-label="Pairing secret" autocomplete="off" spellcheck="false" style="margin-top:8px">
+      <button class="primary" id="hPair" style="margin-top:8px">Pair</button>
+    </div>
+    <div id="hOn" hidden>
+      <p class="small" id="hWho"></p>
+      <div class="row"><button class="ghost" id="hCheck">Check</button><button class="danger" id="hForget">Unpair</button></div>
+    </div>
+    <div class="status" id="hStatus" role="status" aria-live="polite"></div>
   </div>
 
   <div class="panel">

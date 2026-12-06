@@ -6,6 +6,11 @@ import { Zotero, annotationOf, noteOf, citekey, authors, year, isPDF, stored } f
 import { Reader, COLOURS } from "./reader.js";
 import { paperFacts, noteText, byPlace, markdownOf } from "./paper.js";
 import { threadsOf, threadName, threadMarkdown } from "./study.js";
+import { Hearth, HearthError, faintFrom, faintInput } from "./hearth.js";
+import { buildGraph, layout } from "./graph.js";
+import { Firmament } from "./stars.js";
+import { vaultFiles } from "./vault.js";
+import { zip } from "./zip.js";
 import { zstore, pdfStore, markStore } from "./library.js";
 
 const $ = (id) => document.getElementById(id);
@@ -16,6 +21,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   let z = null, cred = JSON.parse(localStorage.getItem(CRED) || "null"), items = [], cols = [], shown = 60, doc = null;
   let reader = null, pending = null, sheetMark = null, pageSave = 0, paper = null, hits = [], hitAt = 0, panel = "", thread = null;
   let allThreads = [], sheetThreads = new Set();
+  let hearth = Hearth.load(), sky = null;
   if (cred) z = new Zotero(cred.key, cred.userID);
 
   /* ------------------------------------------------ connecting */
@@ -91,7 +97,10 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       b.onclick = () => showThread(t.name);
       tb.append(b);
     }
-    $("zThreadBox").hidden = !th.length;
+    $("zThreadBox").hidden = !every.length;
+    tb.hidden = !th.length;
+    $("zThreadLead").textContent = th.length ? "Names you've tied to highlights, across papers." : "Tie a highlight to a thread (the note sheet, in the reader) to start one.";
+    $("zVaultNote").hidden = !!hearth?.can("vault");
     const cached = new Set(await pdfStore.keys());
     const list = items.filter((i) => !SKIP.has(i.itemType) && !i.deleted && (!col || (i.collections || []).includes(col)))
       .filter((i) => !q || `${i.title} ${authors(i)} ${year(i)} ${citekey(i)}`.toLowerCase().includes(q))
@@ -141,7 +150,13 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   }
   async function bytesOf(d) {
     let bytes = await pdfStore.get(d.id);
-    if (bytes || !d.att || d.linked || !z) return bytes;
+    if (bytes) return bytes;
+    if (d.att && hearth?.can("pdf")) {
+      status("zpStatus", "Fetching the PDF from your PC…");
+      try { bytes = await hearth.pdf(d.att); await pdfStore.put(d.id, bytes); status("zpStatus", ""); return bytes; }
+      catch (e) { if (d.linked || !z) { status("zpStatus", ctx.plain(e), "err"); return null; } }
+    }
+    if (!d.att || d.linked || !z) return bytes;
     status("zpStatus", "Fetching the PDF from Zotero…");
     try { bytes = await z.file(d.att); await pdfStore.put(d.id, bytes); status("zpStatus", ""); return bytes; }
     catch (e) { status("zpStatus", "Could not fetch it: " + ctx.plain(e), "err"); return null; }
@@ -167,12 +182,12 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("zpAbs").textContent = f.abstract; $("zpAbsBox").hidden = !f.abstract;
     $("zpCite").textContent = [d.cite ? `@${d.cite}` : "", f.doi ? `doi:${f.doi}` : ""].filter(Boolean).join(" · ");
     const here = (await pdfStore.keys()).includes(d.id);
-    const local = d.id.startsWith("local:");
-    $("zpOpen").disabled = !here && (d.noPdf || d.linked || local);
+    const local = d.id.startsWith("local:"), viaPC = !!(d.att && hearth?.can("pdf"));
+    $("zpOpen").disabled = !here && (d.noPdf || local || (d.linked && !viaPC));
     $("zpPickL").hidden = here || !(d.linked || d.noPdf);
     $("zpLinkBtn").hidden = !(local && cred && items.length); $("zpLinkBox").hidden = true;
     $("zpOpen").textContent = d.page ? `Go on reading · p. ${d.label || d.page + 1}` : "Read it";
-    $("zpFile").textContent = (d.linked || d.noPdf) && here ? "Its PDF, chosen from this phone." : local ? (here ? "A PDF from this phone." : "That file is no longer kept here: open it again from the phone's files.") : d.noPdf ? "No PDF in Zotero for this one." : d.linked && !here ? "The PDF is a linked file on your computer, not in Zotero's storage: open it from this phone's files on the Codex page." : here ? "The PDF is on this phone." : "The PDF will be fetched from Zotero.";
+    $("zpFile").textContent = !here && viaPC && !local ? "The PDF will come from your PC." : (d.linked || d.noPdf) && here ? "Its PDF, chosen from this phone." : local ? (here ? "A PDF from this phone." : "That file is no longer kept here: open it again from the phone's files.") : d.noPdf ? "No PDF in Zotero for this one." : d.linked && !here ? "The PDF is a linked file on your computer, not in Zotero's storage: open it from this phone's files on the Codex page." : here ? "The PDF is on this phone." : "The PDF will be fetched from Zotero.";
     const notes = it ? items.filter((i) => i.itemType === "note" && i.parentItem === it.key && !i.deleted) : [];
     $("zpNotesBox").hidden = !notes.length;
     $("zpNotesN").textContent = notes.length ? `(${notes.length})` : "";
@@ -180,7 +195,25 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     nb.textContent = "";
     for (const n of notes) { const p = document.createElement("div"); p.className = "znote"; p.textContent = noteText(n.note); nb.append(p); }
     await paintPaperMarks();
+    const gist = await zstore.meta(`gist:${d.id}`);
+    $("zpGistBox").hidden = !hearth?.can("llm") && !gist;
+    $("zpGist").textContent = gist || ""; $("zpGist").hidden = !gist;
+    $("zpGistBtn").textContent = gist ? "Ask again" : "Ask your PC"; $("zpGistBtn").hidden = !hearth?.can("llm");
   }
+  // what the paper argues, in a few sentences, from the owner's own model (the PC reads the PDF if Zotero has it)
+  $("zpGistBtn").onclick = async () => {
+    if (!paper || !hearth) return;
+    const d = paper.d, b = $("zpGistBtn");
+    b.disabled = true; b.textContent = "Your PC is reading…";
+    try {
+      const marks = byPlace(await marksOf(d)).filter((m) => m.type !== "image").slice(0, 20).map((m) => m.text.slice(0, 400));
+      const r = await hearth.ask("gist", { title: d.title, author: d.author || "", year: d.year || "", att: d.att || "", text: "", highlights: marks });
+      if (typeof r?.gist !== "string" || !r.gist.trim()) throw new HearthError("Your PC's model gave no answer.");
+      await zstore.setMeta(`gist:${d.id}`, r.gist.trim().slice(0, 2400));
+      if (paper?.d.id === d.id) showPaper(paper.d, paper.it);
+    } catch (e) { status("zpStatus", ctx.plain(e), "err"); b.textContent = "Ask your PC"; }
+    b.disabled = false;
+  };
   async function paintPaperMarks() {
     if (!paper) return;
     const marks = byPlace(await marksOf(paper.d));
@@ -206,6 +239,113 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     }
   }
   function closePaper() { paper = null; $("zPaper").hidden = true; if (thread) showThread(thread); else { $("zHome").hidden = false; render(); } }
+
+  /* ------------------------------------------------ the firmament: threads as stars, papers as points */
+  async function skyData() {
+    const marks = await markStore.all(), docs = await docsOf(new Set(marks.map((m) => m.doc))), faint = (await zstore.meta("faint")) || [];
+    return { marks, docs, faint, graph: buildGraph({ marks, docs, glosses: ctx.soul().glosses, faint }) };
+  }
+  async function openSky() {
+    $("v-stars").hidden = false; document.body.classList.add("reading");
+    $("stSheet").hidden = true; $("stMenu").hidden = true;
+    const { graph, faint } = await skyData();
+    sky ||= new Firmament($("stCv"), { select: skySelect });
+    sky.set(graph, layout(graph)); sky.reset(); sky.start();
+    const nt = graph.nodes.filter((n) => n.kind === "thread").length, np = graph.nodes.length - nt;
+    $("stSub").textContent = `${nt} thread${nt === 1 ? "" : "s"} · ${np} paper${np === 1 ? "" : "s"}${faint.length ? ` · ${faint.length} faint` : ""}`;
+    $("stEmpty").hidden = nt > 0;
+    $("stFaint").hidden = !hearth?.can("llm"); $("stFaintClear").hidden = !faint.length;
+  }
+  function closeSky() { sky?.stop(); $("v-stars").hidden = true; $("stSheet").hidden = true; $("stMenu").hidden = true; document.body.classList.remove("reading"); }
+  function skySelect(n) {
+    $("stSheet").hidden = !n;
+    if (!n) return;
+    const es = sky.graph.edges.filter((e) => e.a === n.id || e.b === n.id), other = (e) => sky.byId.get(e.a === n.id ? e.b : e.a);
+    $("stKind").textContent = n.kind === "thread" ? "a thread" : "a paper";
+    $("stName").textContent = n.label;
+    if (n.kind === "thread") {
+      const ps = es.filter((e) => e.kind === "lends").length;
+      $("stMeta").textContent = `${n.n} highlight${n.n === 1 ? "" : "s"} across ${ps} paper${ps === 1 ? "" : "s"}${n.offered ? " · on the altar" : ""}`;
+    } else {
+      const ts = es.filter((e) => e.kind === "lends").map((e) => other(e)?.label).filter(Boolean);
+      $("stMeta").textContent = `${n.n} highlight${n.n === 1 ? "" : "s"}${ts.length ? ` · ${ts.join(", ")}` : " · no thread yet"}`;
+    }
+    const why = es.filter((e) => e.kind !== "lends").map((e) => e.kind === "pair" ? `speaks with ${short(other(e)?.label)} (${e.why})` : `faint: ${short(other(e)?.label)}${e.why ? `: ${e.why}` : ""}`);
+    $("stWhy").textContent = why.join("\n"); $("stWhy").hidden = !why.length; $("stWhy").style.whiteSpace = "pre-wrap";
+    $("stOpen").textContent = n.kind === "thread" ? "Open the thread" : "Open the paper";
+    $("stOpen").onclick = async () => {
+      closeSky();
+      if (n.kind === "thread") return showThread(n.key);
+      thread = null;
+      const d = (await zstore.meta(`doc:${n.key}`)) || { id: n.key, title: n.label };
+      showPaper(d, d.parent ? byKey().get(d.parent) : null);
+    };
+  }
+  const short = (s) => { const t = String(s || "").split(/[:.?!]/)[0].trim(); return t.length > 40 ? t.slice(0, 39) + "…" : t; };
+  $("zSky").onclick = openSky;
+  $("stBack").onclick = closeSky;
+  $("stX").onclick = () => sky?.choose(null);
+  $("stMenuBtn").onclick = () => { $("stMenu").hidden = !$("stMenu").hidden; };
+  $("stVault").onclick = () => { $("stMenu").hidden = true; writeVault(); };
+  $("stFaintClear").onclick = async () => { $("stMenu").hidden = true; await zstore.setMeta("faint", []); openSky(); };
+  $("stFaint").onclick = async () => {
+    $("stMenu").hidden = true;
+    if (!hearth) return;
+    ctx.toast("Asking your PC for faint lines…");
+    try {
+      const { marks, docs, graph } = await skyData();
+      const lines = faintFrom(await hearth.ask("faint", faintInput(graph, marks, docs)), graph);
+      await zstore.setMeta("faint", lines);
+      ctx.toast(lines.length ? `${lines.length} faint line${lines.length === 1 ? "" : "s"}: tap a star to see why.` : "Your PC saw no new lines.");
+      if (!$("v-stars").hidden) openSky();
+    } catch (e) { ctx.toast(ctx.plain(e)); }
+  };
+
+  /* ------------------------------------------------ the vault: ESPER/ for Obsidian (a zip now, the Hearth later) */
+  async function writeVault() {
+    const marks = await markStore.all(), glosses = ctx.soul().glosses;
+    const docs = await docsOf(new Set([...marks.map((m) => m.doc), ...glosses.filter((g) => g.doc).map((g) => g.doc)]));
+    const files = vaultFiles({ docs, marks, glosses, now: Date.now() });
+    if (hearth?.can("vault")) {
+      try { const r = await hearth.putVault(files); ctx.toast(`Written into your vault on ${hearth.info.name}: ${r?.written ?? files.length} files.`); return; }
+      catch (e) { ctx.toast(`${ctx.plain(e)} Saving a zip instead.`); }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([zip(files)], { type: "application/zip" }));
+    a.download = `esper-vault-${new Date().toISOString().slice(0, 10)}.zip`;
+    document.body.append(a); a.click(); a.remove();
+    ctx.toast(`Saved (${files.length} files). Unzip it into your Obsidian vault: it makes an ESPER folder.`);
+  }
+  $("zVault").onclick = writeVault;
+
+  /* ------------------------------------------------ the Hearth: pairing (KEEP) */
+  function paintHearth() {
+    $("hOff").hidden = !!hearth; $("hOn").hidden = !hearth;
+    if (hearth) $("hWho").textContent = `Paired with ${hearth.info.name} (${hearth.url.replace(/^https?:\/\//, "")}). It can: ${hearth.info.can.map((c) => ({ pdf: "PDFs", vault: "the vault", llm: `the model${hearth.info.model ? ` (${hearth.info.model})` : ""}` })[c]).join(", ") || "nothing set up yet"}.`;
+  }
+  $("hPair").onclick = async () => {
+    try {
+      const secret = $("hSecret").value.trim();
+      if (secret.length < 16) throw new HearthError("That secret is too short: copy the whole thing from your PC.");
+      const h = new Hearth({ url: $("hUrl").value, secret });
+      status("hStatus", "Asking your PC…");
+      await h.hello();
+      h.save(); hearth = h;
+      $("hSecret").value = "";
+      status("hStatus", `Paired with ${h.info.name}.`, "good");
+      paintHearth(); render();
+    } catch (e) { status("hStatus", ctx.plain(e), "err"); }
+  };
+  $("hCheck").onclick = async () => {
+    if (!hearth) return;
+    status("hStatus", "Asking your PC…");
+    try { await hearth.hello(); hearth.save(); status("hStatus", "It's there.", "good"); paintHearth(); }
+    catch (e) { status("hStatus", ctx.plain(e), "err"); }
+  };
+  $("hForget").onclick = () => {
+    if (!confirm("Unpair your PC? This phone forgets its address and secret. (Also make a new secret on the PC if the phone was lost.)")) return;
+    Hearth.forget(); hearth = null; status("hStatus", ""); paintHearth(); render();
+  };
 
   /* ------------------------------------------------ a thread: its highlights across papers */
   async function docsOf(ids) {
@@ -646,10 +786,13 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   function status(id, text, kind = "") { const el = $(id); el.textContent = text; el.className = "status" + (kind ? " " + kind : ""); el.hidden = !text; }
 
   paintAccount();
+  paintHearth();
   load();
   return {
     shown: async () => { const t = (await zstore.meta("synced")) || 0; if (cred && Date.now() - t > 10 * 60e3) sync(); },
     get reader() { return reader; },
+    get sky() { return sky; },
+    set hearth(h) { hearth = h; paintHearth(); },
     open: openDoc,
   };
 }
