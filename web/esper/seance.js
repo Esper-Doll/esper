@@ -98,7 +98,7 @@ export class Follower {
 
 // the recorded session the demo plays (tests/seance_test.c RECORD): "SEAN", then [ms u32, n u16, the SysEx]
 export async function loadRecording(url = "art/seance.bin.gz") {
-  const r = await fetch(url);
+  const r = await fetch(url, { cache: "no-cache" });             // (revalidated: a new recording shows at once)
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   let b = new Uint8Array(await r.arrayBuffer());
   if (b[0] === 0x1f && b[1] === 0x8b) b = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());

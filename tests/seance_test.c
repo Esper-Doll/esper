@@ -126,6 +126,23 @@ static void send(uint32_t cmd, const uint8_t *a, uint32_t na)
 /* time passes with the link served every ms; slow: USB takes 16 packets (48 bytes) a ms, as the SMK's endpoint */
 #define SXQ_TEST 64u                                     /* (the SMK: SXQ, 64 packets) */
 static int slow;
+static const char *shots;                                /* (RECSHOTS=dir: the keyboard's own screen every 500 ms) */
+static uint32_t shot_t0, shot_next;
+static void rec_shot(void)
+{
+    char fn[300];
+    FILE *f;
+    uint32_t i;
+    snprintf(fn, sizeof fn, "%s/k%05u.ppm", shots, fm1_ms - shot_t0);
+    if (!(f = fopen(fn, "wb"))) return;
+    fprintf(f, "P6 240 240 255\n");
+    for (i = 0; i < 240u * 240u; i++) {
+        uint16_t v = (uint16_t)(web_fb[i] >> 8 | web_fb[i] << 8);
+        uint8_t rgb[3] = {(uint8_t)((v >> 11 & 31) * 255 / 31), (uint8_t)((v >> 5 & 63) * 255 / 63), (uint8_t)((v & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
 static void link_ms(uint32_t ms)
 {
     uint32_t t;
@@ -136,8 +153,10 @@ static void link_ms(uint32_t ms)
         ed_service();
         if (t % 10u == 0u)
             memcpy(hist[hist_n++ % HIST], web_fb, sizeof hist[0]);
+        if (shots && shot_next && fm1_ms - shot_t0 >= shot_next)
+            rec_shot(), shot_next += 500u;
         if (t % 1000u == 999u) {                         /* (the phone's keep-alive) */
-            uint8_t on = 1;
+            uint8_t on = 2;
             send(ED_MIRROR, &on, 1);
         }
     }
@@ -174,6 +193,15 @@ int main(void)
     if (d) diff_box();
     snprintf(note, sizeof note, "%u pixels differ; %u rows, %u bytes for the whole screen", d, ph_rows, ph_bytes - b0);
     result("SEANCE: mirrored, every pixel (HOME)", d == 0, note);
+    {   /* a phone that opens while the mirror runs (a reload): MIRROR 1 starts afresh, every pixel and colour sent */
+        link_ms(300);
+        phone_take(), memset(ph_fb, 0, sizeof ph_fb), memset(ph_pal, 0, sizeof ph_pal);
+        a[0] = 1, send(ED_MIRROR, a, 1);
+        link_ms(800);
+        d = screen_diff();
+        snprintf(note, sizeof note, "%u pixels differ", d);
+        result("SEANCE: MIRROR 1 while mirroring: a new phone gets the whole screen", d == 0, note);
+    }
     snprintf(note, sizeof note, "title %s, knob 1 %s %s", ph_title, ph_label[0], ph_val[0]);
     result("SEANCE: PAGE sent by itself, the ring's knobs", ph_pages > 0 && ph_title[0] && ph_used[0] && ph_label[0][0], note);
 
@@ -194,6 +222,17 @@ int main(void)
 
     /* the slow link, as the SMK's: a still page exact; pages that animate nearly so; a knob's change fast */
     slow = 1;
+    {   /* a phone that opens on the slow link: the whole screen reaches it, the bottom too, though the top animates */
+        uint32_t t;
+        go_home(), link_ms(500);
+        phone_take(), memset(ph_fb, 0, sizeof ph_fb), memset(ph_pal, 0, sizeof ph_pal);
+        a[0] = 1, send(ED_MIRROR, a, 1);
+        for (t = 0; t < 4000u && stale(400) >= 60u; t += 100u)
+            link_ms(100);
+        d = stale(400);
+        snprintf(note, sizeof note, "%u ms until under 60 pixels were older than 400 ms (%u)", t, d);
+        result("SEANCE: slow link, a new phone: the whole screen within 2.5 s", t <= 2500u, note);
+    }
     go_home(), link_ms(1500);
     d = stale(300);
     snprintf(note, sizeof note, "%u pixels older than 300 ms (%u differ from this instant)", d, screen_diff());
@@ -232,6 +271,8 @@ int main(void)
         go_home(), run_ms(200);
         a[0] = 1, send(ED_MIRROR, a, 1);
         rx_at = outn, start = outn, t0 = fm1_ms;
+        if ((shots = getenv("RECSHOTS")) != 0)
+            shot_t0 = t0, shot_next = 500u;
         link_ms(1500);
         for (i = 0; i < 10u; i++) { a[0] = 0, a[1] = 64 + 2, send(ED_KNOB, a, 2); link_ms(120); }
         for (i = 0; i < 6u; i++) { a[0] = 2, a[1] = 64 - 3, send(ED_KNOB, a, 2); link_ms(120); }

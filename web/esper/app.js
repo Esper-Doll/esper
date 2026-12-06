@@ -12,7 +12,7 @@ import { loadLines, say } from "./voice.js";
 import { XYPad, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.3.1";
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const DEMO = params.has("demo");
@@ -471,7 +471,7 @@ function mirrorWanted() {
   clearInterval(keepAlive);
   if (want) {
     screen.reset();
-    link.mirror(1); keepAlive = setInterval(() => link && link.mirror(1), 2000);
+    link.mirror(1); keepAlive = setInterval(() => link && link.mirror(2), 2000);
     link.askPage();
     requestAnimationFrame(paintScreen);
   } else if (link) link.mirror(0);

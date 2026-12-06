@@ -11,8 +11,10 @@
  *   65 BACKUP_LIST, 66 BACKUP_GET, 67 BACKUP_PUT: as the editor's (editor_backup.c), the ids ED_BK_IDS lists
  * 2026-12-06, link version 2: the phone's SEANCE page (web/esper): the screen, the page's knobs, the knobs turned
  *   80 MIRROR on      -> 80 0; then, unasked, the screen as it is drawn: 81 ROWS (below), every part that changes.
- *                        on: 1 start (the whole screen is drawn again), 0 stop. It stops by itself when the phone
- *                        is quiet for MIR_TIMEOUT ms: the phone sends MIRROR 1 again now and then (a keep-alive)
+ *                        on: 1 start afresh (a new palette, the whole screen drawn again: always, mirroring or
+ *                        not, as a phone that has just opened knows nothing), 2 still here (a keep-alive: starts
+ *                        afresh only if the mirror had stopped), 0 stop. It stops by itself when the phone is
+ *                        quiet for MIR_TIMEOUT ms: the phone sends MIRROR 2 now and then
  *   81 ROWS           (keyboard -> phone) a piece of one row: x (2 bytes, 7 bits each, high first), y (2), w (2),
  *                        then tokens until w pixels: t < 64: one pixel of palette colour t; 65..126: t - 64 more
  *                        pixels of the last colour; 127 n: n more (1..127); 64 k c0 c1 c2: palette slot k is
@@ -186,9 +188,10 @@ static uint16_t mir_strip_hash(const uint16_t *px, uint16_t c, uint32_t n)
     return (uint16_t)(h ? h : 1u);
 }
 /* the queue's whole messages to USB, as many as its SysEx queue takes now (never waiting) */
+static uint8_t mir_page_due;
 static void mir_drain(void)
 {
-    while (mir_qr != mir_qw) {
+    while (mir_qr != mir_qw && !mir_page_due) {
         uint8_t m[MIR_MSG + 8];
         uint32_t n = 0;
         do
@@ -200,43 +203,54 @@ static void mir_drain(void)
         mir_qr += n, mir_sent += n;
     }
 }
-/* lcd.c: a fill or a blit, as it goes to the panel. Its rows from mir_rot (where the last full queue stopped), so
- * every part of the screen gets its turn even while one part changes every frame; at a full queue: the rest left
- * (their strips' hashes are the old ones, so they are sent when drawn again) */
+/* lcd.c: a fill or a blit, as it goes to the panel. While nothing is lost: every changed strip, sent. At a full
+ * queue: lost, and a sweep begins at that row (mir_rot): rows above it wait (a changed strip there: its hash cleared,
+ * mir_behind), so the healing redraws carry on down the screen, however much the top animates; each redraw's first
+ * full queue moves the sweep there. A redraw with nothing lost ends the sweep; if rows waited, one more from the top */
 static uint32_t mir_rot;
+static uint8_t mir_fail, mir_behind, mir_pass;
 static void mir_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px, uint16_t c)
 {
-    uint32_t i, r, a, b, s, stride = w, r0;
+    uint32_t i, a, b, s, stride = w, yy;
     if (!mir_on || x >= 240u || y >= 240u)
         return;
     if (x + w > 240u)
         w = 240u - x;
     if (y + h > 240u)
         h = 240u - y;
-    r0 = mir_rot >= y && mir_rot < y + h ? mir_rot - y : 0u;
+    if (mir_pass == 1u)
+        mir_pass = 2;                                    /* (the healing redraw has begun) */
     for (i = 0; i < h; i++) {
-        const uint16_t *row;
-        r = (r0 + i) % h;
-        row = px ? px + r * stride : 0;
-        mir_drain();                                     /* (USB takes some while this is drawn) */
+        const uint16_t *row = px ? px + i * stride : 0;
+        int wait, sent;
+        yy = y + i, wait = mir_lost && yy < mir_rot;
+        if (!wait)
+            mir_drain();                                 /* (USB takes some while this is drawn) */
         for (a = x; a < x + w; a = b) {                 /* strip by strip */
-            int sent;
             s = a / MIR_SEG;
             b = (s + 1u) * MIR_SEG < x + w ? (s + 1u) * MIR_SEG : x + w;
             if (a == s * MIR_SEG && b == (s + 1u) * MIR_SEG) {   /* a whole strip: sent only if it changed */
                 uint16_t hh = mir_strip_hash(row ? row + (a - x) : 0, c, MIR_SEG);
-                if (mir_hash[y + r][s] == hh)
+                if (mir_hash[yy][s] == hh)
                     continue;
-                if ((sent = mir_piece(a, y + r, MIR_SEG, row ? row + (a - x) : 0, c)) != 0)
-                    mir_hash[y + r][s] = hh;
-                else
-                    mir_hash[y + r][s] = 0;
+                if (wait) {
+                    mir_hash[yy][s] = 0, mir_behind = 1;
+                    continue;
+                }
+                sent = mir_piece(a, yy, MIR_SEG, row ? row + (a - x) : 0, c) != 0;
+                mir_hash[yy][s] = sent ? hh : 0;
             } else {                                     /* part of one: sent; the strip's hash no longer known */
-                mir_hash[y + r][s] = 0;
-                sent = mir_piece(a, y + r, b - a, row ? row + (a - x) : 0, c);
+                mir_hash[yy][s] = 0;
+                if (wait) {
+                    mir_behind = 1;
+                    continue;
+                }
+                sent = mir_piece(a, yy, b - a, row ? row + (a - x) : 0, c) != 0;
             }
-            if (!sent) {
-                mir_lost = 1, mir_drop++, mir_rot = y + r;
+            if (!sent) {                                 /* (the queue is full: nothing more fits this time) */
+                if (!mir_fail)
+                    mir_rot = yy;
+                mir_lost = 1, mir_fail = 1, mir_drop++;
                 return;
             }
         }
@@ -247,7 +261,7 @@ static void mir_start(uint32_t on)
     mir_on = (uint8_t)on;
     mir_qr = mir_qw = 0, mir_pn = 0, mir_used = 0, mir_lost = 0, mir_page_h = 0;
     memset(mir_hash, 0, sizeof mir_hash);
-    mir_seen = fm1_ms, mir_rot = 0;
+    mir_seen = fm1_ms, mir_rot = 0, mir_fail = 0, mir_behind = 0, mir_pass = 0, mir_page_due = 0;
     if (on)
         ui.force = 1;                                    /* the whole screen drawn again */
 }
@@ -281,18 +295,27 @@ static void mir_pump(void)
         mir_start(0);
         return;
     }
-    mir_drain();
-    if (fm1_ms - mir_page_t >= 100u && mir_qr == mir_qw) {
-        uint32_t h = ed_page_build();
+    if (fm1_ms - mir_page_t >= 50u) {                   /* the page, ahead of the screen: a knob's value first */
         mir_page_t = fm1_ms;
-        if (h != mir_page_h && (ed_n + 3u) / 3u <= ED_SX_ROOM()) {
-            mir_page_h = h;
-            ed_send();
-        }
+        if (ed_page_build() != mir_page_h)
+            mir_page_due = 1;                            /* (the screen's queue waits until it has gone) */
     }
-    if (mir_lost && mir_qr == mir_qw && fm1_ms - mir_heal_t >= MIR_HEAL) {
-        mir_lost = 0, mir_heal_t = fm1_ms;
-        ui.force = 1;                                    /* (what was lost: drawn again, the unchanged strips skipped) */
+    if (mir_page_due) {
+        uint32_t h = ed_page_build();
+        if ((ed_n + 3u) / 3u <= ED_SX_ROOM())
+            mir_page_h = h, mir_page_due = 0, ed_send();
+    }
+    mir_drain();
+    if (mir_lost && mir_qr == mir_qw && fm1_ms - mir_heal_t >= MIR_HEAL && mir_pass != 1u) {
+        if (mir_pass == 2u && !mir_fail) {               /* a whole redraw, nothing lost: the sweep is done */
+            if (!mir_behind) {
+                mir_lost = 0, mir_pass = 0;
+                return;
+            }
+            mir_rot = 0, mir_behind = 0;                 /* (rows waited above it: once more, from the top) */
+        }
+        mir_fail = 0, mir_pass = 1, mir_heal_t = fm1_ms;
+        ui.force = 1;                                    /* (drawn again; the unchanged strips skipped) */
     }
 }
 static void ed_knob(uint32_t k, int32_t s)              /* KNOB k turned s clicks, as by hand */
@@ -323,9 +346,9 @@ static void ed_handle(const uint8_t *f, uint32_t n)      /* f: the bytes between
         return;
     }
     if (cmd == ED_MIRROR && n == 5u) {
-        if (a[0] != mir_on || !a[0])
+        if (a[0] != 2u || !mir_on)                       /* (2 while on: the phone is still there, that is all) */
             mir_start(a[0] ? 1u : 0u);
-        mir_seen = fm1_ms;                               /* (MIRROR 1 again: the phone is still there) */
+        mir_seen = fm1_ms;
         ed_begin(cmd), ed_b(0), ed_send();
         return;
     }

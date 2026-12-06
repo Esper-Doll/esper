@@ -86,7 +86,7 @@ export class EsperLink {
     input.addEventListener("midimessage", h);
     return () => input.removeEventListener("midimessage", h);
   }
-  mirror(on) { this.sysex(80, [on ? 1 : 0]); }                     // (1 again now and then: the keep-alive)
+  mirror(on) { this.sysex(80, [on]); }                             // 1 start afresh, 2 still here (now and then), 0 stop
   askPage() { this.sysex(82); }
   knob(k, steps) {                                                  // k 0..7 as the ring's; steps -63..63 clicks
     for (let s = Math.round(steps); s;) { const d = Math.max(-63, Math.min(63, s)); this.sysex(83, [k & 7, 64 + d]); s -= d; }

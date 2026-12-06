@@ -71,8 +71,8 @@ export class MockEsper {
   // its pages say what the knobs are, and a KNOB moves the knob's number (the recorded screen does not follow)
   mirror(on) {
     this.seen = Date.now();
-    if (!on) { clearInterval(this.timer); this.timer = 0; return; }
-    if (this.timer || !this.recording) return;
+    if (!on || on === 1) { clearInterval(this.timer); this.timer = 0; }   // (1: from the top, as the keyboard does)
+    if (!on || this.timer || !this.recording) return;
     this.over = new Map();
     this.recording.then((rec) => {
       if (this.timer || this.closed) return;
