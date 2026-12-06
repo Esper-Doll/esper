@@ -10,6 +10,7 @@ It builds on Felucca's own web tools, which have already proven themselves on th
 |---|---|
 | ALTAR | The Toiler at home (her dollhouse, `art/toiler.bin.gz`, recorded from the firmware's own animations by `tools/gen_toiler_clips.c`), the goddess's altar, what she says |
 | RITES | The Reading (a timer), the Gloss (notes on what you read; laid on the altar only when you say so), the Catechism (recall, spaced), Vespers |
+| CODEX | Your Zotero library (a key you make on zotero.org, kept on the phone), papers read in ESPER's reader (pdf.js), highlights kept here, with notes as glosses, sent back to Zotero as annotations (or as a note), saved as Markdown; any PDF on the phone too. Opening a paper begins a Reading |
 | SÉANCE | The keyboard's screen, mirrored live; the page's eight knobs below it (names, values). TOUCH dims the screen and lays an XY pad over it: tap a knob, then X or Y (each page remembers). Whatever is played while linked is the Offering |
 | KEEP | Connecting, backups, colour (the firmware's themes), her voice and keeping, the workshop (`?workshop`, or tap the title 7 times) |
 
@@ -19,6 +20,7 @@ It builds on Felucca's own web tools, which have already proven themselves on th
 |---|---|
 | `esperlink.js` | Web MIDI (`BackupConnection` from `../fm1backup.js`): INFO, backups, the keys heard, CCs, link v2's frames (MIRROR, ROWS, PAGE, KNOB) |
 | `seance.js` | The SÉANCE's pure parts: ROWS into a screen, PAGE, the knob follower (the pad's position to knob clicks, closed on the knob's ratio), the demo recording |
+| `zotero.js`, `reader.js`, `codex.js` | The Zotero Web API client (sync, files, annotations), the PDF reader (vendor/pdfjs, loaded when a paper opens), the CODEX page |
 | `soul.js`, `voice.js`, `lines.json` | Her state and its rules (pure); her words, chosen and filled in |
 | `toiler.js`, `themes.js`, `pad.js` | Her house and the altar (canvas), the firmware's colours, the XY pad |
 | `library.js` | What the phone keeps (IndexedDB): backups, her |
@@ -33,6 +35,7 @@ The keyboard side is `firmware/src/esper_link.c` (the protocol in its header com
 cd web && python3 -m http.server 8791      # then http://localhost:8791/esper/?demo&nosw  (or without ?demo, a keyboard plugged in)
 node esper/test_esper.mjs                  # the link against the simulated keyboard
 node esper/test_soul.mjs                   # her rules
+node esper/test_codex.mjs                  # Zotero's shapes, the client against a pretend api.zotero.org, highlight lines
 node esper/test_seance.mjs                 # the screen decoder against the recording, the knob follower
 node test_backup.mjs                       # Felucca's archive tests (unchanged behaviour)
 tools/bench.sh                             # (the repo's root) the firmware benches, the SÉANCE's included

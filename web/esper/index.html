@@ -118,6 +118,57 @@
   .swatches span { display: flex; gap: 2px; }
   .swatches span i { width: 10px; height: 10px; display: block; }
 
+
+  /* the codex: the library */
+  input[type="password"], input[type="search"] { width: 100%; font: inherit; font-size: 16px; color: var(--tx); background: var(--surf); border: 2px solid var(--line); padding: 10px; border-radius: 0; }
+  input[type="password"]:focus, input[type="search"]:focus { outline: 2px solid var(--t2); outline-offset: 0; }
+  .zrow { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .zrow input, .zrow select { flex: 1; min-width: 0; }
+  .zrow .ghost { width: auto; }
+  #zSyncNote { flex: 1; font-size: 12px; color: var(--mid); letter-spacing: .06em; }
+  ul.papers { list-style: none; padding: 0; margin: 0; }
+  ul.papers li + li { margin-top: 6px; }
+  button.paper { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 10px 12px; min-height: 0; border-color: var(--line); }
+  button.paper b { font-weight: 400; color: var(--tx); font-size: 16px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  button.paper .by { font-size: 13px; color: var(--rose1); }
+  button.paper .tags { font-size: 11px; letter-spacing: .12em; color: var(--t2); }
+  button.paper:disabled { opacity: .45; }
+  label.button { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 2px solid var(--fr); color: var(--tx); cursor: pointer; letter-spacing: .08em; }
+  /* the reader: above everything */
+  #v-reader { position: fixed; inset: 0; z-index: 9; background: var(--bg); display: flex; flex-direction: column; }
+  body.reading nav { display: none; }
+  .rbar { display: flex; align-items: center; gap: 6px; padding: max(6px, env(safe-area-inset-top)) 8px 6px; border-bottom: 2px solid var(--fr); }
+  .rbar button { width: auto; min-height: 40px; padding: 4px 10px; font-size: 13px; letter-spacing: .1em; }
+  .rbar .rt { flex: 1; min-width: 0; }
+  #rTitle { font-family: "Jacquard 12", serif; font-size: 20px; color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+  #rPage { font-size: 11px; color: var(--mid); letter-spacing: .1em; }
+  #rd { flex: 1; overflow-y: auto; padding: 10px 8px 120px; -webkit-overflow-scrolling: touch; }
+  .pg { position: relative; width: 100%; max-width: 920px; margin: 0 auto 10px; background: #fff; box-shadow: 0 0 0 2px var(--line); }
+  .pg canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pg .tint { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 1; }
+  #rd.night .pg { background: #000; }
+  #rd.night .pg canvas { filter: invert(1) hue-rotate(180deg) contrast(1.05); }
+  #rd.night .pg .tint { display: block; background: var(--tx); mix-blend-mode: multiply; }
+  .pg .mk { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+  button.hl { position: absolute; pointer-events: auto; min-height: 0; padding: 0; border: 0; background: var(--c); opacity: .38; mix-blend-mode: multiply; }
+  #rd.night button.hl { mix-blend-mode: screen; opacity: .5; }
+  button.hl.z { box-shadow: inset 0 -2px 0 var(--c); }
+  .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; letter-spacing: normal; word-spacing: normal; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+  .textLayer span, .textLayer br { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+  .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+  .textLayer .markedContent { display: contents; }
+  .textLayer ::selection { background: color-mix(in srgb, var(--t2) 40%, transparent); color: transparent; }
+  .rsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--bg); border-top: 2px solid var(--fr); padding: 12px 14px max(14px, env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
+  #selbar { display: flex; gap: 8px; align-items: center; }
+  #selbar > span { display: flex; gap: 8px; flex: 1; }
+  button.sw { width: 40px; min-height: 40px; padding: 0; background: var(--c); border: 2px solid var(--bg); box-shadow: 0 0 0 2px var(--line); }
+  button.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--tx); }
+  #selNote { width: auto; }
+  #msQuote { color: var(--rose1); font-size: 14px; max-height: 6.5em; overflow-y: auto; margin: 0 0 8px; }
+  #msColours { display: flex; gap: 8px; margin: 8px 0; }
+  #rMenu { position: fixed; right: 8px; top: calc(56px + env(safe-area-inset-top)); z-index: 10; background: var(--bg); border: 2px solid var(--fr); padding: 8px; display: flex; flex-direction: column; gap: 6px; width: 250px; }
+  #rStatusBox { position: fixed; left: 8px; right: 8px; top: calc(60px + env(safe-area-inset-top)); z-index: 10; max-width: 620px; margin: 0 auto; }
+  #rStatusBox .status:not(:empty) { background: var(--bg); border: 2px solid var(--line); padding: 8px 10px; }
   /* the séance */
   .sbar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
   .sbar h2 { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -160,8 +211,8 @@
   /* the bottom tabs */
   nav { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--nav) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 2px solid var(--fr);
-    display: grid; grid-template-columns: repeat(4, 1fr); max-width: 560px; margin: 0 auto; z-index: 5; }
-  nav button { border: 0; min-height: var(--nav); font-size: 15px; color: var(--mid); background: var(--bg); position: relative; }
+    display: grid; grid-template-columns: repeat(5, 1fr); max-width: 600px; margin: 0 auto; z-index: 5; }
+  nav button { border: 0; min-height: var(--nav); font-size: 13px; padding: 0 2px; letter-spacing: .04em; color: var(--mid); background: var(--bg); position: relative; }
   nav button[aria-current="page"] { color: var(--tx); }
   nav button[aria-current="page"]::after { content: ""; position: absolute; left: 30%; right: 30%; top: 6px; height: 4px; background: var(--t1); }
   .toast { position: fixed; left: 14px; right: 14px; bottom: calc(var(--nav) + 14px + env(safe-area-inset-bottom)); max-width: 532px; margin: 0 auto;
@@ -292,6 +343,57 @@
   <button class="ghost" id="offerDemo" hidden>Play a phrase (demo)</button>
 </section>
 
+<!-- CODEX: the Zotero library, papers on this phone; the reader over everything -->
+<section class="view" id="v-codex" aria-label="Codex" hidden>
+  <div class="panel" id="zConnect">
+    <h2>The Codex</h2>
+    <p class="small">Your Zotero library, read here, highlighted here, the highlights sent back. Make a key on zotero.org (Settings, Security: “Create new private key”, with library access, notes and write access) and paste it here. It stays on this phone.</p>
+    <input type="password" id="zKey" autocomplete="off" spellcheck="false" placeholder="Zotero API key" aria-label="Zotero API key">
+    <button class="primary" id="zConnectBtn" style="margin-top:8px">Connect Zotero</button>
+    <div class="status" id="zStatus" role="status" aria-live="polite"></div>
+  </div>
+  <div id="zLib" hidden>
+    <div class="zrow"><input type="search" id="zSearch" placeholder="search your library" aria-label="Search your library"></div>
+    <div class="zrow"><select id="zCol" aria-label="Collection"></select></div>
+    <div class="zrow"><span id="zSyncNote"></span><button class="ghost" id="zSync">Sync</button></div>
+    <div id="zRecentBox" hidden><h3 class="lead">Open lately</h3><ul class="papers" id="zRecent"></ul><h3 class="lead">The library</h3></div>
+    <ul class="papers" id="zList"></ul>
+    <p class="quiet small" id="zEmpty" hidden>Nothing here.</p>
+    <button class="ghost" id="zMore" hidden style="margin-top:8px">More</button>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <h2>A Paper on This Phone</h2>
+    <p class="quiet small">Any PDF from this phone's files: read and highlighted here, its notes saved as Markdown.</p>
+    <label class="button" for="localPdf">Open a PDF</label>
+    <input type="file" id="localPdf" accept="application/pdf,.pdf" hidden>
+  </div>
+  <p class="quiet small" id="zAccount"><span id="zWho"></span> <button class="ghost" id="zForget" style="width:auto;min-height:32px;padding:2px 8px;font-size:12px">Forget key</button></p>
+</section>
+
+<div id="v-reader" hidden role="dialog" aria-label="Reader">
+  <div class="rbar">
+    <button id="rBack" aria-label="Back to the codex">‹</button>
+    <div class="rt"><div id="rTitle"></div><div id="rPage"></div></div>
+    <button id="rMode" aria-label="Page colours"></button>
+    <button id="rMenuBtn" aria-label="More">⋯</button>
+  </div>
+  <div id="rd"></div>
+  <div id="rMenu" hidden>
+    <button id="rZotero">Send highlights to Zotero</button>
+    <button id="rExport">Save notes as Markdown</button>
+  </div>
+  <div id="rStatusBox"><div class="status" id="rStatus" role="status" aria-live="polite" hidden></div><button class="ghost" id="rNoteFallback" hidden style="margin-top:6px">Send them as a note instead</button></div>
+  <div class="rsheet" id="selbar" hidden><span id="selColours"></span><button id="selNote">+ Note</button></div>
+  <div class="rsheet" id="marksheet" hidden>
+    <p id="msQuote"></p>
+    <p class="quiet small" id="msZ" hidden>From Zotero: its note is written there.</p>
+    <textarea id="msNote" rows="3" placeholder="your note (a note makes it a gloss)" aria-label="Your note"></textarea>
+    <div id="msColours"></div>
+    <label class="check"><input type="checkbox" id="msAltar"> Lay it on the altar (she may sing it)</label>
+    <div class="row"><button class="primary" id="msDone">Done</button><button class="ghost" id="msDelete">Delete</button></div>
+  </div>
+</div>
+
 <!-- KEEP: the keyboard, backups, theme, her settings -->
 <section class="view" id="v-keep" aria-label="Keep" hidden>
   <div class="panel">
@@ -358,6 +460,7 @@
 <nav aria-label="Pages">
   <button data-view="altar" aria-current="page">Altar</button>
   <button data-view="rites">Rites</button>
+  <button data-view="codex">Codex</button>
   <button data-view="seance">Séance</button>
   <button data-view="keep">Keep</button>
 </nav>

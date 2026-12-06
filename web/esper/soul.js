@@ -93,9 +93,9 @@ export function endReading(s, now) {
 }
 
 // The Gloss: the owner's own words on what they read. offered: laid on the altar (only then lyric material)
-export function addGloss(s, now, { title, author = "", text, offered = false }) {
+export function addGloss(s, now, { title, author = "", text, offered = false, ...extra }) {   // extra: quote, page, doc, cite, mark
   const g = { id: `g${now.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, title: title.trim(), author: author.trim(),
-    text: text.trim(), created: now, box: 0, due: now + CATECHISM_DAYS[0] * DAY, offered };
+    text: text.trim(), created: now, box: 0, due: now + CATECHISM_DAYS[0] * DAY, offered, ...extra };
   s.glosses.unshift(g);
   const woke = rite(s, now, "memory", 30, `glossed ${g.title}`);
   return { g, woke };

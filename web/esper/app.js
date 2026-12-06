@@ -11,8 +11,10 @@ import * as S from "./soul.js";
 import { loadLines, say } from "./voice.js";
 import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
+import { initCodex } from "./codex.js";
 
-export const APP_VERSION = "0.3.4";
+export const APP_VERSION = "0.4.0";
+let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const DEMO = params.has("demo");
@@ -41,6 +43,7 @@ function show(view) {
   for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
   for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== `v-${view}`;
   if (soul) renderSeance();
+  if (view === "codex" && codex) codex.shown();
   if (view === "rites") renderRites();
   history.replaceState(null, "", `#${view}`);
   scrollTo(0, 0);
@@ -658,6 +661,15 @@ function boot2(first) {
   const t = now();
   S.advance(soul, t);
   renderAltar(); renderRites(); renderSeance(); nextClip();
+  codex ||= initCodex({
+    soul: () => soul, save, speak, toast, now, S, plain,
+    startReading: () => {                                // (a paper opened: a Reading begins, if none is under way)
+      if (soul.reading) return;
+      S.startReading(soul, now(), soul.settings.reading);
+      save(); renderReading(); nextClip();
+      speak("reading_start", { mins: soul.settings.reading });
+    },
+  });
   if (first) greet(false);
   else idleLine();
   if (soul.reading && S.readingLeft(soul, t) <= 0) finishReading(true);
@@ -678,8 +690,8 @@ async function boot() {
   soul = S.migrate(s, now());
   boot2(true);
   if (params.has("workshop")) openWorkshop();
-  if (DEMO) window.esper = { get link() { return link; }, get soul() { return soul; } };   // (the demo's insides, for testing)
-  const hashView = () => { const v = location.hash.slice(1); if (["altar", "rites", "seance", "keep"].includes(v)) show(v); };
+  if (DEMO) window.esper = { get link() { return link; }, get soul() { return soul; }, get codex() { return codex; } };   // (the demo's insides, for testing)
+  const hashView = () => { const v = location.hash.slice(1); if (["altar", "rites", "codex", "seance", "keep"].includes(v)) show(v); };
   hashView();
   addEventListener("hashchange", hashView);
   refreshLib();

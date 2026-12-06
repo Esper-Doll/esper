@@ -1,0 +1,1 @@
+pdf.js 6.5.438 (pdfjs-dist from the npm registry, Mozilla, Apache-2.0: LICENSE). build/pdf.min.mjs, build/pdf.worker.min.mjs, standard_fonts/, cmaps/, iccs/, and wasm/ image decoders (their licences beside them). Not vendored: the PDF JavaScript sandbox (quickjs): PDFs scripts never run.
