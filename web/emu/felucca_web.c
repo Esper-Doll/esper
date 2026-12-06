@@ -140,10 +140,19 @@ static void fm1_irq_on(void) {}
 /* ----------------------------------------------------------- the screen --- */
 static uint16_t web_fb[240 * 240];       /* RGB565 as the panel gets it (high byte first) */
 static uint32_t web_draws;
+/* (a test may watch what is drawn: tests/link_test.c hands it to the ESPER LINK's screen mirror) */
+static void (*web_lcd_hook)(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px, uint16_t c);
+#if BOARD_SMK37
+#define ESPER_ENC_ADD(e, s) (fm1_in.enc_steps[(e) % FM1_NENC] += (int16_t)(s))   /* (tests/smk_host_input.h) */
+#else
+#define ESPER_ENC_ADD(e, s) (web_enc_steps[(e) % 7u] += (s))
+#endif
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
     uint32_t i, j;
     uint16_t sw = (uint16_t)((c >> 8) | (c << 8));
+    if (web_lcd_hook)
+        web_lcd_hook(x, y, w, h, 0, c);
     for (j = 0; j < h && y + j < 240u; j++)
         for (i = 0; i < w && x + i < 240u; i++)
             web_fb[(y + j) * 240u + x + i] = sw;
@@ -152,6 +161,8 @@ static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *p)
 {
     uint32_t i, j;
+    if (web_lcd_hook)
+        web_lcd_hook(x, y, w, h, p, 0);
     for (j = 0; j < h && y + j < 240u; j++)
         for (i = 0; i < w && x + i < 240u; i++)
             web_fb[(y + j) * 240u + x + i] = p[j * w + i];
