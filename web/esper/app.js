@@ -13,7 +13,7 @@ import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 import { initCodex } from "./codex.js";
 
-export const APP_VERSION = "0.4.1";
+export const APP_VERSION = "0.4.2";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -677,6 +677,9 @@ function boot2(first) {
 
 async function boot() {
   $("version").textContent = `companion ${APP_VERSION}`;
+  // the page and its code of one version? (a cache that mixed them: the page's buttons may do nothing)
+  const pageV = document.querySelector('meta[name="esper-version"]')?.content;
+  if (pageV && pageV !== APP_VERSION) toast(`Parts of the app are out of date (${pageV} / ${APP_VERSION}).`, "Repair", repair);
   pad.colors = null;
   try { lines = await loadLines(); } catch { lines = { toiler: {}, goddess: {} }; }
   try {
@@ -701,6 +704,15 @@ async function boot() {
 boot();
 
 /* ---------------------------------------------------------------- installable: the service worker, and its updates */
+// Repair: every cached copy of the app let go and the page loaded fresh (her state, the library, the papers stay)
+async function repair() {
+  try {
+    for (const k of await caches.keys()) if (k.startsWith("esper-")) await caches.delete(k);
+    for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.unregister();
+  } catch { /* (nothing cached: a plain reload) */ }
+  location.reload();
+}
+$("repairBtn").onclick = () => { if (confirm("Reload the app fresh from the web? Her state, your library and your papers stay.")) repair(); };
 if ("serviceWorker" in navigator && !params.has("nosw")) {
   navigator.serviceWorker.register("sw.js").then((reg) => {
     reg.addEventListener("updatefound", () => {
