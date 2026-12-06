@@ -9,10 +9,10 @@ import { THEMES, applyTheme, shades } from "./themes.js";
 import { loadClips, HousePlayer, Altar, ACTS, ROOMS, actName } from "./toiler.js";
 import * as S from "./soul.js";
 import { loadLines, say } from "./voice.js";
-import { XYPad, targetOf } from "./pad.js";
+import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 
-export const APP_VERSION = "0.3.1";
+export const APP_VERSION = "0.3.2";
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const DEMO = params.has("demo");
@@ -372,12 +372,14 @@ function download(blob, name) {
 /* ---------------------------------------------------------------- the SÉANCE */
 // the keyboard's screen (link v2: MIRROR / ROWS), the page's eight knobs (PAGE), two of them on the pad (KNOB). An
 // older ESPER (link 1): no screen; the pad's knobs are CCs (pad.js TARGETS). Each page remembers which knob is X, Y.
+// Or an axis is pinned to any control of the full list (a CC, on a track): that stays, whatever page is up.
 const screen = new Screen(), scx = $("screen").getContext("2d");
 const CC_KNOBS = [21, 22, 23, 24, 74, 91, 94, 92].map((cc) => targetOf(cc));
 let page = null, chosen = -1, mirrorOn = false, keepAlive = 0, sxOff = null, ccVals = new Array(8).fill(64);
 const fx = new Follower((k, s) => link && link.knob(k, s)), fy = new Follower((k, s) => link && link.knob(k, s));
 const mirrored = () => !!(link && link.can(CAP.MIRROR));
-const sv = () => (soul.settings.seance ||= { touch: false, pages: {} });
+const sv = () => { const v = (soul.settings.seance ||= { touch: false, pages: {} }); v.pins ||= { x: null, y: null }; return v; };
+const pinOf = (axis) => sv().pins[axis];               // {cc, track, v} or null
 function axes() {                                       // {x, y}: knob numbers (-1 none) for this page
   const key = page ? page.title : "", ps = sv().pages;
   if (!ps[key]) {
@@ -389,11 +391,16 @@ function axes() {                                       // {x, y}: knob numbers 
 const knobRatio = (k) => (k < 0 || !page ? -1 : page.knobs[k].ratio);
 function padToKnobs() {                                 // (the pad's point where its knobs are: nothing sent)
   const a = axes(), r = (k, d) => { const v = mirrored() ? knobRatio(k) : (k < 0 ? -1 : ccVals[k] / 127 * 1000); return v < 0 ? d : Math.round(v / 1000 * 127); };
-  pad.place(r(a.x, pad.x), r(a.y, pad.y));
+  const px = pinOf("x"), py = pinOf("y");
+  pad.place(px ? px.v : r(a.x, pad.x), py ? py.v : r(a.y, pad.y));
 }
 const pad = new XYPad($("pad"), (x, y) => {
-  const a = axes();
+  const a = { ...axes() }, px = pinOf("x"), py = pinOf("y");
   if (!link) return;
+  for (const [p, v] of [[px, x], [py, y]]) if (p) { p.v = v; link.cc(targetOf(p.cc).global ? 0 : p.track - 1, p.cc, v); }
+  if (px) a.x = -1;
+  if (py) a.y = -1;
+  if (px || py) { clearTimeout(pinSave); pinSave = setTimeout(save, 800); pinsLine(); }
   if (mirrored()) {
     if (a.x >= 0) fx.aim(a.x, x, knobRatio(a.x));
     if (a.y >= 0) fy.aim(a.y, y, knobRatio(a.y));
@@ -406,6 +413,30 @@ const pad = new XYPad($("pad"), (x, y) => {
   }
 });
 pad.clear = true;
+let pinSave = 0;
+// the full list, under the knobs: X and Y each "this page's knob" or a control of their own, on a track
+for (const ax of ["x", "y"]) {
+  const sel = $(`pin${ax.toUpperCase()}`), tr = $(`pinTr${ax.toUpperCase()}`);
+  const o = document.createElement("option"); o.value = ""; o.textContent = "page knob"; sel.append(o);
+  for (const t of TARGETS) { const q = document.createElement("option"); q.value = t.cc; q.textContent = t.name; sel.append(q); }
+  for (let k = 1; k <= 4; k++) { const q = document.createElement("option"); q.value = k; q.textContent = `TRACK ${k}`; tr.append(q); }
+  const edit = () => {
+    const pins = sv().pins, cc = sel.value === "" ? null : Number(sel.value);
+    pins[ax] = cc === null ? null : { cc, track: Number(tr.value) || 1, v: pins[ax]?.cc === cc ? pins[ax].v : 64 };
+    save(); padToKnobs(); renderKeys();
+  };
+  sel.onchange = edit; tr.onchange = edit;
+}
+function pinsLine() {
+  for (const ax of ["x", "y"]) {
+    const p = pinOf(ax), A = ax.toUpperCase(), t = p && targetOf(p.cc);
+    $(`pin${A}`).value = p ? p.cc : ""; $(`pinTr${A}`).value = p ? p.track : 1;
+    $(`pinTr${A}`).disabled = !p || !!t.global;
+    $(`pinV${A}`).textContent = p ? p.v : "";
+  }
+  const p = pinOf("x") || pinOf("y");
+  $("pinHint").textContent = p ? `${targetOf(p.cc).hint}. stays on whatever page is up.` : "tap a knob above, then X or Y. or pick anything here.";
+}
 for (let k = 0; k < 8; k++) {
   const b = document.createElement("button");
   b.dataset.k = k;
@@ -420,12 +451,15 @@ function assign(axis) {
     const other = axis === "x" ? "y" : "x";
     if (a[other] === chosen) a[other] = a[axis];       // (the knob already on the other axis: they swap)
     a[axis] = chosen;
+    sv().pins[axis] = null;                              // (a page knob takes the axis back from the full list)
   } else { if (a.x === chosen) a.x = -1; if (a.y === chosen) a.y = -1; }
   chosen = -1; save(); padToKnobs(); renderKeys();
 }
 $("toX").onclick = () => assign("x"); $("toY").onclick = () => assign("y"); $("toNone").onclick = () => assign(null);
 function renderKeys() {
-  const a = page ? axes() : { x: -1, y: -1 };
+  const a = page ? { ...axes() } : { x: -1, y: -1 };
+  if (pinOf("x")) a.x = -1;
+  if (pinOf("y")) a.y = -1;
   [...$("keys").children].forEach((b, k) => {
     const q = page ? page.knobs[k] : { used: false, label: "", val: "", ratio: -1 };
     b.disabled = !q.used;
@@ -438,9 +472,15 @@ function renderKeys() {
   });
   $("assign").hidden = chosen < 0 || !page || !page.knobs[chosen]?.used;
   if (!$("assign").hidden) $("assignName").textContent = `${page.knobs[chosen].label} onto`;
-  const nm = (k) => (k >= 0 && page?.knobs[k]?.used ? page.knobs[k].label : "");
-  $("axXName").textContent = nm(a.x) ? `X · ${nm(a.x)}` : ""; $("axYName").textContent = nm(a.y) ? `Y · ${nm(a.y)}` : "";
-  $("axXName").hidden = !sv().touch || !nm(a.x); $("axYName").hidden = !sv().touch || !nm(a.y);
+  const nm = (ax, k) => {
+    const p = pinOf(ax);
+    if (p) { const t = targetOf(p.cc); return t.global ? t.name : `${t.name} T${p.track}`; }
+    return k >= 0 && page?.knobs[k]?.used ? page.knobs[k].label : "";
+  };
+  const nx = nm("x", a.x), ny = nm("y", a.y);
+  $("axXName").textContent = nx ? `X · ${nx}` : ""; $("axYName").textContent = ny ? `Y · ${ny}` : "";
+  $("axXName").hidden = !sv().touch || !nx; $("axYName").hidden = !sv().touch || !ny;
+  pinsLine();
 }
 function renderSeance() {
   if (!soul) return;

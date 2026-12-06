@@ -147,6 +147,13 @@
   .assign { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
   .assign span { flex: 1; color: var(--rose1); letter-spacing: .08em; }
   .assign button { width: auto; min-height: 40px; padding: 6px 16px; }
+  .pins { margin: 10px 0 0; padding: 10px 12px; }
+  .pins summary { cursor: pointer; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; color: var(--rose1); }
+  .pins .axes { display: grid; grid-template-columns: 18px 1fr 92px 28px; gap: 6px 8px; align-items: center; margin-top: 10px; }
+  .pins .axes b { color: var(--fr); font-size: 18px; }
+  .pins .axes select { padding: 8px; font-size: 15px; min-width: 0; }
+  .pins .axes span { color: var(--mid); font-size: 13px; text-align: right; }
+  .pins p { margin: 8px 0 0; }
   .listening { margin: 10px 0 4px; text-align: center; color: var(--mid); font-size: 14px; letter-spacing: .08em; min-height: 1.4em; }
   #offerDemo { margin-top: 4px; }
 
@@ -273,6 +280,14 @@
   <div class="assign" id="assign" hidden>
     <span id="assignName"></span><button id="toX">X</button><button id="toY">Y</button><button class="ghost" id="toNone">Off</button>
   </div>
+  <details class="panel pins" id="pins">
+    <summary>Everything else</summary>
+    <div class="axes">
+      <b>X</b><select id="pinX" aria-label="X controls"></select><select id="pinTrX" aria-label="X track"></select><span id="pinVX"></span>
+      <b>Y</b><select id="pinY" aria-label="Y controls"></select><select id="pinTrY" aria-label="Y track"></select><span id="pinVY"></span>
+    </div>
+    <p class="quiet small" id="pinHint"></p>
+  </details>
   <p class="listening" id="listening"></p>
   <button class="ghost" id="offerDemo" hidden>Play a phrase (demo)</button>
 </section>
