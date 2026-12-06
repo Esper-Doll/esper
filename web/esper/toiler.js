@@ -97,35 +97,37 @@ export class HousePlayer {
 
 // the goddess's altar: her icon (the {8/2} star of ESPER's HOME ring) over a draped table, five candles. favour 0..100
 // lights the candles; cold (dormant): the icon in the dim line, the candles out
-// a sigil: some of the {8/2} star's eight points joined by curls (a bent stroke from one point to another, now and then
-// ending in a small spiral), as pixel offsets around its middle. rnd: a 0..1 source.
-export function makeSigil(rnd = Math.random, r = 7) {
-  const P = (i) => [r * Math.cos(i * Math.PI / 4 - Math.PI / 2), r * Math.sin(i * Math.PI / 4 - Math.PI / 2)];
-  const set = new Set(), put = (x, y) => set.add(`${Math.round(x)},${Math.round(y)}`);
-  const strokes = 2 + Math.floor(rnd() * 3);
+// a sigil: her {8/2} star's eight points crossed by straight strokes (a path from point to point, never to the next
+// one), with ticks off its ends, a point boxed, a dot at the heart: sharp, pixel lines. Pixel offsets around its
+// middle; rnd: a 0..1 source.
+export function makeSigil(rnd = Math.random, r = 5) {
+  const P = (i) => [Math.round(r * Math.cos(i * Math.PI / 4 - Math.PI / 2)), Math.round(r * Math.sin(i * Math.PI / 4 - Math.PI / 2))];
+  const set = new Set(), put = (x, y) => set.add(`${x},${y}`);
+  const line = ([x0, y0], [x1, y1]) => {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+    for (let k = 0; k <= n; k++) put(Math.round(x0 + (x1 - x0) * k / n), Math.round(y0 + (y1 - y0) * k / n));
+  };
   let a = Math.floor(rnd() * 8);
-  for (let s = 0; s < strokes; s++) {
-    const b = (a + 2 + Math.floor(rnd() * 5)) % 8;           // (never the next point: a crossing, not an edge)
-    const [x0, y0] = P(a), [x1, y1] = P(b), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-    const bend = (rnd() < 0.5 ? -1 : 1) * (2 + rnd() * 4), len = Math.hypot(x1 - x0, y1 - y0) || 1;
-    const cx = mx - (y1 - y0) / len * bend, cy = my + (x1 - x0) / len * bend;
-    for (let k = 0; k <= 16; k++) {
-      const t = k / 16, u = 1 - t;
-      put(u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1);
-    }
-    if (rnd() < 0.4) {                                       // a curl at its end: a little spiral
-      const dir = rnd() < 0.5 ? -1 : 1, a0 = Math.atan2(y1 - cy, x1 - cx);
-      for (let k = 1; k <= 7; k++) put(x1 + (2.2 - k * 0.25) * Math.cos(a0 + dir * k * 0.9) - 2.2 * Math.cos(a0), y1 + (2.2 - k * 0.25) * Math.sin(a0 + dir * k * 0.9) - 2.2 * Math.sin(a0));
-    }
-    a = rnd() < 0.6 ? b : Math.floor(rnd() * 8);              // (mostly one line, point to point)
+  const ends = [a], strokes = 4 + Math.floor(rnd() * 3);
+  for (let s = 0; s < strokes; s++) {                        // the path: crossings through the star
+    const b = (a + 2 + Math.floor(rnd() * 5)) % 8;
+    line(P(a), P(b));
+    a = b; ends.push(b);
   }
-  for (let i = 0; i < 8; i++) if (rnd() < 0.25) put(...P(i).map((v) => v * 1.5));   // (a mark beyond a point)
+  for (const e of [ends[0], ends.at(-1)]) {                  // ticks off the two ends, outward or across
+    const [x, y] = P(e), [ox, oy] = [Math.sign(x), Math.sign(y)];
+    if (rnd() < 0.5) line([x, y], [x + ox * 2, y + oy * 2]);
+    else line([x - oy, y + ox], [x + oy, y - ox]);
+  }
+  if (rnd() < 0.5) { const [x, y] = P(ends[Math.floor(rnd() * ends.length)]); line([x - 1, y - 1], [x + 1, y - 1]); line([x + 1, y - 1], [x + 1, y + 1]); line([x + 1, y + 1], [x - 1, y + 1]); line([x - 1, y + 1], [x - 1, y - 1]); }
+  if (rnd() < 0.5) put(0, 0);
+  if (rnd() < 0.35) { const k = Math.floor(rnd() * 8); line(P(k), P((k + 4) % 8)); }   // (a bar straight through)
   return [...set].map((k) => k.split(",").map(Number));
 }
 
 export class Altar {
   constructor(canvas) {
-    this.cv = canvas; this.W = 120; this.H = 92;
+    this.cv = canvas; this.W = 120; this.H = 52;
     canvas.width = this.W; canvas.height = this.H;
     this.ctx = canvas.getContext("2d");
     this.img = this.ctx.createImageData(this.W, this.H);
@@ -146,50 +148,50 @@ export class Altar {
     const most = this.cold || this.favour < 60 ? 0 : this.favour >= 90 ? 5 : this.favour >= 75 ? 3 : 2;
     if (this.sigils.length >= most || Math.random() > 0.12) return;
     for (let tries = 0; tries < 8; tries++) {
-      const left = Math.random() < 0.5, x = left ? 12 + Math.random() * 18 : 90 + Math.random() * 18;
-      const y = 14 + Math.random() * 46;
-      if (this.sigils.some((g) => Math.hypot(g.x - x, g.y - y) < 22)) continue;
+      const left = Math.random() < 0.5, x = left ? 9 + Math.random() * 22 : 89 + Math.random() * 22;
+      const y = 7 + Math.random() * 17;             // (above the candles)
+      if (this.sigils.some((g) => Math.hypot(g.x - x, g.y - y) < 15)) continue;
       this.sigils.push({ x, y, age: 0, life: 34 + Math.floor(Math.random() * 20), pts: makeSigil() });
       return;
     }
   }
   draw() {
     if (!this.pal) return;
-    const { px } = this, lit = this.cold ? 0 : Math.min(5, Math.ceil(this.favour / 20)), cx = 60, cy = 44;
+    const { px } = this, lit = this.cold ? 0 : Math.min(5, Math.ceil(this.favour / 20)), cx = 60, cy = 20;
     px.fill(0);
     // rays, slowly turning, when she is warm
     if (!this.cold && this.favour >= 50)
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4 + this.t * 0.01;
-        for (let r = 31; r < 46; r += 2) if ((r + this.t) % 6) this.dot(cx + r * Math.cos(a), cy + r * Math.sin(a), 1);
+        for (let r = 22; r < 30; r += 2) if ((r + this.t) % 6) this.dot(cx + r * Math.cos(a), cy + r * Math.sin(a), 1);
       }
     // the glow: dotted rings, more as favour grows
     const rings = this.cold ? 0 : this.favour >= 80 ? 3 : this.favour >= 50 ? 2 : this.favour >= 20 ? 1 : 0;
     for (let k = 0; k < rings; k++) {
-      const r = 18 + k * 4, n = 52 + k * 12;
+      const r = 14 + k * 3, n = 44 + k * 10;
       for (let i = 0; i < n; i++) if ((i + this.t + k) % 3) this.dot(cx + r * Math.cos(i * 2 * Math.PI / n), cy + r * Math.sin(i * 2 * Math.PI / n), k ? 2 : 3);
     }
     // the {8/2} star: two squares
-    const ic = this.cold ? 2 : 6, r = 14;
+    const ic = this.cold ? 2 : 6, r = 11;
     for (const a0 of [0, Math.PI / 4]) {
       const pts = [0, 1, 2, 3].map((i) => [cx + r * Math.cos(a0 + i * Math.PI / 2), cy + r * Math.sin(a0 + i * Math.PI / 2)]);
       for (let i = 0; i < 4; i++) this.line(pts[i][0], pts[i][1], pts[(i + 1) % 4][0], pts[(i + 1) % 4][1], ic);
     }
     this.dot(cx, cy, this.cold ? 2 : 8);
-    // the sigils: in, held, out (dim, bright, dim), rising a pixel every 8 ticks
+    // the sigils: in, held, out (dim, bright, dim), rising a pixel every 10 ticks
     for (const g of this.sigils) {
       const f = g.age / g.life, c = f < 0.12 ? 2 : f < 0.25 ? 3 : f < 0.7 ? (f > 0.4 && f < 0.48 ? 7 : 6) : f < 0.85 ? 3 : 2;
-      const y = g.y - Math.floor(g.age / 8);
+      const y = g.y - Math.floor(g.age / 10);
       for (const [dx, dy] of g.pts) this.dot(g.x + dx, y + dy, c);
     }
     // the table and its drape
-    const T = 74;
+    const T = 38;
     for (let x = 22; x <= 98; x++) { this.dot(x, T, 6); this.dot(x, T + 1, 4); }
-    for (let y = T + 2; y <= 90; y++) { this.dot(26, y, 4); this.dot(94, y, 4); }
-    for (let x = 28; x <= 92; x += 4) this.line(x, T + 2, x + 1, T + 7 + ((x >> 2) & 1), 2);
+    for (let y = T + 2; y <= 51; y++) { this.dot(26, y, 4); this.dot(94, y, 4); }
+    for (let x = 28; x <= 92; x += 4) this.line(x, T + 2, x + 1, T + 6 + ((x >> 2) & 1), 2);
     // five candles: wax, wick, a flame that flickers
     [32, 44, 60, 76, 88].forEach((x, i) => {
-      const h = i === 2 ? 3 : i % 2 ? 8 : 5, top = T - 1 - h;
+      const h = i === 2 ? 2 : i % 2 ? 6 : 4, top = T - 1 - h;
       for (let y = top; y <= T - 1; y++) { this.dot(x, y, 5); this.dot(x + 1, y, 4); }
       this.dot(x, top - 1, 1);
       const on = [2, 1, 3, 0, 4].indexOf(i) < lit;

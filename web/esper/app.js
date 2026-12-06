@@ -12,7 +12,7 @@ import { loadLines, say } from "./voice.js";
 import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 
-export const APP_VERSION = "0.3.3";
+export const APP_VERSION = "0.3.4";
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const DEMO = params.has("demo");
