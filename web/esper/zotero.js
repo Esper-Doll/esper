@@ -67,18 +67,19 @@ const pad = (n, w) => String(Math.max(0, Math.floor(n))).padStart(w, "0");
 export function annotationOf(mark, attachmentKey) {
   const r0 = mark.rects[0] || [0, 0, 0, 0];
   return {
-    itemType: "annotation", parentItem: attachmentKey, annotationType: "highlight",
-    annotationText: mark.text, annotationComment: mark.comment || "", annotationColor: mark.color || "#ffd400",
+    itemType: "annotation", parentItem: attachmentKey, annotationType: mark.type === "image" ? "image" : "highlight",
+    ...(mark.type === "image" ? {} : { annotationText: mark.text }),
+    annotationComment: mark.comment || "", annotationColor: mark.color || "#ffd400",
     annotationPageLabel: String(mark.pageLabel || mark.page + 1),
     annotationSortIndex: `${pad(mark.page, 5)}|${pad(mark.offset || 0, 6)}|${pad((mark.pageHeight || 792) - r0[3], 5)}`,
     annotationPosition: JSON.stringify({ pageIndex: mark.page, rects: mark.rects.map((r) => r.map((v) => Math.round(v * 1000) / 1000)) }),
-    tags: [{ tag: "esper" }],
+    tags: [{ tag: "esper" }, ...(mark.threads || []).map((t) => ({ tag: t }))],
   };
 }
 // the fallback: the highlights as one child note on the paper (HTML, as Zotero's notes are)
 export function noteOf(marks, parentKey, title) {
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const body = marks.map((m) => `<blockquote>${esc(m.text)}</blockquote><p>(p. ${esc(m.pageLabel || m.page + 1)})${m.comment ? ` ${esc(m.comment)}` : ""}</p>`).join("");
+  const body = marks.map((m) => `<blockquote>${esc(m.type === "image" ? "[figure]" : m.text)}</blockquote><p>(p. ${esc(m.pageLabel || m.page + 1)})${m.comment ? ` ${esc(m.comment)}` : ""}</p>`).join("");
   return { itemType: "note", parentItem: parentKey, note: `<h1>ESPER: highlights in ${esc(title)}</h1>${body}`, tags: [{ tag: "esper" }] };
 }
 

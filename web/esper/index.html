@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="esper-version" content="0.5.0">
+<meta name="esper-version" content="0.6.0">
 <meta name="description" content="ESPER's companion: the Toiler, her goddess, the keyboard's screen and an XY pad over it, and backups.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -111,6 +111,18 @@
   .meta { font-size: 13px; color: var(--rose2); margin-bottom: 8px; }
   .list .row button { min-height: 40px; padding: 6px; font-size: 13px; }
   .gloss-text { white-space: pre-wrap; margin: 4px 0; }
+  blockquote.catq { margin: 10px 0; padding: 8px 12px; border-left: 4px solid var(--fr); color: var(--tx); font-size: 15px; line-height: 1.4; background: var(--surf); }
+  .catq .gap, .gloss-text .gap { display: inline-block; min-width: 5em; border-bottom: 2px solid var(--t2); color: var(--t2); }
+  .gloss-text em.was { font-style: normal; color: var(--bg); background: var(--t2); padding: 0 3px; }
+  .catok { color: var(--t2); letter-spacing: .08em; margin: 8px 0 0; }
+  #catAnswer[rows="1"] { min-height: 0; height: 48px; resize: none; }
+  .catok.miss { color: var(--t1); }
+  .streak { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 10px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--rose1); }
+  .streak .wk { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; height: 14px; }
+  .streak .wk i { background: var(--line); }
+  .streak .wk i.on { background: var(--t2); }
+  .streak .wk i.today { box-shadow: inset 0 0 0 2px var(--fr); }
+  .streak b { font-weight: 400; color: var(--t2); min-width: 4.5em; text-align: right; }
 
   /* themes */
   .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
@@ -145,13 +157,15 @@
   #v-reader.bare .rfoot { transform: translateY(110%); opacity: 0; pointer-events: none; }
   .rfoot .rrow { display: flex; gap: 6px; align-items: center; }
   .rfoot button { width: auto; min-height: 40px; padding: 4px 9px; font-size: 12px; letter-spacing: .1em; }
-  .zoomer { margin-left: auto; display: flex; }
+  .zoomer { margin-left: auto; display: flex; flex: none; }
+  .rfoot .rrow + .rrow { margin-top: 6px; }
+  .rfoot .rrow + .rrow button { flex: 1; padding: 4px 4px; }
   .zoomer button + button { border-left: 0; }
   #rFit { min-width: 58px; }
-  #rSlide { width: 100%; margin: 6px 0 8px; accent-color: var(--fr); }
+  #rSlide { flex: 1; min-width: 0; margin: 0 4px 0 0; accent-color: var(--fr); }
   #rChip { position: absolute; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 5; width: auto; min-height: 30px; padding: 2px 8px; font-size: 11px; background: color-mix(in srgb, var(--bg) 85%, transparent); border-color: var(--line); color: var(--mid); }
   #v-reader:not(.bare) #rChip { display: none; }
-  #rHitNav { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(108px + env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; background: var(--bg); border: 2px solid var(--t2); }
+  #rHitNav { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(116px + env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; background: var(--bg); border: 2px solid var(--t2); }
   #v-reader.bare #rHitNav { bottom: calc(48px + env(safe-area-inset-bottom)); }
   #rHitNav button { width: auto; min-height: 38px; padding: 2px 12px; border: 0; color: var(--t2); }
   #rHitNav span { font-size: 12px; letter-spacing: .1em; color: var(--t2); padding: 0 4px; white-space: nowrap; }
@@ -174,6 +188,29 @@
   #rd.night button.hl { mix-blend-mode: screen; opacity: .5; }
   button.hl.z { box-shadow: inset 0 -2px 0 var(--c); }
   button.hl.flash { animation: hlflash .5s 5 alternate; }
+  button.hl.box, #rd.night button.hl.box { background: color-mix(in srgb, var(--c) 12%, transparent); opacity: 1; mix-blend-mode: normal; box-shadow: inset 0 0 0 2px var(--c); }
+  #rd.area .pg { touch-action: none; cursor: crosshair; }
+  #rd.area .textLayer, #rd.area button.hl { pointer-events: none; }
+  .pg .draft { position: absolute; border: 2px dashed var(--t2); background: color-mix(in srgb, var(--t2) 14%, transparent); }
+  #rArea[aria-pressed="true"] { background: var(--t2); color: var(--bg); border-color: var(--t2); }
+  #rAreaHint { position: absolute; left: 50%; transform: translateX(-50%); top: calc(70px + env(safe-area-inset-top)); z-index: 6; background: var(--bg); border: 2px solid var(--t2); color: var(--t2); padding: 6px 10px; font-size: 13px; letter-spacing: .08em; white-space: nowrap; }
+  /* the Toiler, reading along in the corner */
+  #rAlong { position: absolute; left: 8px; bottom: calc(112px + env(safe-area-inset-bottom)); z-index: 5; width: 126px; border: 2px solid var(--fr); background: #000; transition: bottom .18s; cursor: pointer; }
+  #v-reader.bare #rAlong { bottom: max(10px, env(safe-area-inset-bottom)); }
+  #rAlong.min { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; }
+  #rAlong.min canvas { display: none; }
+  #rAlong.min::after { content: "✶"; color: var(--fr); font-size: 18px; }
+  #rAlongSay { position: absolute; left: -2px; bottom: calc(100% + 8px); width: max-content; max-width: 230px; background: var(--surf); border: 2px solid var(--line); color: var(--tx); padding: 6px 9px; font-size: 14px; line-height: 1.25; }
+  #rAlongSay::after { content: ""; position: absolute; left: 18px; top: 100%; width: 10px; height: 6px; background: var(--line); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  ul.marks img { display: block; max-width: 100%; max-height: 180px; object-fit: contain; background: #fff; }
+  #msQuote img { display: block; max-width: 100%; max-height: 140px; margin-bottom: 4px; background: #fff; }
+  #msThreads { margin: 6px 0 4px; }
+  #msThreads button { min-height: 34px; padding: 4px 10px; font-size: 13px; text-transform: none; letter-spacing: .04em; }
+  #msThreads button[aria-pressed="true"] { background: var(--t2); border-color: var(--t2); color: var(--bg); }
+  #zThreads { margin: 0; }
+  #zThreads button { text-transform: none; letter-spacing: .04em; color: var(--t2); border-color: var(--t2); }
+  #zThreads button span { color: var(--rose2); margin-left: 6px; }
+  #ztList h3 { margin-top: 16px; text-transform: none; letter-spacing: .02em; font-size: 15px; color: var(--rose1); }
   @keyframes hlflash { to { opacity: .95; } }
   .pg .hit { position: absolute; background: var(--t2); opacity: .32; mix-blend-mode: multiply; }
   .pg .hit.now { opacity: .55; outline: 2px solid var(--t1); }
@@ -303,6 +340,7 @@
   </div>
   <div class="panel">
     <div class="needs" id="needs"></div>
+    <div class="streak" id="streak" role="img"><span>read</span><div class="wk" id="streakWk"></div><b id="streakN"></b></div>
     <p class="small quiet" id="tomorrow" style="margin:12px 0 0" hidden></p>
   </div>
 </section>
@@ -325,14 +363,16 @@
 
   <div class="panel" id="catCard">
     <h2>The Catechism</h2>
-    <div id="catNone"><p class="quiet small" id="catNoneText">Nothing to recall yet. Write a gloss first.</p></div>
+    <div id="catNone"><p class="quiet small" id="catNoneText">Nothing to recall yet. Write a gloss, or highlight a paper in the Codex.</p></div>
     <div id="catAsk" hidden>
       <div class="says"><span id="catLine"></span><span class="who">THE TOILER</span></div>
-      <label for="catAnswer">From memory</label>
+      <blockquote class="catq" id="catQ" hidden></blockquote>
+      <label for="catAnswer" id="catLabel">From memory</label>
       <textarea id="catAnswer" placeholder="what you remember…"></textarea>
       <button id="catReveal" style="margin-top:8px">Show my gloss</button>
       <div id="catShown" hidden>
-        <h3>You wrote</h3>
+        <p class="catok" id="catOk" hidden></p>
+        <h3 id="catYou">You wrote</h3>
         <p class="gloss-text" id="catGloss"></p>
         <div class="row"><button id="catYes">Knew it</button><button id="catKinda">Kinda</button><button class="ghost" id="catNo">Forgot</button></div>
       </div>
@@ -414,6 +454,11 @@
     <p class="quiet small" id="zEmpty" hidden>Nothing here.</p>
     <button class="ghost" id="zMore" hidden style="margin-top:8px">More</button>
   </div>
+  <div class="panel" id="zThreadBox" hidden style="margin-top:14px">
+    <h2>Threads</h2>
+    <p class="quiet small">Names you've tied to highlights, across papers.</p>
+    <div class="chips" id="zThreads"></div>
+  </div>
   <div class="panel" style="margin-top:14px">
     <h2>A Paper on This Phone</h2>
     <p class="quiet small">Any PDF from this phone's files: read and highlighted here, its notes saved as Markdown.</p>
@@ -421,6 +466,15 @@
     <input type="file" id="localPdf" accept="application/pdf,.pdf" hidden>
   </div>
   <p class="quiet small" id="zAccount"><span id="zWho"></span> <button class="ghost" id="zForget" style="width:auto;min-height:32px;padding:2px 8px;font-size:12px">Forget key</button></p>
+ </div>
+ <div id="zThread" hidden>
+  <button class="ghost" id="ztBack" style="width:auto;margin-bottom:10px">‹ The codex</button>
+  <div class="panel">
+    <h2 id="ztName"></h2>
+    <p class="quiet small" id="ztCount"></p>
+    <div id="ztList"></div>
+    <button class="ghost" id="ztExport" style="margin-top:12px">Save the thread as Markdown</button>
+  </div>
  </div>
  <div id="zPaper" hidden>
   <button class="ghost" id="zpBack" style="width:auto;margin-bottom:10px">‹ The library</button>
@@ -432,6 +486,14 @@
     <button class="primary" id="zpOpen">Read it</button>
     <p class="quiet small" id="zpFile" style="margin:8px 0 0"></p>
     <div class="status" id="zpStatus" role="status" aria-live="polite" hidden></div>
+    <label class="button" for="zpPick" id="zpPickL" hidden style="margin-top:8px">Choose its PDF from this phone</label>
+    <input type="file" id="zpPick" accept="application/pdf,.pdf" hidden>
+    <button class="ghost" id="zpLinkBtn" hidden style="margin-top:8px">Link to a paper in Zotero</button>
+    <div id="zpLinkBox" hidden style="margin-top:10px">
+      <input type="search" id="zpLinkQ" placeholder="find it in your library" aria-label="Find the paper in your library">
+      <p class="quiet small" style="margin:6px 0">Pick the entry for this same PDF: the highlights keep their places on its pages.</p>
+      <ul class="papers" id="zpLinkList"></ul>
+    </div>
   </div>
   <div class="panel" id="zpAbsBox"><details class="zd"><summary>Abstract</summary><div id="zpAbs"></div></details></div>
   <div class="panel">
@@ -454,13 +516,17 @@
     <button id="rMenuBtn" aria-label="More">⋯</button>
   </div>
   <div class="rfoot">
-    <input type="range" id="rSlide" min="0" max="0" value="0" aria-label="Go to page">
     <div class="rrow">
-      <button id="rToc">Contents</button><button id="rFind">Search</button><button id="rMarks">Marks</button>
+      <input type="range" id="rSlide" min="0" max="0" value="0" aria-label="Go to page">
       <span class="zoomer"><button id="rOut" aria-label="Zoom out">−</button><button id="rFit" aria-label="Fit the width">100%</button><button id="rIn" aria-label="Zoom in">+</button></span>
+    </div>
+    <div class="rrow">
+      <button id="rToc">Contents</button><button id="rFind">Search</button><button id="rMarks">Marks</button><button id="rArea" aria-pressed="false" aria-label="Box a figure">▭ Fig</button>
     </div>
   </div>
   <button id="rChip" aria-label="Show the controls"></button>
+  <div id="rAreaHint" hidden>drag a box round the figure</div>
+  <div id="rAlong" role="button" aria-label="The Toiler, reading along (tap to tuck her away)"><canvas class="px" id="rAlongCv" width="120" height="52"></canvas><div id="rAlongSay" hidden aria-live="polite"></div></div>
   <div id="rHitNav" hidden><button id="rHitPrev" aria-label="Previous">‹</button><span id="rHitAt"></span><button id="rHitNext" aria-label="Next">›</button><button id="rHitX" aria-label="End the search">✕</button></div>
   <div class="rsheet tall" id="rPanel" hidden>
     <div class="phead"><b id="rPanelTitle"></b><button class="ghost" id="rPanelX" aria-label="Close">✕</button></div>
@@ -479,6 +545,8 @@
     <p class="quiet small" id="msZ" hidden>From Zotero: its note is written there.</p>
     <textarea id="msNote" rows="3" placeholder="your note (a note makes it a gloss)" aria-label="Your note"></textarea>
     <div id="msColours"></div>
+    <div class="chips" id="msThreads" aria-label="Threads"></div>
+    <input type="text" id="msThreadNew" placeholder="+ a thread (a theme, a question)" aria-label="A new thread" enterkeyhint="done" autocomplete="off">
     <label class="check"><input type="checkbox" id="msAltar"> Lay it on the altar (she may sing it)</label>
     <div class="row"><button class="primary" id="msDone">Done</button><button class="ghost" id="msDelete">Delete</button></div>
   </div>

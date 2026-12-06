@@ -102,14 +102,25 @@ export function addGloss(s, now, { title, author = "", text, offered = false, ..
 }
 export const glossDue = (s, now) => s.glosses.filter((g) => g.due <= now).sort((a, b) => a.due - b.due)[0] || null;
 
-// The Catechism: asked about a gloss, the owner answers from memory, then says how well they knew it
-export function answerCatechism(s, now, id, how) {         // how: "yes" | "kinda" | "no"
+// The Catechism: asked about a gloss (or a highlight: study.js), the owner answers from memory, then says how well
+// they knew it. A card (anything with box, due) asked again after CATECHISM_DAYS[box]
+export function schedule(card, now, how) {                 // how: "yes" | "kinda" | "no"
+  card.box = how === "yes" ? Math.min((card.box || 0) + 1, CATECHISM_DAYS.length - 1) : how === "kinda" ? card.box || 0 : 0;
+  card.due = now + CATECHISM_DAYS[card.box] * DAY;
+  return card;
+}
+export function answerCatechism(s, now, id, how) {
   const g = s.glosses.find((x) => x.id === id);
   if (!g) return null;
-  g.box = how === "yes" ? Math.min(g.box + 1, CATECHISM_DAYS.length - 1) : how === "kinda" ? g.box : 0;
-  g.due = now + CATECHISM_DAYS[g.box] * DAY;
+  schedule(g, now, how);
   const woke = rite(s, now, "memory", how === "no" ? 10 : 20, `remembered ${g.title}`);
   return { g, woke };
+}
+// a highlight (a mark, kept by the codex) asked: its schedule on it, her memory fed a little less than for a gloss
+export function answerHighlight(s, now, mark, how, title = "a paper") {
+  schedule(mark, now, how);
+  const woke = rite(s, now, "memory", how === "no" ? 6 : 12, `remembered a line of ${title}`);
+  return { mark, woke };
 }
 
 // The Offering: what the owner played her (notes counted on the link), its length, the key it seemed to be in

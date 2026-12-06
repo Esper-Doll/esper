@@ -12,8 +12,10 @@ import { loadLines, say } from "./voice.js";
 import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 import { initCodex } from "./codex.js";
+import { markStore, zstore } from "./library.js";
+import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak } from "./study.js";
 
-export const APP_VERSION = "0.5.0";
+export const APP_VERSION = "0.6.0";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -25,7 +27,7 @@ const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: "medium",
 let offset = Number(localStorage.getItem("esper.offset") || 0);
 const now = () => Date.now() + offset;
 
-let soul = null, lines = null, link = null, busy = false, player = null, altar = null, saveTimer = 0, lastSpoke = 0;
+let soul = null, lines = null, link = null, busy = false, player = null, altar = null, saveTimer = 0, lastSpoke = 0, clipSet = null;
 const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => soulStore.save(soul).catch((e) => toast("She could not be kept: " + plain(e))), 300); };
 
 function toast(text, btn, f) {
@@ -146,6 +148,11 @@ function renderAltar() {
     for (let i = 0; i < 10; i++) { const x = document.createElement("i"); if (soul.needs[k] > i * 10 + 2) x.className = "on"; bar.append(x); }
     box.append(name, bar);
   }
+  const st = streak(soul.readings, t), wk = $("streakWk");
+  wk.textContent = "";
+  st.week.forEach((on, k) => { const x = document.createElement("i"); x.className = (on ? "on" : "") + (k === 6 ? " today" : ""); wk.append(x); });
+  $("streakN").textContent = st.days ? `${st.days} day${st.days > 1 ? "s" : ""}` : "—";
+  $("streak").setAttribute("aria-label", `reading streak: ${st.days} days`);
   const th = S.tomorrowsThing(soul, t);
   $("tomorrow").hidden = !th;
   if (th) $("tomorrow").textContent = `You said you'd do: ${th}`;
@@ -161,6 +168,15 @@ function greet(woke) {
   if (hour >= 1 && hour < 5) { speak("late"); oracle("late"); return; }
   if (soul.lastGreet !== today) {
     soul.lastGreet = today;
+    const pair = Math.random() < 0.5 && m !== "dormant" ? pairOf(soul.glosses) : null;
+    if (pair) {
+      const a = sentenceOf(pair.a.text, 64), b = sentenceOf(pair.b.text, 64);
+      if (a && b) {
+        $("oracle").textContent = `${a} ✶ ${b}`;
+        speak("oracle_pair", { title: pair.a.title, other: pair.b.title, thread: pair.thread });
+        return;
+      }
+    }
     if (hour < 12) speak("morning", { thing: S.tomorrowsThing(soul, t) }); else speak("hello");
     const g = soul.glosses[Math.floor(Math.random() * soul.glosses.length)];
     const sentence = g && g.text.split(/(?<=[.!?])\s+/).find((x) => x.length > 12 && x.length < 90);
@@ -263,31 +279,73 @@ $("gSave").onclick = () => {
   playAt(g.offered ? 0 : 2, 1);
   renderRites(); renderAltar();
 };
-let asking = null;
+// what may be asked: her glosses (soul), and the highlights made in the Codex with no note (their schedule on them)
+let asking = null, markCards = [], docTitles = new Map();
+async function refreshCards() {
+  try {
+    markCards = (await markStore.all()).filter(highlightAskable);
+    for (const id of new Set(markCards.map((m) => m.doc))) if (!docTitles.has(id)) docTitles.set(id, (await zstore.meta(`doc:${id}`))?.title || "a paper");
+  } catch { markCards = []; }
+}
+function nextCard(t) {
+  const g = S.glossDue(soul, t);
+  const m = markCards.filter((x) => dueOf(x) <= t).sort((a, b) => dueOf(a) - dueOf(b))[0];
+  if (g && (!m || g.due <= dueOf(m))) return { card: g, gloss: true };
+  return m ? { card: m, gloss: false } : null;
+}
 function renderCatechism() {
-  const g = S.glossDue(soul, now());
-  $("catAsk").hidden = !g; $("catNone").hidden = !!g;
-  if (!g) {
-    const next = soul.glosses.map((x) => x.due).sort((a, b) => a - b)[0];
-    $("catNoneText").textContent = !soul.glosses.length ? "Nothing to recall yet. Write a gloss first."
+  const t = now(), c = nextCard(t);
+  $("catAsk").hidden = !c; $("catNone").hidden = !!c;
+  if (!c) {
+    const next = [...soul.glosses.map((x) => x.due), ...markCards.map(dueOf)].sort((a, b) => a - b)[0];
+    $("catNoneText").textContent = next == null ? "Nothing to recall yet. Write a gloss, or highlight a paper in the Codex."
       : `Nothing due. She'll ask again ${new Date(next - offset).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}.`;
     asking = null;
     return;
   }
-  if (asking === g.id) return;
-  asking = g.id;
-  $("catLine").textContent = say(lines, soul, now(), "toiler", "catechism_ask", { title: g.title, author: g.author || "they" }) || `${g.title}. remind me`;
-  $("catAnswer").value = ""; $("catShown").hidden = true; $("catReveal").hidden = false;
+  if (asking && asking.card.id === c.card.id) return;
+  const ask = askOf(c.card, c.gloss) || { kind: "gloss" }, card = c.card;
+  const title = c.gloss ? card.title : docTitles.get(card.doc) || "a paper", page = c.gloss ? card.page : card.pageLabel || card.page + 1;
+  asking = { ...c, ask, title };
+  const moment = { gloss: "catechism_ask", note: "catechism_note", cloze: "catechism_cloze" }[ask.kind];
+  $("catLine").textContent = say(lines, soul, t, "toiler", moment, { title, author: card.author || "they", page: page || "" })
+    || (ask.kind === "cloze" ? `${title}. fill the gap` : `${title}. remind me`);
+  const q = $("catQ");
+  q.textContent = "";
+  if (ask.kind === "cloze") {
+    const gap = document.createElement("span"); gap.className = "gap"; gap.textContent = "\u00a0";
+    q.append(`“${ask.cloze.before}`, gap, `${ask.cloze.after}” (p. ${page})`);
+  } else if (ask.kind === "note") q.textContent = `“${card.quote}” (p. ${page})`;
+  q.hidden = ask.kind === "gloss";
+  $("catLabel").textContent = ask.kind === "cloze" ? "The missing words" : "From memory";
+  $("catAnswer").rows = ask.kind === "cloze" ? 1 : 3;
+  $("catAnswer").placeholder = ask.kind === "cloze" ? "the word that goes there" : "what you remember…";
+  $("catReveal").textContent = ask.kind === "cloze" ? "Show the words" : ask.kind === "note" ? "Show my note" : "Show my gloss";
+  $("catAnswer").value = ""; $("catShown").hidden = true; $("catReveal").hidden = false; $("catOk").hidden = true;
 }
 $("catReveal").onclick = () => {
-  const g = soul.glosses.find((x) => x.id === asking);
-  if (!g) return;
-  $("catGloss").textContent = g.text; $("catShown").hidden = false; $("catReveal").hidden = true;
+  if (!asking) return;
+  const { ask, card, gloss } = asking, out = $("catGloss");
+  out.textContent = "";
+  if (ask.kind === "cloze") {
+    const ok = near($("catAnswer").value, ask.cloze.answer), em = document.createElement("em");
+    em.className = "was"; em.textContent = ask.cloze.answer;
+    out.append(`“${ask.cloze.before}`, em, `${ask.cloze.after}”`);
+    if (gloss && card.text) out.append(`\n\nYour note: ${card.text}`);
+    $("catOk").hidden = !$("catAnswer").value.trim();
+    $("catOk").textContent = ok ? "✓ you had it" : "not quite";
+    $("catOk").className = "catok" + (ok ? "" : " miss");
+    $("catYou").textContent = "The passage";
+  } else { out.textContent = card.text; $("catYou").textContent = ask.kind === "note" ? "Your note" : "You wrote"; }
+  $("catShown").hidden = false; $("catReveal").hidden = true;
 };
 for (const [id, how] of [["catYes", "yes"], ["catKinda", "kinda"], ["catNo", "no"]])
-  $(id).onclick = () => {
-    const r = S.answerCatechism(soul, now(), asking, how);
+  $(id).onclick = async () => {
+    if (!asking) return;
+    const a = asking;
+    const r = a.gloss ? S.answerCatechism(soul, now(), a.card.id, how) : S.answerHighlight(soul, now(), a.card, how, a.title);
     if (!r) return;
+    if (!a.gloss) await markStore.put(a.card);
     save(); asking = null;
     speak(`catechism_${how}`);
     if (r.woke) speak("woke");
@@ -333,7 +391,28 @@ $("vSave").onclick = () => {
   renderAltar(); playAt(4, 0);
   toast("The day is closed.");
 };
-function renderRites() { if (!soul) return; paintMins(); renderReading(); renderCatechism(); renderGlosses(); }
+function renderRites() { if (!soul) return; paintMins(); renderReading(); renderCatechism(); renderGlosses(); refreshCards().then(renderCatechism); }
+
+/* ---------------------------------------------------------------- the Toiler in the reader's corner, reading along */
+const ALONG = [[0, 2], [4, 1], [2, 0], [2, 1], [6, 1]];
+const along = {
+  p: null,
+  open(cv) {
+    if (!clipSet) return;
+    if (!this.p || this.p.cv !== cv) { this.p = new HousePlayer(cv, clipSet); this.p.onEnd = () => this.next(); }
+    this.p.theme(applyTheme(soul.settings.theme));
+    this.next();
+  },
+  next() { const [r, a] = ALONG[Math.floor(Math.random() * ALONG.length)]; this.p?.play(r, a); },
+  close() { this.p?.stop(); },
+  line(moment, fill = {}) {
+    if (!soul || !lines) return null;
+    let l = say(lines, soul, now(), "toiler", moment, fill);
+    if (l && soul.settings.silence) l = ["…", "✶", "†"][Math.floor(Math.random() * 3)];
+    if (l) save();
+    return l;
+  },
+};
 
 /* ---------------------------------------------------------------- alerts */
 async function notify(title, body) {
@@ -665,7 +744,8 @@ function boot2(first) {
   // the codex first, on its own: nothing drawn from her state below can keep it from being wired
   try {
     codex ||= initCodex({
-      soul: () => soul, save, speak, toast, now, S, plain,
+      soul: () => soul, save, speak, toast, now, S, plain, along,
+      marksChanged: () => { if (soul) refreshCards().then(renderCatechism); },
       startReading: () => {                              // (a paper opened: a Reading begins, if none is under way)
         if (soul.reading) return;
         S.startReading(soul, now(), soul.settings.reading);
@@ -694,7 +774,7 @@ async function boot() {
   pad.colors = null;
   try { lines = await loadLines(); } catch { lines = { toiler: {}, goddess: {} }; }
   try {
-    const set = await loadClips();
+    const set = clipSet = await loadClips();
     player = new HousePlayer($("house"), set);
     player.onEnd = () => nextClip();
   } catch (e) { $("caption").textContent = "Her house did not load: " + plain(e); player = { play() {}, theme() {}, now: null }; }

@@ -43,6 +43,6 @@ export function byPlace(marks) {
 
 export function markdownOf(d, marks) {
   let md = `# ${d.title}\n\n${[d.author, d.year].filter(Boolean).join(", ")}${d.cite ? ` [@${d.cite}]` : ""}\n`;
-  for (const m of byPlace(marks)) md += `\n> ${m.text}\n> (p. ${m.pageLabel || m.page + 1})\n${m.comment ? `\n${m.comment}\n` : ""}`;
+  for (const m of byPlace(marks)) md += `\n> ${m.type === "image" ? "[figure]" : m.text}\n> (p. ${m.pageLabel || m.page + 1})${m.threads?.length ? ` ${m.threads.map((t) => `#${t.replace(/ /g, "-")}`).join(" ")}` : ""}\n${m.comment ? `\n${m.comment}\n` : ""}`;
   return md;
 }

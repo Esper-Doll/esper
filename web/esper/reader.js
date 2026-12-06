@@ -110,6 +110,7 @@ export class Reader {
     let tap = null, moved = false, many = false;
     const mid = () => { const [a, b] = [...pts.values()], r = root.getBoundingClientRect(); return { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
     root.addEventListener("pointerdown", (e) => {
+      if (this.area && e.isPrimary && this.boxStart(e)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
       if (pts.size === 1) moved = false, many = false;
       if (pts.size === 2 && e.pointerType === "touch") {
@@ -121,6 +122,7 @@ export class Reader {
       }
     });
     root.addEventListener("pointermove", (e) => {
+      if (this.drag) { this.boxMove(e); return; }
       const p = pts.get(e.pointerId);
       if (!p) return;
       p.x = e.clientX, p.y = e.clientY;
@@ -132,6 +134,7 @@ export class Reader {
       }
     });
     const up = (e) => {
+      if (this.drag) { this.boxEnd(e.type !== "pointercancel"); return; }
       const p = pts.get(e.pointerId);
       pts.delete(e.pointerId);
       if (this.pinch && pts.size < 2) {
@@ -157,6 +160,42 @@ export class Reader {
       const r = root.getBoundingClientRect();
       this.setZoom(this.zoom * Math.exp(-e.deltaY / 300), e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
+  }
+  // area mode: a drag on a page draws a box (a figure, a table) and hands it on as a mark to be: on.area(sel)
+  setArea(on) { this.area = !!on; this.root.classList.toggle("area", this.area); if (!on && this.drag) this.boxEnd(false); }
+  boxStart(e) {
+    const pg = e.target.closest?.(".pg"), i = pg ? Number(pg.dataset.i) : -1, p = this.pages[i];
+    if (!p?.vp) return false;
+    const b = pg.getBoundingClientRect();
+    this.drag = { i, x0: e.clientX - b.left, y0: e.clientY - b.top, x: e.clientX - b.left, y: e.clientY - b.top, el: document.createElement("div") };
+    this.drag.el.className = "draft";
+    pg.querySelector(".mk").append(this.drag.el);
+    try { this.root.setPointerCapture(e.pointerId); } catch { /* (a pointer that has gone) */ }
+    e.preventDefault();
+    this.boxMove(e);
+    return true;
+  }
+  boxMove(e) {
+    const d = this.drag, b = this.pages[d.i].el.getBoundingClientRect();
+    d.x = Math.max(0, Math.min(b.width, e.clientX - b.left)); d.y = Math.max(0, Math.min(b.height, e.clientY - b.top));
+    d.el.style.cssText = `left:${Math.min(d.x, d.x0)}px;top:${Math.min(d.y, d.y0)}px;width:${Math.abs(d.x - d.x0)}px;height:${Math.abs(d.y - d.y0)}px`;
+  }
+  boxEnd(keep) {
+    const d = this.drag;
+    this.drag = null;
+    d.el.remove();
+    const p = this.pages[d.i], l = Math.min(d.x, d.x0), t = Math.min(d.y, d.y0), w = Math.abs(d.x - d.x0), h = Math.abs(d.y - d.y0);
+    if (!keep || w < 14 || h < 14 || !p?.vp) return;
+    const [x1, y1] = p.vp.convertToPdfPoint(l, t + h), [x2, y2] = p.vp.convertToPdfPoint(l + w, t);
+    let thumb = "";
+    const cv = p.el.querySelector("canvas");
+    if (cv) try {
+      const k = cv.width / p.el.clientWidth, out = document.createElement("canvas"), f = Math.min(1, 360 / (w * k));
+      out.width = Math.max(1, Math.round(w * k * f)); out.height = Math.max(1, Math.round(h * k * f));
+      out.getContext("2d").drawImage(cv, l * k, t * k, w * k, h * k, 0, 0, out.width, out.height);
+      thumb = out.toDataURL("image/jpeg", 0.75);
+    } catch { /* (no picture: the box is kept all the same) */ }
+    this.on.area?.({ page: d.i, pageLabel: p.label, pageHeight: p.h, rects: [[Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)]], text: "", offset: 0, type: "image", thumb });
   }
   // zoom to z (1: the page fits the width), the point fx, fy (in the reader's box) kept where it is
   setZoom(z, fx = this.root.clientWidth / 2, fy = this.root.clientHeight / 2) {
@@ -265,9 +304,9 @@ export class Reader {
     mk.textContent = "";
     for (const m of this.marks.filter((x) => x.page === i)) for (const r of m.rects) {
       const d = document.createElement("button");
-      d.className = "hl" + (m.fromZotero ? " z" : "") + (this.flash === m.id ? " flash" : "");
+      d.className = "hl" + (m.type === "image" ? " box" : "") + (m.fromZotero ? " z" : "") + (this.flash === m.id ? " flash" : "");
       d.style.cssText = `${this.box1(p, r)};--c:${m.color || "#ffd400"}`;
-      d.setAttribute("aria-label", `highlight: ${m.text.slice(0, 60)}`);
+      d.setAttribute("aria-label", m.type === "image" ? "a figure you boxed" : `highlight: ${(m.text || "").slice(0, 60)}`);
       d.onclick = (e) => { e.stopPropagation(); this.on.tapMark?.(m); };
       mk.append(d);
     }

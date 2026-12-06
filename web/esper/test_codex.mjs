@@ -81,5 +81,38 @@ check("a bad key: an error with its status", refused && refused.status === 403);
   check("marks: reading order", P.byPlace(ms).map((m) => m.rects[0][3]).join() === "700,100,500");
 }
 
+// studying: the Catechism's gaps, threads, the oracle's pairs, the streak
+{
+  const T = await import("./study.js"), Z2 = await import("./zotero.js");
+  const q = "Ritual repetition produces devotion through the bodily habit of returning, not belief.";
+  const c = T.cloze(q, 0);
+  check("cloze: a long word gapped, the rest kept", c && c.answer.length >= 4 && `${c.before}${c.answer}${c.after}` === q && !/[.,]$/.test(c.answer), JSON.stringify(c));
+  check("cloze: the same card asks the same gap", JSON.stringify(T.cloze(q, 5)) === JSON.stringify(T.cloze(q, 5)));
+  check("cloze: too short, none", T.cloze("a b c", 0) === null);
+  check("near: case, accents, a slip", T.near("Devotíon", "devotion") && T.near("devotoin", "devotion") && !T.near("belief", "devotion") && !T.near("", "x"));
+  const g1 = { id: "g1", text: "my note", quote: q, box: 0 }, g2 = { ...g1, box: 1 }, g3 = { id: "g3", text: "free gloss" };
+  check("ask: a gloss with a quote, its note, then a gap", T.askOf(g1, true).kind === "note" && T.askOf(g2, true).kind === "cloze" && T.askOf(g3, true).kind === "gloss");
+  check("ask: a highlight with no note, a gap", T.askOf({ id: "m", text: q }, false).kind === "cloze");
+  check("askable: own, no note, not a figure, long enough", T.highlightAskable({ text: q }) && !T.highlightAskable({ text: q, comment: "x" }) && !T.highlightAskable({ text: q, fromZotero: true }) && !T.highlightAskable({ text: "", type: "image" }));
+  check("thread names folded", T.threadName("  Ritual,  #Labour ") === "ritual labour");
+  const ms = [{ doc: "a", page: 0, text: "x", threads: ["ritual"] }, { doc: "b", page: 2, text: "y", threads: ["ritual", "labour"] }, { doc: "b", page: 1, text: "z", threads: ["labour"], comment: "n" }];
+  const th = T.threadsOf(ms);
+  check("threads: each with its highlights", th.length === 2 && th[0].marks.length === 2);
+  const md = T.threadMarkdown("labour", th.find((t) => t.name === "labour").marks, new Map([["b", { title: "B", cite: "bee2020" }]]));
+  check("thread Markdown: by paper, cited, notes", md.includes("## B") && md.includes("[@bee2020, 2]") && md.includes("\nn\n") && md.indexOf("> z") < md.indexOf("> y"));
+  const gs = [{ text: "One. Two.", doc: "a", threads: ["ritual"] }, { text: "Three.", doc: "a", threads: ["ritual"] }, { text: "Four.", doc: "b", threads: ["ritual"] }];
+  const pr = T.pairOf(gs, () => 0);
+  check("oracle pair: two papers, one thread", pr && pr.thread === "ritual" && pr.a.doc !== pr.b.doc);
+  check("oracle pair: none on one paper", T.pairOf(gs.slice(0, 2)) === null);
+  check("sentence: the first that fits", T.sentenceOf("Hi. This one fits well. Then more.", 40) === "This one fits well.");
+  const day = 864e5, now = new Date(2026, 11, 6, 15).getTime();
+  const rs = [{ start: now - 2 * 3600e3, mins: 25 }, { start: now - day, mins: 10 }, { start: now - 2 * day, mins: 3 }, { start: now - 3 * day, mins: 30 }];
+  const st = T.streak(rs, now);
+  check("streak: days in a row (a short one breaks it)", st.days === 2 && st.today && st.week.length === 7 && st.week[6] && st.week[5] && !st.week[4] && st.week[3], JSON.stringify(st));
+  check("streak: yesterday still counts today", T.streak(rs.slice(1), now).days === 1);
+  const fig = Z2.annotationOf({ type: "image", page: 0, rects: [[1, 2, 3, 4]], text: "", color: "#2ea8e5", threads: ["ritual"] }, "ATT");
+  check("Zotero: a figure as an image annotation, threads as tags", fig.annotationType === "image" && !("annotationText" in fig) && fig.tags.some((t) => t.tag === "ritual"));
+}
+
 console.log(fails ? `CODEX: ${fails} FAILED` : "CODEX: all passed");
 process.exit(fails ? 1 : 0);

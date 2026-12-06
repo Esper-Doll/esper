@@ -127,6 +127,67 @@
     "connected": [
       "the shrine's awake. i can hear it",
       "plugged in. hi synth"
+    ],
+    "catechism_note": [
+      "ur note on p. {page} of {title}. what did it argue",
+      "{title}, p. {page}. u wrote something there. what",
+      "what did u say about this bit. {title}. go"
+    ],
+    "catechism_cloze": [
+      "fill the gap. {title}, p. {page}",
+      "a word's missing. u underlined it. what was it",
+      "{title}. finish the sentence",
+      "p. {page}. something's gone. say it"
+    ],
+    "oracle_pair": [
+      "she put ur notes on {title} and {other} side by side. {thread}. think about it",
+      "{thread}. she's pairing {title} with {other}. don't ask me why",
+      "she's been reading ur {thread} notes. both of them. together"
+    ],
+    "along_open": [
+      "ok. {title}. i'll read too",
+      "{title}? fine. scoot over",
+      "i brought a candle. read",
+      "fine. i'll hold the candle"
+    ],
+    "along_mark": [
+      "underlined. good",
+      "that bit. yeah",
+      "she'd like that line",
+      "ok that's a good one",
+      "marked. i saw",
+      "mm"
+    ],
+    "along_note": [
+      "u wrote on it. now it's ours",
+      "a gloss. she'll want that one",
+      "ok write more like that"
+    ],
+    "along_thread": [
+      "{thread}. that's a thread now",
+      "tied to {thread}. she likes knots"
+    ],
+    "along_figure": [
+      "a picture. fancy",
+      "saving the figure. smart. i never look at figures",
+      "boxed it. ok"
+    ],
+    "along_page": [
+      "page {page}. keep going",
+      "u turn pages loud",
+      "still here. still reading",
+      "p. {page}. i'm on the same page. literally"
+    ],
+    "along_idle": [
+      "u still there",
+      "the candle's burning down. read",
+      "did u fall asleep on me",
+      "hello??"
+    ],
+    "along_far": [
+      "ok u've been at this a while. drink water",
+      "that's a lot of pages. she noticed",
+      "u read like a nun. respect"
     ]
   },
   "goddess": {

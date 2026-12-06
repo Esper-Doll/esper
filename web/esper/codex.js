@@ -5,6 +5,7 @@
 import { Zotero, annotationOf, noteOf, citekey, authors, year, isPDF, stored } from "./zotero.js";
 import { Reader, COLOURS } from "./reader.js";
 import { paperFacts, noteText, byPlace, markdownOf } from "./paper.js";
+import { threadsOf, threadName, threadMarkdown } from "./study.js";
 import { zstore, pdfStore, markStore } from "./library.js";
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,8 @@ const SKIP = new Set(["attachment", "note", "annotation"]);
 
 export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toast(), now(), S, startReading(), plain()}
   let z = null, cred = JSON.parse(localStorage.getItem(CRED) || "null"), items = [], cols = [], shown = 60, doc = null;
-  let reader = null, pending = null, sheetMark = null, pageSave = 0, paper = null, hits = [], hitAt = 0, panel = "";
+  let reader = null, pending = null, sheetMark = null, pageSave = 0, paper = null, hits = [], hitAt = 0, panel = "", thread = null;
+  let allThreads = [], sheetThreads = new Set();
   if (cred) z = new Zotero(cred.key, cred.userID);
 
   /* ------------------------------------------------ connecting */
@@ -79,8 +81,17 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   function pdfsOf(parent) { return items.filter((i) => i.parentItem === parent && isPDF(i) && !i.deleted); }
   async function render() {
     const q = $("zSearch").value.trim().toLowerCase(), col = $("zCol").value;
-    const counts = new Map();
-    for (const m of await markStore.all()) counts.set(m.doc, (counts.get(m.doc) || 0) + 1);
+    const counts = new Map(), every = await markStore.all();
+    for (const m of every) counts.set(m.doc, (counts.get(m.doc) || 0) + 1);
+    const th = threadsOf(every), tb = $("zThreads");
+    tb.textContent = "";
+    for (const t of th) {
+      const b = document.createElement("button"), n = document.createElement("span");
+      b.textContent = t.name; n.textContent = String(t.marks.length); b.append(n);
+      b.onclick = () => showThread(t.name);
+      tb.append(b);
+    }
+    $("zThreadBox").hidden = !th.length;
     const cached = new Set(await pdfStore.keys());
     const list = items.filter((i) => !SKIP.has(i.itemType) && !i.deleted && (!col || (i.collections || []).includes(col)))
       .filter((i) => !q || `${i.title} ${authors(i)} ${year(i)} ${citekey(i)}`.toLowerCase().includes(q))
@@ -96,7 +107,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       b.querySelector("b").textContent = it.title || "(untitled)";
       b.querySelector(".by").textContent = [authors(it), year(it)].filter(Boolean).join(" · ");
       b.querySelector(".tags").textContent = [att ? (stored(att) ? (cached.has(att.key) ? "PDF · ON PHONE" : "PDF") : "PDF ON COMPUTER") : "", n ? `${n} MARK${n > 1 ? "S" : ""}` : ""].filter(Boolean).join(" · ");
-      b.onclick = () => showPaper(docOf(it, att), it);
+      b.onclick = () => { thread = null; showPaper(docOf(it, att), it); };
       li.append(b); ul.append(li);
     }
     $("zMore").hidden = list.length <= shown;
@@ -141,7 +152,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     const old = (await zstore.meta(`doc:${d.id}`)) || {};
     d = { ...old, ...d, page: old.page, label: old.label };
     paper = { d, it };
-    $("zHome").hidden = true; $("zPaper").hidden = false;
+    $("zHome").hidden = true; $("zThread").hidden = true; $("zPaper").hidden = false;
     scrollTo(0, 0);
     const f = paperFacts(it, cols, d);
     $("zpTitle").textContent = f.title;
@@ -157,9 +168,11 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("zpCite").textContent = [d.cite ? `@${d.cite}` : "", f.doi ? `doi:${f.doi}` : ""].filter(Boolean).join(" · ");
     const here = (await pdfStore.keys()).includes(d.id);
     const local = d.id.startsWith("local:");
-    $("zpOpen").disabled = d.noPdf || ((d.linked || local) && !here);
+    $("zpOpen").disabled = !here && (d.noPdf || d.linked || local);
+    $("zpPickL").hidden = here || !(d.linked || d.noPdf);
+    $("zpLinkBtn").hidden = !(local && cred && items.length); $("zpLinkBox").hidden = true;
     $("zpOpen").textContent = d.page ? `Go on reading · p. ${d.label || d.page + 1}` : "Read it";
-    $("zpFile").textContent = local ? (here ? "A PDF from this phone." : "That file is no longer kept here: open it again from the phone's files.") : d.noPdf ? "No PDF in Zotero for this one." : d.linked && !here ? "The PDF is a linked file on your computer, not in Zotero's storage: open it from this phone's files on the Codex page." : here ? "The PDF is on this phone." : "The PDF will be fetched from Zotero.";
+    $("zpFile").textContent = (d.linked || d.noPdf) && here ? "Its PDF, chosen from this phone." : local ? (here ? "A PDF from this phone." : "That file is no longer kept here: open it again from the phone's files.") : d.noPdf ? "No PDF in Zotero for this one." : d.linked && !here ? "The PDF is a linked file on your computer, not in Zotero's storage: open it from this phone's files on the Codex page." : here ? "The PDF is on this phone." : "The PDF will be fetched from Zotero.";
     const notes = it ? items.filter((i) => i.itemType === "note" && i.parentItem === it.key && !i.deleted) : [];
     $("zpNotesBox").hidden = !notes.length;
     $("zpNotesN").textContent = notes.length ? `(${notes.length})` : "";
@@ -181,16 +194,96 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       const li = document.createElement("li"), b = document.createElement("button");
       b.style.setProperty("--c", m.color || COLOURS[0].hex);
       b.innerHTML = `<q></q><span class="note"></span><span class="pn"></span>`;
-      b.querySelector("q").textContent = m.text;
+      if (m.type === "image") {
+        const q = b.querySelector("q");
+        if (m.thumb) { const img = document.createElement("img"); img.src = m.thumb; img.alt = "a figure"; q.replaceWith(img); } else q.textContent = "a figure";
+      } else b.querySelector("q").textContent = m.text;
       b.querySelector(".note").textContent = m.comment || "";
       b.querySelector(".note").hidden = !m.comment;
-      b.querySelector(".pn").textContent = `P. ${m.pageLabel || m.page + 1}${m.fromZotero ? " · FROM ZOTERO" : ""}`;
+      b.querySelector(".pn").textContent = `P. ${m.pageLabel || m.page + 1}${m.fromZotero ? " · FROM ZOTERO" : ""}${m.threads?.length ? " · " + m.threads.join(" · ").toUpperCase() : ""}`;
       b.onclick = () => onTap(m);
       li.append(b); ul.append(li);
     }
   }
-  function closePaper() { paper = null; $("zPaper").hidden = true; $("zHome").hidden = false; render(); }
+  function closePaper() { paper = null; $("zPaper").hidden = true; if (thread) showThread(thread); else { $("zHome").hidden = false; render(); } }
+
+  /* ------------------------------------------------ a thread: its highlights across papers */
+  async function docsOf(ids) {
+    const m = new Map();
+    for (const id of ids) m.set(id, (await zstore.meta(`doc:${id}`)) || { id, title: "untitled" });
+    return m;
+  }
+  async function showThread(name) {
+    thread = name; paper = null;
+    $("zHome").hidden = true; $("zPaper").hidden = true; $("zThread").hidden = false;
+    scrollTo(0, 0);
+    const marks = byPlace((await markStore.all()).filter((m) => (m.threads || []).includes(name)));
+    const docs = await docsOf(new Set(marks.map((m) => m.doc)));
+    $("ztName").textContent = name;
+    $("ztCount").textContent = `${marks.length} highlight${marks.length === 1 ? "" : "s"} across ${docs.size} paper${docs.size === 1 ? "" : "s"}`;
+    const box = $("ztList");
+    box.textContent = "";
+    for (const [id, d] of docs) {
+      const h = document.createElement("h3"), ul = document.createElement("ul");
+      h.textContent = [d.title, d.year].filter(Boolean).join(", ");
+      ul.className = "marks";
+      markList(ul, marks.filter((m) => m.doc === id), async (m) => { const bytes = await bytesOf(d); if (bytes) openDoc(d, bytes, m); else ctx.toast("That PDF is not on this phone."); });
+      box.append(h, ul);
+    }
+  }
+  $("ztBack").onclick = () => { thread = null; $("zThread").hidden = true; $("zHome").hidden = false; render(); };
+  $("ztExport").onclick = async () => {
+    if (!thread) return;
+    const marks = (await markStore.all()).filter((m) => (m.threads || []).includes(thread));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([threadMarkdown(thread, marks, await docsOf(new Set(marks.map((m) => m.doc))))], { type: "text/markdown" }));
+    a.download = `thread-${thread.replace(/[^\w-]+/g, "_").slice(0, 50)}.md`;
+    document.body.append(a); a.click(); a.remove();
+  };
   $("zpBack").onclick = closePaper;
+  // a PDF Zotero has no copy of (a linked file on the computer, or none): this phone's own copy, kept for the paper
+  $("zpPick").onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f || !paper) return;
+    await pdfStore.put(paper.d.id, new Uint8Array(await f.arrayBuffer()));
+    showPaper(paper.d, paper.it);
+  };
+  // a PDF from the phone tied to its paper in Zotero: its highlights, glosses and place go with it
+  $("zpLinkBtn").onclick = () => { $("zpLinkBox").hidden = false; $("zpLinkQ").value = paper?.d.title || ""; linkList(); $("zpLinkQ").focus(); };
+  $("zpLinkQ").oninput = () => linkList();
+  function linkList() {
+    const q = $("zpLinkQ").value.trim().toLowerCase().split(/\s+/).filter((w) => w.length > 2), ul = $("zpLinkList");
+    ul.textContent = "";
+    const score = (i) => { const s = `${i.title} ${authors(i)} ${year(i)}`.toLowerCase(); return q.filter((w) => s.includes(w)).length; };
+    const list = items.filter((i) => !SKIP.has(i.itemType) && !i.deleted).map((i) => [i, score(i)]).filter(([, s]) => s > 0 || !q.length)
+      .sort((a, b) => b[1] - a[1]).slice(0, 8);
+    for (const [it] of list) {
+      const li = document.createElement("li"), b = document.createElement("button");
+      b.className = "paper";
+      b.innerHTML = `<b></b><span class="by"></span>`;
+      b.querySelector("b").textContent = it.title || "(untitled)";
+      b.querySelector(".by").textContent = [authors(it), year(it)].filter(Boolean).join(" · ");
+      b.onclick = () => relink(paper.d, it);
+      li.append(b); ul.append(li);
+    }
+  }
+  async function relink(d, it) {
+    if (!confirm(`Tie this PDF to “${it.title}” in Zotero? Its highlights and glosses go with it.`)) return;
+    const pdfs = pdfsOf(it.key), nd = docOf(it, pdfs.find(stored) || pdfs[0]);
+    const bytes = await pdfStore.get(d.id);
+    if (bytes && !(await pdfStore.get(nd.id))) await pdfStore.put(nd.id, bytes);
+    for (const m of await markStore.of(d.id)) { m.doc = nd.id; await markStore.put(m); }
+    const s = ctx.soul();
+    for (const g of s.glosses) if (g.doc === d.id) Object.assign(g, { doc: nd.id, title: nd.title, author: nd.author, cite: nd.cite });
+    ctx.save();
+    const old = (await zstore.meta(`doc:${d.id}`)) || {};
+    await zstore.setMeta(`doc:${nd.id}`, { ...old, ...nd });
+    await zstore.setMeta("recent", ((await zstore.meta("recent")) || []).map((x) => (x === d.id ? nd.id : x)).filter((x, i, a) => a.indexOf(x) === i));
+    ctx.marksChanged?.();
+    ctx.toast("Tied to Zotero.");
+    showPaper(nd, it);
+  }
   $("zpOpen").onclick = async () => { if (!paper) return; const bytes = await bytesOf(paper.d); if (bytes) openDoc(paper.d, bytes); };
   $("zpExport").onclick = async () => { if (paper) download(paper.d, await marksOf(paper.d)); };
   $("localPdf").onchange = async (e) => {
@@ -219,8 +312,13 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("v-reader").hidden = false; document.body.classList.add("reading");
     $("rTitle").textContent = d.title; $("rPage").textContent = ""; $("rChip").textContent = "";
     $("rd").classList.toggle("night", (localStorage.getItem(MODE) || "esper") === "esper");
-    paintMode(); closePanel(); endHits(); bars(true);
-    reader ||= new Reader($("rd"), { select: onSelect, tapMark: openSheet, page: onPage, tap2: () => bars(), zoom: paintZoom, scrolled });
+    paintMode(); closePanel(); endHits(); bars(true); areaMode(false);
+    pagesSeen.clear();
+    $("rAlong").classList.toggle("min", localStorage.getItem(ALONG) === "min");
+    try { ctx.along?.open($("rAlongCv")); } catch { /* (her clips did not load: the corner stays dark) */ }
+    setTimeout(() => doc === d && alongSay("along_open", { title: shortTitle(d.title) }, true), 1400);
+    alongPoke();
+    reader ||= new Reader($("rd"), { select: onSelect, tapMark: openSheet, page: onPage, tap2: () => bars(), zoom: paintZoom, scrolled, area: onArea });
     reader.gap = 74;
     try {
       const r = await reader.open(bytes, await marksOf(d), focus ? focus.page : d.page || 0);
@@ -241,9 +339,31 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("v-reader").hidden = true; document.body.classList.remove("reading");
     $("selbar").hidden = true; $("marksheet").hidden = true; $("rMenu").hidden = true; closePanel(); endHits();
     if (reader) reader.close();
+    ctx.along?.close(); clearTimeout(idleT); $("rAlongSay").hidden = true;
     doc = null;
-    if (paper) showPaper(paper.d, paper.it); else render();
+    if (paper) showPaper(paper.d, paper.it); else if (thread) showThread(thread); else render();
   }
+  /* ------------------------------------------------ the Toiler in the corner: reading too, a word now and then */
+  const ALONG = "esper.along", pagesSeen = new Set();
+  let alongT = 0, alongLast = 0, idleT = 0;
+  const shortTitle = (t) => String(t || "").split(/[:.?!]/)[0].trim().toLowerCase().slice(0, 42);
+  function alongSay(moment, fill = {}, urgent = false) {
+    if (!doc || !ctx.along || $("rAlong").classList.contains("min")) return;
+    const gap = Date.now() - alongLast;
+    if (gap < (urgent ? 6e3 : 40e3)) return;
+    const l = ctx.along.line(moment, fill);
+    if (!l) return;
+    alongLast = Date.now();
+    $("rAlongSay").textContent = l; $("rAlongSay").hidden = false;
+    clearTimeout(alongT); alongT = setTimeout(() => { $("rAlongSay").hidden = true; }, 7000);
+  }
+  function alongPoke() { clearTimeout(idleT); idleT = setTimeout(() => alongSay("along_idle", {}, true), 5 * 60e3); }
+  $("rAlong").onclick = () => {
+    const min = !$("rAlong").classList.contains("min");
+    $("rAlong").classList.toggle("min", min); localStorage.setItem(ALONG, min ? "min" : "on");
+    if (min) $("rAlongSay").hidden = true; else alongSay("along_open", { title: shortTitle(doc?.title) }, true);
+  };
+
   /* ------------------------------------------------ the bars: over the pages, away while reading, back with a double tap */
   let shownAt = 0, down = 0;
   function bars(on) {
@@ -354,6 +474,11 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("rPage").textContent = `${reader.pages[i]?.label || i + 1} · ${i + 1}/${n}`;
     $("rChip").textContent = `${reader.pages[i]?.label || i + 1} · ${i + 1}/${n}`;
     if (document.activeElement !== $("rSlide")) $("rSlide").value = String(i);
+    if (!pagesSeen.has(i)) {
+      pagesSeen.add(i);
+      if (pagesSeen.size > 1 && pagesSeen.size % 7 === 0) alongSay(pagesSeen.size >= 28 && Math.random() < 0.5 ? "along_far" : "along_page", { page: reader.pages[i]?.label || i + 1 });
+    }
+    alongPoke();
     doc.page = i, doc.label = reader.pages[i]?.label;
     clearTimeout(pageSave); pageSave = setTimeout(() => doc && zstore.setMeta(`doc:${doc.id}`, doc), 1500);
   }
@@ -368,6 +493,22 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("selColours").append(b);
   }
   $("selNote").onclick = () => mark(COLOURS[0].hex, true);
+  function areaMode(on) {
+    reader?.setArea(on);
+    $("rArea").setAttribute("aria-pressed", String(!!on)); $("rAreaHint").hidden = !on;
+    if (on) { getSelection().removeAllRanges(); closePanel(); }
+  }
+  $("rArea").onclick = () => areaMode($("rArea").getAttribute("aria-pressed") !== "true");
+  async function onArea(sel) {
+    areaMode(false);
+    if (!doc) return;
+    const m = { ...sel, id: `m${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, doc: doc.id, color: COLOURS[2].hex, comment: "", created: ctx.now() };
+    await markStore.put(m);
+    reader.setMarks(await marksOf(doc));
+    ctx.marksChanged?.();
+    alongSay("along_figure", {}, true);
+    openSheet(m);
+  }
   function onSelect(sel) { pending = sel; $("selbar").hidden = !sel || !doc; if (sel) $("rHitNav").hidden = true; else if (hits.length) $("rHitNav").hidden = false; }
   async function mark(color, note) {
     if (!pending || !doc) return;
@@ -375,11 +516,22 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     await markStore.put(m);
     getSelection().removeAllRanges(); pending = null; $("selbar").hidden = true;
     reader.setMarks(await marksOf(doc));
-    if (note) openSheet(m);
+    ctx.marksChanged?.();
+    alongPoke();
+    if (note) openSheet(m); else if (Math.random() < 0.7) alongSay("along_mark", {}, true);
   }
   function openSheet(m) {
     sheetMark = m;
-    $("msQuote").textContent = `“${m.text}” (p. ${m.pageLabel || m.page + 1})`;
+    const q = $("msQuote");
+    q.textContent = "";
+    if (m.type === "image") {
+      if (m.thumb) { const img = document.createElement("img"); img.src = m.thumb; img.alt = "the figure"; q.append(img); }
+      q.append(`a figure (p. ${m.pageLabel || m.page + 1})`);
+    } else q.textContent = `“${m.text}” (p. ${m.pageLabel || m.page + 1})`;
+    sheetThreads = new Set(m.threads || []);
+    $("msThreadNew").value = "";
+    markStore.all().then((all) => { allThreads = threadsOf(all).map((t) => t.name); paintThreads(); });
+    paintThreads();
     $("msNote").value = m.comment || "";
     const g = ctx.soul().glosses.find((x) => x.mark === m.id);
     $("msAltar").checked = !!(g && g.offered);
@@ -388,6 +540,28 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     for (const b of $("msColours").children) b.setAttribute("aria-pressed", String(b.dataset.hex === m.color));
     $("marksheet").hidden = false;
   }
+  function paintThreads() {
+    const box = $("msThreads");
+    box.textContent = "";
+    for (const t of new Set([...sheetThreads, ...allThreads])) {
+      const b = document.createElement("button");
+      b.textContent = t; b.setAttribute("aria-pressed", String(sheetThreads.has(t)));
+      b.onclick = () => { if (sheetThreads.has(t)) sheetThreads.delete(t); else sheetThreads.add(t); paintThreads(); };
+      box.append(b);
+    }
+    box.hidden = !box.children.length;
+  }
+  $("msThreadNew").onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const t = threadName($("msThreadNew").value);
+    if (!t) return;
+    const fresh = !allThreads.includes(t);
+    sheetThreads.add(t); if (fresh) allThreads.unshift(t);
+    $("msThreadNew").value = "";
+    paintThreads();
+    if (fresh) alongSay("along_thread", { thread: t }, true);
+  };
   for (const c of COLOURS) {
     const b = document.createElement("button");
     b.className = "sw"; b.dataset.hex = c.hex; b.style.setProperty("--c", c.hex); b.setAttribute("aria-label", c.name);
@@ -399,19 +573,25 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("marksheet").hidden = true;
     if (!m || !doc) return;
     const note = $("msNote").value.trim(), soul = ctx.soul();
+    const t = $("msThreadNew").value.trim() ? threadName($("msThreadNew").value) : "";
+    if (t) sheetThreads.add(t);
+    const threads = [...sheetThreads], moved = threads.join("|") !== (m.threads || []).join("|");
+    m.threads = threads;
     if (!m.fromZotero) {
-      if (m.zkey && (note !== m.comment)) m.dirty = true;
+      if (m.zkey && (note !== m.comment || moved)) m.dirty = true;
       m.comment = note;
       await markStore.put(m);
-    }
+    } else if (moved) await markStore.put({ ...m });   // (Zotero's highlight: its threads kept here, beside it)
     let g = soul.glosses.find((x) => x.mark === m.id);
     if (note && !g) {
-      const r = ctx.S.addGloss(soul, ctx.now(), { title: doc.title, author: doc.author, text: note, offered: $("msAltar").checked, quote: m.text, page: m.pageLabel || String(m.page + 1), doc: doc.id, cite: doc.cite, mark: m.id });
+      const r = ctx.S.addGloss(soul, ctx.now(), { title: doc.title, author: doc.author, text: note, offered: $("msAltar").checked, quote: m.type === "image" ? "" : m.text, page: m.pageLabel || String(m.page + 1), doc: doc.id, cite: doc.cite, mark: m.id, threads });
       ctx.speak($("msAltar").checked ? "gloss_offered" : "gloss_good");
+      alongSay("along_note", {}, true);
       if (r.woke) ctx.speak("woke");
-    } else if (g) { if (note) g.text = note; g.offered = $("msAltar").checked; }
+    } else if (g) { if (note) g.text = note; g.offered = $("msAltar").checked; g.threads = threads; }
     ctx.save();
     reader.setMarks(await marksOf(doc));
+    ctx.marksChanged?.();
   };
   $("msDelete").onclick = async () => {
     const m = sheetMark;
@@ -420,6 +600,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     if (m.zkey && !confirm("This highlight was sent to Zotero. Remove it here only? (It stays in Zotero.)")) return;
     await markStore.remove(m.id);
     reader.setMarks(await marksOf(doc));
+    ctx.marksChanged?.();
   };
 
   /* ------------------------------------------------ to Zotero, and out */
