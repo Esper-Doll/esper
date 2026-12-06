@@ -107,6 +107,15 @@ export function sentenceOf(text, max = 90) {
   return t.length > 8 ? (t.length <= max ? t : t.slice(0, t.lastIndexOf(" ", max - 1)) + "…") : "";
 }
 
+/* ------------------------------------------------ the veil */
+// what is veiled from the minds (the goddess, the Toiler's model, the dolls): papers and threads (veil: {docs, threads},
+// kept in the codex's zmeta "veil") and glosses (g.veiled). A veiled thing never leaves the phone for a mind, and the
+// goddess's words on the altar never quote it. (The owner's own vault still has it: that is theirs.)
+export const emptyVeil = () => ({ docs: [], threads: [] });
+export function markVeiled(m, veil) { return veil.docs.includes(m.doc) || (m.threads || []).some((t) => veil.threads.includes(t)); }
+export function glossVeiled(g, veil) { return !!g.veiled || (!!g.doc && veil.docs.includes(g.doc)) || (g.threads || []).some((t) => veil.threads.includes(t)); }
+export function toggle(list, x) { return list.includes(x) ? list.filter((y) => y !== x) : [...list, x]; }
+
 /* ------------------------------------------------ the streak */
 // days in a row with a Reading of five minutes or more, to today (or to yesterday: today is not over), and the last
 // seven days (oldest first) as true/false. readings: [{start, mins}]; days are the phone's own

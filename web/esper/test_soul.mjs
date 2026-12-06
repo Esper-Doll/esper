@@ -2,7 +2,8 @@
 // The companion's Toiler: favour that only rises and settles, moods by absence, the rites' rules, the Catechism's spacing, an old
 // save brought forward, the lines never repeating, the dollhouse file read whole.   node web/esper/test_soul.mjs
 import * as S from "./soul.js";
-import { say } from "./voice.js";
+import { say, lastLine, judge, lineKey } from "./voice.js";
+import { markVeiled, glossVeiled, toggle, emptyVeil } from "./study.js";
 import { parseClips, frames, ACTS } from "./toiler.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -92,6 +93,34 @@ for (const c of set.clips.values()) {
   if (k !== c.frames || !white) frames_ok = false;
 }
 ok(frames_ok, "every clip decodes whole, and she is in it");
+
+
+/* her taste: kindled and snuffed lines */
+{
+  const t = S.fresh(T0), L2 = { toiler: { m: ["a", "b", "c"] } };
+  say(L2, t, T0, "toiler", "m", {}, () => 0);
+  const first = lastLine();
+  ok(first && first.text === "a" && first.key === lineKey("toiler", "m", "a"), "what was just said, by its words");
+  judge(t, T0, first, "snuff");
+  let heard = new Set();
+  for (let i = 0; i < 30; i++) heard.add(say(L2, t, T0 + i * 4 * D, "toiler", "m", {}, Math.random));
+  ok(!heard.has("a") && heard.has("b") && heard.has("c"), "a snuffed line is never said again");
+  judge(t, T0, { key: lineKey("toiler", "m", "b"), text: "b" }, "kindle");
+  let b = 0;
+  for (let i = 0; i < 400; i++) { t.said = {}; if (say(L2, t, T0, "toiler", "m") === "b") b++; }
+  ok(b > 220 && b < 320, `a kindled line comes twice as often (${b} of 400)`);
+  judge(t, T0, first, null);
+  ok(!t.taste.snuffed[first.key] && t.taste.log.length === 3 && t.taste.log[0].verdict === null, "a verdict taken back; every verdict logged");
+  ok(S.migrate({ v: 2, favour: 50, settings: {}, glosses: [] }, T0).taste.log.length === 0, "an older save gains an empty taste");
+}
+
+/* the veil */
+{
+  const v = { docs: ["A"], threads: ["secret"] };
+  ok(markVeiled({ doc: "A" }, v) && markVeiled({ doc: "B", threads: ["secret"] }, v) && !markVeiled({ doc: "B", threads: ["open"] }, v), "a mark is veiled by its paper or a thread");
+  ok(glossVeiled({ veiled: true }, emptyVeil()) && glossVeiled({ doc: "A" }, v) && !glossVeiled({ doc: "B" }, v), "a gloss by itself, its paper, its threads");
+  ok(toggle(["x"], "x").length === 0 && toggle([], "x")[0] === "x", "veils go on and off");
+}
 
 console.log(fails ? `${fails} FAILED` : "all passed");
 process.exit(fails ? 1 : 0);

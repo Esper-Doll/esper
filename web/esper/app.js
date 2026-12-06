@@ -8,15 +8,15 @@ import { MockEsper } from "./mockdevice.js";
 import { THEMES, applyTheme, shades } from "./themes.js";
 import { loadClips, HousePlayer, Altar, ACTS, ROOMS, actName } from "./toiler.js";
 import * as S from "./soul.js";
-import { loadLines, say } from "./voice.js";
+import { loadLines, say, lastLine, judge } from "./voice.js";
 import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 import { initCodex } from "./codex.js";
 import { markStore, zstore } from "./library.js";
-import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak } from "./study.js";
+import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak, emptyVeil, glossVeiled } from "./study.js";
 import { Hearth } from "./hearth.js";
 
-export const APP_VERSION = "0.8.0";
+export const APP_VERSION = "0.9.0";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -113,11 +113,40 @@ function speak(moment, fill = {}) {
   const t = now();
   let line = mute() ? gesture(moment) : say(lines, soul, t, "toiler", moment, { ...fill, ...placeFill() });
   if (!line) return;
+  const said = mute() ? null : lastLine();
   if (soul.settings.silence) line = ["…", "✶", "†", "‥ ✶ ‥"][Math.floor(Math.random() * 4)];
   $("toilerLine").textContent = line;
+  showTaste(soul.settings.silence ? null : said);
   lastSpoke = Date.now();
   save();
 }
+// kindle / snuff: the owner teaching her taste, a line at a time
+let judging = null;
+function showTaste(said) {
+  judging = said;
+  $("taste").hidden = !said;
+  if (said) for (const [id, v] of [["tKindle", "kindle"], ["tSnuff", "snuff"]])
+    $(id).setAttribute("aria-pressed", String(!!soul.taste?.[v === "kindle" ? "kindled" : "snuffed"]?.[said.key]));
+}
+function verdict(said, v, after) {
+  if (!said) return;
+  const on = !!soul.taste?.[v === "kindle" ? "kindled" : "snuffed"]?.[said.key];
+  judge(soul, now(), said, on ? null : v);
+  save(); paintTaste(); after?.();
+  if (!on) toast(v === "kindle" ? "Kindled. She'll say it more." : "Snuffed. She won't say that again.");
+}
+$("tKindle").onclick = () => verdict(judging, "kindle", () => showTaste(judging));
+$("tSnuff").onclick = () => verdict(judging, "snuff", () => showTaste(judging));
+function paintTaste() {
+  const k = Object.keys(soul.taste?.kindled || {}).length, s = Object.keys(soul.taste?.snuffed || {}).length;
+  $("tasteNote").textContent = k || s ? `Her taste so far: ${k} line${k === 1 ? "" : "s"} kindled, ${s} snuffed. (Kept with her, for tuning her voice one day.)` : "Kindle or snuff what she says, under her words on the altar: she learns your taste.";
+  $("tasteClear").hidden = !s;
+}
+$("tasteClear").onclick = () => {
+  if (!confirm("Let every snuffed line back? She may say them again.")) return;
+  for (const key of Object.keys(soul.taste.snuffed)) judge(soul, now(), { key, text: "" }, null);
+  save(); paintTaste();
+};
 function oracle(moment, fill = {}) {
   if (mute()) return;                                // (the Hearth cold: her last words stay where they are)
   const line = lines && say(lines, soul, now(), "goddess", moment, fill);
@@ -183,7 +212,8 @@ function greet(woke) {
   if (hour >= 1 && hour < 5) { speak("late"); oracle("late"); return; }
   if (soul.lastGreet !== today) {
     soul.lastGreet = today;
-    const pair = Math.random() < 0.5 && m !== "dormant" ? pairOf(soul.glosses) : null;
+    const open = soul.glosses.filter((x) => !glossVeiled(x, veil));
+    const pair = Math.random() < 0.5 && m !== "dormant" ? pairOf(open) : null;
     if (pair) {
       const a = sentenceOf(pair.a.text, 64), b = sentenceOf(pair.b.text, 64);
       if (a && b) {
@@ -193,7 +223,7 @@ function greet(woke) {
       }
     }
     if (hour < 12) speak("morning", { thing: S.tomorrowsThing(soul, t) }); else speak("hello");
-    const g = soul.glosses[Math.floor(Math.random() * soul.glosses.length)];
+    const g = open[Math.floor(Math.random() * open.length)];
     const sentence = g && g.text.split(/(?<=[.!?])\s+/).find((x) => x.length > 12 && x.length < 90);
     if (sentence && m !== "dormant") $("oracle").textContent = sentence.replace(/^\w/, (c) => c.toUpperCase());
     else oracle("oracle");
@@ -295,9 +325,10 @@ $("gSave").onclick = () => {
   renderRites(); renderAltar();
 };
 // what may be asked: her glosses (soul), and the highlights made in the Codex with no note (their schedule on them)
-let asking = null, markCards = [], docTitles = new Map();
+let asking = null, markCards = [], docTitles = new Map(), veil = emptyVeil();
 async function refreshCards() {
   try {
+    veil = (await zstore.meta("veil")) || emptyVeil();
     markCards = (await markStore.all()).filter(highlightAskable);
     for (const id of new Set(markCards.map((m) => m.doc))) if (!docTitles.has(id)) docTitles.set(id, (await zstore.meta(`doc:${id}`))?.title || "a paper");
   } catch { markCards = []; }
@@ -374,14 +405,16 @@ function renderGlosses() {
     const li = document.createElement("li");
     const nm = document.createElement("div"); nm.className = "name"; nm.textContent = g.title + (g.author ? ` — ${g.author}` : "");
     const meta = document.createElement("div"); meta.className = "meta";
-    meta.textContent = `${when(g.created - offset)}${g.offered ? " · on the altar" : ""}`;
+    meta.textContent = `${when(g.created - offset)}${g.offered ? " · on the altar" : ""}${g.veiled ? " · veiled from the minds" : ""}`;
     const tx = document.createElement("p"); tx.className = "gloss-text small"; tx.textContent = g.text;
     const row = document.createElement("div"); row.className = "row";
     const b1 = document.createElement("button"); b1.className = "ghost"; b1.textContent = g.offered ? "Take back" : "Offer";
-    b1.onclick = () => { g.offered = !g.offered; save(); renderGlosses(); };
+    b1.onclick = () => { g.offered = !g.offered; if (g.offered) g.veiled = false; save(); renderGlosses(); };
+    const bv = document.createElement("button"); bv.className = "ghost"; bv.textContent = g.veiled ? "Unveil" : "Veil";
+    bv.onclick = () => { g.veiled = !g.veiled; if (g.veiled) g.offered = false; save(); renderGlosses(); };
     const b2 = document.createElement("button"); b2.className = "danger"; b2.textContent = "Delete";
     b2.onclick = () => { if (confirm(`Delete the gloss on "${g.title}"? This cannot be undone.`)) { soul.glosses = soul.glosses.filter((x) => x !== g); save(); renderRites(); } };
-    row.append(b1, b2);
+    row.append(b1, bv, b2);
     li.append(nm, meta, tx, row);
     ul.append(li);
   }
@@ -423,10 +456,14 @@ const along = {
   line(moment, fill = {}) {
     if (!soul || !lines) return null;
     let l = mute() ? gesture(moment) : say(lines, soul, now(), "toiler", moment, fill);
+    this.said = l && !mute() && !soul.settings.silence ? lastLine() : null;
     if (l && soul.settings.silence) l = ["…", "✶", "†"][Math.floor(Math.random() * 3)];
     if (l) save();
     return l;
   },
+  said: null,
+  judge(v) { verdict(this.said, v); },
+  judged(v) { return !!(this.said && soul.taste?.[v === "kindle" ? "kindled" : "snuffed"]?.[this.said.key]); },
 };
 
 /* ---------------------------------------------------------------- alerts */
@@ -772,7 +809,7 @@ function boot2(first) {
   } catch (e) { shout(e); }
   theme(soul.settings.theme);
   delete soul.settings.pad;                       // (0.2.0's pad setups: the séance's knobs now)
-  paintChat(); paintMins();
+  paintChat(); paintMins(); paintTaste();
   $("silence").checked = soul.settings.silence; $("away").checked = soul.away;
   const t = now();
   S.advance(soul, t);

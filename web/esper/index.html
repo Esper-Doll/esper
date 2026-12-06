@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="esper-version" content="0.8.0">
+<meta name="esper-version" content="0.9.0">
 <meta name="description" content="ESPER's companion: the Toiler, her goddess, the keyboard's screen and an XY pad over it, and backups.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -58,7 +58,13 @@
   .says { position: relative; border: 2px solid var(--line); background: var(--surf); padding: 10px 12px; margin: 12px 0 4px; min-height: 48px; }
   .says::before { content: ""; position: absolute; left: 22px; top: -8px; width: 10px; height: 6px; background: var(--line);
     clip-path: polygon(0 100%, 50% 0, 100% 100%); }
-  .says .who { display: block; font-size: 12px; letter-spacing: .16em; color: var(--mid); margin-top: 4px; }
+  .says .who { display: flex; align-items: center; font-size: 12px; letter-spacing: .16em; color: var(--mid); margin-top: 4px; }
+  .taste { margin-left: auto; display: flex; gap: 6px; }
+  .taste button { width: auto; min-height: 28px; padding: 2px 8px; font-size: 11px; letter-spacing: .1em; border-color: var(--line); color: var(--rose2); }
+  .taste button[aria-pressed="true"] { border-color: var(--t2); color: var(--t2); }
+  #tSnuff[aria-pressed="true"] { border-color: var(--t1); color: var(--t1); }
+  #rAlongSay .taste { margin-top: 6px; }
+  .veiled-tag { font-size: 11px; letter-spacing: .12em; color: var(--t1); text-transform: uppercase; }
   .oracle { font: 26px/1.1 "Jacquard 12", serif; color: var(--hot); text-align: center; min-height: 30px; margin: 8px 0 2px; }
   .caption { font-size: 14px; color: var(--rose2); margin: 6px 2px 0; }
   .moodword { font-size: 12px; letter-spacing: .2em; color: var(--mid); text-align: center; text-transform: uppercase; }
@@ -344,7 +350,7 @@
     <canvas class="px" id="house" width="120" height="52" aria-label="The Toiler in her dollhouse"></canvas>
     <div class="caption" id="caption" aria-live="polite"></div>
   </div>
-  <div class="says" id="toilerSays" aria-live="polite"><span id="toilerLine">…</span><span class="who">THE TOILER</span></div>
+  <div class="says" id="toilerSays" aria-live="polite"><span id="toilerLine">…</span><span class="who">THE TOILER<span class="taste" id="taste" hidden><button id="tKindle" aria-label="Kindle this line: she says it more">✶ kindle</button><button id="tSnuff" aria-label="Snuff this line: she never says it again">snuff</button></span></span></div>
   <div class="panel" style="margin-top:14px">
     <canvas class="px" id="altar" width="120" height="52" aria-label="The goddess's altar"></canvas>
     <div class="oracle" id="oracle" aria-live="polite"></div>
@@ -488,6 +494,7 @@
     <p class="quiet small" id="ztCount"></p>
     <div id="ztList"></div>
     <button class="ghost" id="ztExport" style="margin-top:12px">Save the thread as Markdown</button>
+    <button class="ghost" id="ztVeil" style="margin-top:8px"></button>
   </div>
  </div>
  <div id="zPaper" hidden>
@@ -510,7 +517,7 @@
     </div>
   </div>
   <div class="panel" id="zpGistBox" hidden>
-    <h3 style="margin-top:0">What it argues <span class="quiet">· your PC's model</span></h3>
+    <h3 style="margin-top:0">What it argues <span class="quiet">· the librarian</span></h3>
     <p id="zpGist"></p>
     <button class="ghost" id="zpGistBtn">Ask your PC</button>
   </div>
@@ -523,6 +530,7 @@
   </div>
   <div class="panel" id="zpNotesBox"><details class="zd"><summary>Notes in Zotero <span id="zpNotesN"></span></summary><div id="zpNotes"></div></details></div>
   <p class="quiet small" id="zpCite"></p>
+  <button class="ghost" id="zpVeil" style="margin-top:4px"></button>
  </div>
 </section>
 
@@ -535,7 +543,7 @@
   </div>
   <div id="stMenu" hidden>
     <button id="stVault">Write the Obsidian vault</button>
-    <button id="stFaint" hidden>Ask your PC for faint lines</button>
+    <button id="stFaint" hidden>Ask the librarian for faint lines</button>
     <button id="stFaintClear" hidden>Clear the faint lines</button>
   </div>
   <p id="stEmpty" hidden>No threads yet. Tie a highlight to a thread (the note sheet, in the reader) and it will rise here.</p>
@@ -631,6 +639,7 @@
       <div class="row"><button class="ghost" id="hCheck">Check</button><button class="danger" id="hForget">Unpair</button></div>
     </div>
     <div class="status" id="hStatus" role="status" aria-live="polite"></div>
+    <label class="check" style="margin-top:10px"><input type="checkbox" id="dLibrarian"> Wake the librarian (a doll): faint lines in the firmament, and what a paper argues, from your PC's model. Asleep, the goddess stays strange and the connections stay yours.</label>
   </div>
 
   <div class="panel">
@@ -643,7 +652,9 @@
     <h2>Her Voice</h2>
     <div class="chips" id="chat" role="group" aria-label="How much she talks"></div>
     <label class="check"><input type="checkbox" id="silence"> Vow of silence (glyphs, no words)</label>
-    <label class="check"><input type="checkbox" id="away"> Away (she sleeps; nothing fades)</label>
+    <label class="check"><input type="checkbox" id="away"> Away (she sleeps; time doesn't count)</label>
+    <p class="quiet small" id="tasteNote" style="margin:8px 0 0"></p>
+    <button class="ghost" id="tasteClear" hidden style="margin-top:6px">Let her snuffed lines back</button>
     <button class="ghost" id="notifyBtn">Let her send alerts</button>
     <div class="status" id="notifyStatus"></div>
   </div>

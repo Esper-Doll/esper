@@ -5,7 +5,7 @@
 import { Zotero, annotationOf, noteOf, citekey, authors, year, isPDF, stored } from "./zotero.js";
 import { Reader, COLOURS } from "./reader.js";
 import { paperFacts, noteText, byPlace, markdownOf } from "./paper.js";
-import { threadsOf, threadName, threadMarkdown } from "./study.js";
+import { threadsOf, threadName, threadMarkdown, emptyVeil, markVeiled, glossVeiled, toggle } from "./study.js";
 import { Hearth, HearthError, faintFrom, faintInput } from "./hearth.js";
 import { buildGraph, layout } from "./graph.js";
 import { Firmament } from "./stars.js";
@@ -22,6 +22,9 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   let reader = null, pending = null, sheetMark = null, pageSave = 0, paper = null, hits = [], hitAt = 0, panel = "", thread = null;
   let allThreads = [], sheetThreads = new Set();
   let hearth = Hearth.load(), sky = null;
+  const LIB = "esper.doll.librarian", librarian = () => localStorage.getItem(LIB) === "awake";
+  const getVeil = async () => (await zstore.meta("veil")) || emptyVeil();
+  async function setVeil(v) { await zstore.setMeta("veil", v); ctx.marksChanged?.(); }
   if (cred) z = new Zotero(cred.key, cred.userID);
 
   /* ------------------------------------------------ connecting */
@@ -195,14 +198,17 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     nb.textContent = "";
     for (const n of notes) { const p = document.createElement("div"); p.className = "znote"; p.textContent = noteText(n.note); nb.append(p); }
     await paintPaperMarks();
-    const gist = await zstore.meta(`gist:${d.id}`);
-    $("zpGistBox").hidden = !hearth?.can("llm") && !gist;
+    const veiled = (await getVeil()).docs.includes(d.id);
+    $("zpVeil").textContent = veiled ? "Veiled from the minds · unveil" : "Veil it from the minds";
+    $("zpVeil").classList.toggle("danger", veiled);
+    const gist = librarian() ? await zstore.meta(`gist:${d.id}`) : null, can = librarian() && hearth?.can("llm") && !veiled;
+    $("zpGistBox").hidden = !can && !gist;
     $("zpGist").textContent = gist || ""; $("zpGist").hidden = !gist;
-    $("zpGistBtn").textContent = gist ? "Ask again" : "Ask your PC"; $("zpGistBtn").hidden = !hearth?.can("llm");
+    $("zpGistBtn").textContent = gist ? "Ask again" : "Ask the librarian"; $("zpGistBtn").hidden = !can;
   }
   // what the paper argues, in a few sentences, from the owner's own model (the PC reads the PDF if Zotero has it)
   $("zpGistBtn").onclick = async () => {
-    if (!paper || !hearth) return;
+    if (!paper || !hearth || !librarian() || (await getVeil()).docs.includes(paper.d.id)) return;
     const d = paper.d, b = $("zpGistBtn");
     b.disabled = true; b.textContent = "Your PC is reading…";
     try {
@@ -242,7 +248,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
 
   /* ------------------------------------------------ the firmament: threads as stars, papers as points */
   async function skyData() {
-    const marks = await markStore.all(), docs = await docsOf(new Set(marks.map((m) => m.doc))), faint = (await zstore.meta("faint")) || [];
+    const marks = await markStore.all(), docs = await docsOf(new Set(marks.map((m) => m.doc))), faint = librarian() ? (await zstore.meta("faint")) || [] : [];
     return { marks, docs, faint, graph: buildGraph({ marks, docs, glosses: ctx.soul().glosses, faint }) };
   }
   async function openSky() {
@@ -254,7 +260,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     const nt = graph.nodes.filter((n) => n.kind === "thread").length, np = graph.nodes.length - nt;
     $("stSub").textContent = `${nt} thread${nt === 1 ? "" : "s"} · ${np} paper${np === 1 ? "" : "s"}${faint.length ? ` · ${faint.length} faint` : ""}`;
     $("stEmpty").hidden = nt > 0;
-    $("stFaint").hidden = !hearth?.can("llm"); $("stFaintClear").hidden = !faint.length;
+    $("stFaint").hidden = !(librarian() && hearth?.can("llm")); $("stFaintClear").hidden = !faint.length;
   }
   function closeSky() { sky?.stop(); $("v-stars").hidden = true; $("stSheet").hidden = true; $("stMenu").hidden = true; document.body.classList.remove("reading"); }
   function skySelect(n) {
@@ -290,13 +296,15 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   $("stFaintClear").onclick = async () => { $("stMenu").hidden = true; await zstore.setMeta("faint", []); openSky(); };
   $("stFaint").onclick = async () => {
     $("stMenu").hidden = true;
-    if (!hearth) return;
-    ctx.toast("Asking your PC for faint lines…");
+    if (!hearth || !librarian()) return;
+    ctx.toast("The librarian is looking…");
     try {
-      const { marks, docs, graph } = await skyData();
-      const lines = faintFrom(await hearth.ask("faint", faintInput(graph, marks, docs)), graph);
+      const { marks, docs, graph } = await skyData(), v = await getVeil();
+      const open = marks.filter((m) => !markVeiled(m, v));                // (the veiled never leave the phone)
+      const seen = buildGraph({ marks: open, docs, glosses: ctx.soul().glosses.filter((g) => !glossVeiled(g, v)) });
+      const lines = faintFrom(await hearth.ask("faint", faintInput(seen, open, docs)), seen);
       await zstore.setMeta("faint", lines);
-      ctx.toast(lines.length ? `${lines.length} faint line${lines.length === 1 ? "" : "s"}: tap a star to see why.` : "Your PC saw no new lines.");
+      ctx.toast(lines.length ? `${lines.length} faint line${lines.length === 1 ? "" : "s"}: tap a star to see why.` : "The librarian saw no new lines.");
       if (!$("v-stars").hidden) openSky();
     } catch (e) { ctx.toast(ctx.plain(e)); }
   };
@@ -344,6 +352,11 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     try { await hearth.hello(); hearth.save(); status("hStatus", "It's there.", "good"); paintHearth(); }
     catch (e) { status("hStatus", ctx.plain(e), "err"); }
   };
+  $("dLibrarian").checked = librarian();
+  $("dLibrarian").onchange = () => {
+    localStorage.setItem(LIB, $("dLibrarian").checked ? "awake" : "asleep");
+    ctx.toast($("dLibrarian").checked ? "The librarian is awake." : "The librarian is back on its shelf.");
+  };
   $("hForget").onclick = () => {
     if (!confirm("Unpair your PC? This phone forgets its address and secret. (Also make a new secret on the PC if the phone was lost.)")) return;
     Hearth.forget(); hearth = null; status("hStatus", ""); paintHearth(); render(); ctx.hearthChanged?.();
@@ -362,6 +375,9 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     const marks = byPlace((await markStore.all()).filter((m) => (m.threads || []).includes(name)));
     const docs = await docsOf(new Set(marks.map((m) => m.doc)));
     $("ztName").textContent = name;
+    const tv = (await getVeil()).threads.includes(name);
+    $("ztVeil").textContent = tv ? "Veiled from the minds · unveil" : "Veil this thread from the minds";
+    $("ztVeil").classList.toggle("danger", tv);
     $("ztCount").textContent = `${marks.length} highlight${marks.length === 1 ? "" : "s"} across ${docs.size} paper${docs.size === 1 ? "" : "s"}`;
     const box = $("ztList");
     box.textContent = "";
@@ -373,6 +389,14 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       box.append(h, ul);
     }
   }
+  $("ztVeil").onclick = async () => {
+    if (!thread) return;
+    const v = await getVeil();
+    v.threads = toggle(v.threads, thread);
+    await setVeil(v);
+    ctx.toast(v.threads.includes(thread) ? "Veiled. The minds won't see this thread, or its highlights." : "Unveiled.");
+    showThread(thread);
+  };
   $("ztBack").onclick = () => { thread = null; $("zThread").hidden = true; $("zHome").hidden = false; render(); };
   $("ztExport").onclick = async () => {
     if (!thread) return;
@@ -383,6 +407,15 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     document.body.append(a); a.click(); a.remove();
   };
   $("zpBack").onclick = closePaper;
+  // the veil: the minds (on your PC) never see a veiled paper, its highlights, its glosses. Your own vault still does
+  $("zpVeil").onclick = async () => {
+    if (!paper) return;
+    const v = await getVeil();
+    v.docs = toggle(v.docs, paper.d.id);
+    await setVeil(v);
+    ctx.toast(v.docs.includes(paper.d.id) ? "Veiled. The minds won't see this paper, or anything you marked in it." : "Unveiled.");
+    showPaper(paper.d, paper.it);
+  };
   // a PDF Zotero has no copy of (a linked file on the computer, or none): this phone's own copy, kept for the paper
   $("zpPick").onchange = async (e) => {
     const f = e.target.files[0];
@@ -496,7 +529,16 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     const l = ctx.along.line(moment, fill);
     if (!l) return;
     alongLast = Date.now();
-    $("rAlongSay").textContent = l; $("rAlongSay").hidden = false;
+    const box = $("rAlongSay");
+    box.textContent = l; box.hidden = false;
+    if (ctx.along.said) {
+      const t = document.createElement("span"), k = document.createElement("button"), s = document.createElement("button");
+      t.className = "taste"; k.textContent = "✶ kindle"; s.textContent = "snuff";
+      const paint = () => { k.setAttribute("aria-pressed", String(ctx.along.judged("kindle"))); s.setAttribute("aria-pressed", String(ctx.along.judged("snuff"))); };
+      k.onclick = (e) => { e.stopPropagation(); ctx.along.judge("kindle"); paint(); };
+      s.onclick = (e) => { e.stopPropagation(); ctx.along.judge("snuff"); paint(); };
+      paint(); t.append(k, s); box.append(t);
+    }
     clearTimeout(alongT); alongT = setTimeout(() => { $("rAlongSay").hidden = true; }, 7000);
   }
   function alongPoke() { clearTimeout(idleT); idleT = setTimeout(() => alongSay("along_idle", {}, true), 5 * 60e3); }

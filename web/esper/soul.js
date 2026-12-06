@@ -27,6 +27,7 @@ export function fresh(now) {
     reading: null,           // the Reading under way: {start, mins}
     said: {},                // line ids said lately -> when (no repeats within a window)
     log: [],                 // the last few things that happened, for the altar: {at, what}
+    taste: { kindled: {}, snuffed: {}, log: [] },   // her lines the owner kindled or snuffed (voice.js judge)
   };
 }
 
