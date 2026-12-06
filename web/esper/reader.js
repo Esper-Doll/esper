@@ -55,10 +55,11 @@ export class Reader {
   async open(bytes, marks = [], at = 0) {
     this.close();
     const P = await pdfjs();
-    this.pdf = await P.getDocument({
+    this.task = P.getDocument({
       data: bytes.slice(0), standardFontDataUrl: BASE + "standard_fonts/", cMapUrl: BASE + "cmaps/", cMapPacked: true,
       wasmUrl: BASE + "wasm/", iccUrl: BASE + "iccs/", isEvalSupported: false, enableScripting: false,
-    }).promise;
+    });
+    this.pdf = await this.task.promise;
     const labels = await this.pdf.getPageLabels().catch(() => null), first = await this.pdf.getPage(1);
     const v1 = first.getViewport({ scale: 1 });
     this.marks = marks;
@@ -76,7 +77,8 @@ export class Reader {
   }
   close() {
     this.io.disconnect(); this.seen.disconnect();
-    if (this.pdf) this.pdf.destroy();
+    if (this.task) this.task.destroy();                  // (the document, its worker: let go)
+    this.task = null;
     this.pdf = null; this.pages = []; this.live.clear(); this.vis.clear(); this.at = -1; this.root.textContent = "";
   }
   go(i) { const p = this.pages[i]; if (p) this.root.scrollTop = p.el.offsetTop - 8; }

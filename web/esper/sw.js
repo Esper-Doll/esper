@@ -2,7 +2,7 @@
 // ESPER companion: the service worker. It keeps the app on the phone (it opens offline) and lets an update arrive:
 // a new VERSION here (bumped with every change to the app's files) is a new cache; the page offers "Reload" and the
 // new version takes over. Her state is not here: it is in IndexedDB (library.js) and survives every update.
-const VERSION = "esper-0.4.0";
+const VERSION = "esper-0.4.1";
 const FILES = [
   "./", "index.html", "app.js", "esperlink.js", "library.js", "mockdevice.js", "themes.js", "toiler.js", "soul.js",
   "voice.js", "pad.js", "seance.js", "zotero.js", "reader.js", "codex.js", "lines.json", "manifest.webmanifest", "art/toiler.bin.gz", "fonts/PixelifySans.ttf",

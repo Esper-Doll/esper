@@ -13,7 +13,7 @@ import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 import { initCodex } from "./codex.js";
 
-export const APP_VERSION = "0.4.0";
+export const APP_VERSION = "0.4.1";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
