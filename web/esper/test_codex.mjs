@@ -58,5 +58,28 @@ let refused = null;
 try { await new Z.Zotero("wrong", 42).changes(0); } catch (e) { refused = e; }
 check("a bad key: an error with its status", refused && refused.status === 403);
 
+// the reader's search, its sharpness, a paper's page
+{
+  const R = await import("./reader.js"), P = await import("./paper.js");
+  check("density: the screen's own when it fits", R.density(400, 520, 3) === 3);
+  const d = R.density(2000, 2600, 3);
+  check("density: less when a page would be too many pixels", d < 3 && 2000 * 2600 * d * d <= 10e6 + 1, d.toFixed(2));
+  const items = [{ str: "The Goddess", transform: [10, 0, 0, 10, 100, 700], width: 55, height: 10 }, { str: "asks for very little", transform: [10, 0, 0, 10, 160, 700], width: 90, height: 10, hasEOL: true }, { str: "goddess again", transform: [10, 0, 0, 10, 100, 680], width: 60, height: 10 }];
+  const t = R.pageText(items), f = R.findIn(t, "goddess");
+  check("search: every place, any case", f.length === 2 && f[0].from === 4 && f[1].from === t.at[2]);
+  check("search: across items, spaces folded", R.findIn(t, "goddess   asks").length === 1);
+  check("search: too short is nothing", R.findIn(t, "g").length === 0);
+  const hr = R.hitRects(items, t, f[0].from, f[0].to);
+  check("search: the hit's rect cut to its chars", hr.length === 1 && Math.abs(hr[0][0] - (100 + 55 * 4 / 11)) < 0.01 && Math.abs(hr[0][2] - 155) < 0.01 && hr[0][1] < 700 && hr[0][3] > 700);
+  check("search: a hit across two items, two rects", R.hitRects(items, t, ...Object.values(R.findIn(t, "goddess asks")[0])).length === 2);
+  const it = { key: "P", title: "T", creators: [{ creatorType: "author", firstName: "Ada", lastName: "Lovelace" }, { creatorType: "editor", name: "Coll" }], date: "2021", publicationTitle: "J", volume: "1", pages: "2-3", tags: [{ tag: "x" }], collections: ["C"], abstractNote: " A. ", DOI: "10.1/z" };
+  const pf = P.paperFacts(it, [{ key: "C", name: "Devotion" }]);
+  check("paper: people, roles, where, tags, collections", pf.by === "Ada Lovelace, Coll (ed.) · 2021" && pf.pub === "J, vol. 1, pp. 2-3" && pf.cols[0] === "Devotion" && pf.tags[0] === "x" && pf.abstract === "A.", JSON.stringify(pf));
+  check("paper: a phone PDF from what the doc knows", P.paperFacts(null, [], { title: "Q", author: "B", year: "1999" }).by === "B · 1999");
+  check("note: HTML to text", P.noteText("<h1>N</h1><p>a &amp; b</p><ul><li>one</li></ul>") === "N\na & b\n· one");
+  const ms = [{ page: 2, rects: [[0, 0, 1, 500]] }, { page: 1, rects: [[0, 0, 1, 100]] }, { page: 1, rects: [[0, 0, 1, 700]] }];
+  check("marks: reading order", P.byPlace(ms).map((m) => m.rects[0][3]).join() === "700,100,500");
+}
+
 console.log(fails ? `CODEX: ${fails} FAILED` : "CODEX: all passed");
 process.exit(fails ? 1 : 0);

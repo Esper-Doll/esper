@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="esper-version" content="0.4.3">
+<meta name="esper-version" content="0.5.0">
 <meta name="description" content="ESPER's companion: the Toiler, her goddess, the keyboard's screen and an XY pad over it, and backups.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -136,15 +136,34 @@
   button.paper:disabled { opacity: .45; }
   label.button { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 2px solid var(--fr); color: var(--tx); cursor: pointer; letter-spacing: .08em; }
   /* the reader: above everything */
-  #v-reader { position: fixed; inset: 0; z-index: 9; background: var(--bg); display: flex; flex-direction: column; }
+  #v-reader { position: fixed; inset: 0; z-index: 9; background: var(--bg); touch-action: pan-x pan-y; }
+  /* (the bars lie over the pages: the reader's own zoom never zooms them; a double tap, or the page chip, brings them back) */
+  .rbar, .rfoot { position: absolute; left: 0; right: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 93%, transparent); transition: transform .18s, opacity .18s; }
+  .rbar { top: 0; }
+  .rfoot { bottom: 0; border-top: 2px solid var(--fr); padding: 4px 8px max(8px, env(safe-area-inset-bottom)); }
+  #v-reader.bare .rbar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
+  #v-reader.bare .rfoot { transform: translateY(110%); opacity: 0; pointer-events: none; }
+  .rfoot .rrow { display: flex; gap: 6px; align-items: center; }
+  .rfoot button { width: auto; min-height: 40px; padding: 4px 9px; font-size: 12px; letter-spacing: .1em; }
+  .zoomer { margin-left: auto; display: flex; }
+  .zoomer button + button { border-left: 0; }
+  #rFit { min-width: 58px; }
+  #rSlide { width: 100%; margin: 6px 0 8px; accent-color: var(--fr); }
+  #rChip { position: absolute; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 5; width: auto; min-height: 30px; padding: 2px 8px; font-size: 11px; background: color-mix(in srgb, var(--bg) 85%, transparent); border-color: var(--line); color: var(--mid); }
+  #v-reader:not(.bare) #rChip { display: none; }
+  #rHitNav { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(108px + env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; background: var(--bg); border: 2px solid var(--t2); }
+  #v-reader.bare #rHitNav { bottom: calc(48px + env(safe-area-inset-bottom)); }
+  #rHitNav button { width: auto; min-height: 38px; padding: 2px 12px; border: 0; color: var(--t2); }
+  #rHitNav span { font-size: 12px; letter-spacing: .1em; color: var(--t2); padding: 0 4px; white-space: nowrap; }
   body.reading nav { display: none; }
   .rbar { display: flex; align-items: center; gap: 6px; padding: max(6px, env(safe-area-inset-top)) 8px 6px; border-bottom: 2px solid var(--fr); }
   .rbar button { width: auto; min-height: 40px; padding: 4px 10px; font-size: 13px; letter-spacing: .1em; }
   .rbar .rt { flex: 1; min-width: 0; }
   #rTitle { font-family: "Jacquard 12", serif; font-size: 20px; color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
   #rPage { font-size: 11px; color: var(--mid); letter-spacing: .1em; }
-  #rd { flex: 1; overflow-y: auto; padding: 10px 8px 120px; -webkit-overflow-scrolling: touch; }
-  .pg { position: relative; width: 100%; max-width: 920px; margin: 0 auto 10px; background: #fff; box-shadow: 0 0 0 2px var(--line); }
+  #rd { position: absolute; inset: 0; overflow: auto; padding: calc(66px + env(safe-area-inset-top)) 8px 150px; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; overscroll-behavior: contain; }
+  #rd .pages { position: relative; width: calc(100% * var(--z, 1)); transform-origin: 0 0; }
+  .pg { position: relative; width: 100%; max-width: calc(920px * var(--z, 1)); margin: 0 auto calc(10px * var(--z, 1)); background: #fff; box-shadow: 0 0 0 2px var(--line); }
   .pg canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .pg .tint { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 1; }
   #rd.night .pg { background: #000; }
@@ -154,6 +173,11 @@
   button.hl { position: absolute; pointer-events: auto; min-height: 0; padding: 0; border: 0; background: var(--c); opacity: .38; mix-blend-mode: multiply; }
   #rd.night button.hl { mix-blend-mode: screen; opacity: .5; }
   button.hl.z { box-shadow: inset 0 -2px 0 var(--c); }
+  button.hl.flash { animation: hlflash .5s 5 alternate; }
+  @keyframes hlflash { to { opacity: .95; } }
+  .pg .hit { position: absolute; background: var(--t2); opacity: .32; mix-blend-mode: multiply; }
+  .pg .hit.now { opacity: .55; outline: 2px solid var(--t1); }
+  #rd.night .pg .hit { mix-blend-mode: screen; }
   .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; letter-spacing: normal; word-spacing: normal; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
   .textLayer span, .textLayer br { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
   .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
@@ -167,6 +191,33 @@
   #selNote { width: auto; }
   #msQuote { color: var(--rose1); font-size: 14px; max-height: 6.5em; overflow-y: auto; margin: 0 0 8px; }
   #msColours { display: flex; gap: 8px; margin: 8px 0; }
+  .rsheet.tall { max-height: 74vh; overflow-y: auto; z-index: 11; }
+  .phead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .phead b { flex: 1; font-weight: 400; letter-spacing: .14em; color: var(--rose1); text-transform: uppercase; font-size: 13px; }
+  .phead button { width: auto; min-height: 36px; padding: 2px 12px; }
+  ul.plist { list-style: none; margin: 0; padding: 0; }
+  ul.plist li + li { margin-top: 4px; }
+  ul.plist button, ul.marks button { text-transform: none; letter-spacing: 0; font-weight: 400; justify-content: flex-start; text-align: left; min-height: 0; padding: 9px 10px; border-color: var(--line); font-size: 15px; }
+  ul.plist .pn { margin-left: auto; padding-left: 10px; color: var(--mid); font-size: 12px; white-space: nowrap; align-self: center; }
+  ul.plist .sn { color: var(--rose2); }
+  ul.plist .sn em { font-style: normal; color: var(--bg); background: var(--t2); }
+  /* highlights as a list: the paper page, the reader's marks */
+  ul.marks { list-style: none; margin: 0; padding: 0; }
+  ul.marks li + li { margin-top: 6px; }
+  ul.marks button { flex-direction: column; align-items: stretch; gap: 4px; border-left: 6px solid var(--c); }
+  ul.marks q { quotes: none; color: var(--tx); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+  ul.marks .note { color: var(--rose1); font-size: 14px; white-space: pre-wrap; }
+  ul.marks .pn { color: var(--mid); font-size: 12px; letter-spacing: .1em; }
+  /* a paper's own page */
+  #zpTitle { font-size: 26px; line-height: 1.05; color: var(--tx); }
+  #zpBy { color: var(--rose1); margin-bottom: 4px; }
+  .zpTags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  .zpTags span { font-size: 11px; letter-spacing: .12em; color: var(--t2); border: 1px solid var(--t2); padding: 1px 6px; text-transform: uppercase; }
+  .zpTags span.col { color: var(--rose1); border-color: var(--line); }
+  #zpAbs, .znote { white-space: pre-wrap; font-size: 15px; line-height: 1.4; color: var(--tx); }
+  .znote + .znote { border-top: 2px solid var(--line); padding-top: 10px; margin-top: 10px; }
+  details.zd summary { cursor: pointer; letter-spacing: .14em; text-transform: uppercase; font-size: 13px; color: var(--mid); font-weight: 600; }
+  details.zd[open] summary { margin-bottom: 8px; }
   #rMenu { position: fixed; right: 8px; top: calc(56px + env(safe-area-inset-top)); z-index: 10; background: var(--bg); border: 2px solid var(--fr); padding: 8px; display: flex; flex-direction: column; gap: 6px; width: 250px; }
   #rStatusBox { position: fixed; left: 8px; right: 8px; top: calc(60px + env(safe-area-inset-top)); z-index: 10; max-width: 620px; margin: 0 auto; }
   #rStatusBox .status:not(:empty) { background: var(--bg); border: 2px solid var(--line); padding: 8px 10px; }
@@ -346,6 +397,7 @@
 
 <!-- CODEX: the Zotero library, papers on this phone; the reader over everything -->
 <section class="view" id="v-codex" aria-label="Codex" hidden>
+ <div id="zHome">
   <div class="panel" id="zConnect">
     <h2>The Codex</h2>
     <p class="small">Your Zotero library, read here, highlighted here, the highlights sent back. Make a key on zotero.org (Settings, Security: “Create new private key”, with library access, notes and write access) and paste it here. It stays on this phone.</p>
@@ -369,16 +421,53 @@
     <input type="file" id="localPdf" accept="application/pdf,.pdf" hidden>
   </div>
   <p class="quiet small" id="zAccount"><span id="zWho"></span> <button class="ghost" id="zForget" style="width:auto;min-height:32px;padding:2px 8px;font-size:12px">Forget key</button></p>
+ </div>
+ <div id="zPaper" hidden>
+  <button class="ghost" id="zpBack" style="width:auto;margin-bottom:10px">‹ The library</button>
+  <div class="panel">
+    <h2 id="zpTitle"></h2>
+    <p id="zpBy"></p>
+    <p class="quiet small" id="zpPub"></p>
+    <div class="zpTags" id="zpTags"></div>
+    <button class="primary" id="zpOpen">Read it</button>
+    <p class="quiet small" id="zpFile" style="margin:8px 0 0"></p>
+    <div class="status" id="zpStatus" role="status" aria-live="polite" hidden></div>
+  </div>
+  <div class="panel" id="zpAbsBox"><details class="zd"><summary>Abstract</summary><div id="zpAbs"></div></details></div>
+  <div class="panel">
+    <h3 style="margin-top:0">Highlights <span id="zpN"></span></h3>
+    <ul class="marks" id="zpMarks"></ul>
+    <p class="quiet small" id="zpNone">None yet. Select text in the paper to highlight it; a note makes it a gloss.</p>
+    <button class="ghost" id="zpExport" style="margin-top:10px">Save as Markdown</button>
+  </div>
+  <div class="panel" id="zpNotesBox"><details class="zd"><summary>Notes in Zotero <span id="zpNotesN"></span></summary><div id="zpNotes"></div></details></div>
+  <p class="quiet small" id="zpCite"></p>
+ </div>
 </section>
 
 <div id="v-reader" hidden role="dialog" aria-label="Reader">
+  <div id="rd"></div>
   <div class="rbar">
-    <button id="rBack" aria-label="Back to the codex">‹</button>
+    <button id="rBack" aria-label="Back">‹</button>
     <div class="rt"><div id="rTitle"></div><div id="rPage"></div></div>
     <button id="rMode" aria-label="Page colours"></button>
     <button id="rMenuBtn" aria-label="More">⋯</button>
   </div>
-  <div id="rd"></div>
+  <div class="rfoot">
+    <input type="range" id="rSlide" min="0" max="0" value="0" aria-label="Go to page">
+    <div class="rrow">
+      <button id="rToc">Contents</button><button id="rFind">Search</button><button id="rMarks">Marks</button>
+      <span class="zoomer"><button id="rOut" aria-label="Zoom out">−</button><button id="rFit" aria-label="Fit the width">100%</button><button id="rIn" aria-label="Zoom in">+</button></span>
+    </div>
+  </div>
+  <button id="rChip" aria-label="Show the controls"></button>
+  <div id="rHitNav" hidden><button id="rHitPrev" aria-label="Previous">‹</button><span id="rHitAt"></span><button id="rHitNext" aria-label="Next">›</button><button id="rHitX" aria-label="End the search">✕</button></div>
+  <div class="rsheet tall" id="rPanel" hidden>
+    <div class="phead"><b id="rPanelTitle"></b><button class="ghost" id="rPanelX" aria-label="Close">✕</button></div>
+    <input type="search" id="rQ" placeholder="search this paper" aria-label="Search this paper" enterkeyhint="search" hidden style="margin-bottom:8px">
+    <p class="quiet small" id="rPanelNote"></p>
+    <ul class="plist" id="rPanelList"></ul>
+  </div>
   <div id="rMenu" hidden>
     <button id="rZotero">Send highlights to Zotero</button>
     <button id="rExport">Save notes as Markdown</button>
