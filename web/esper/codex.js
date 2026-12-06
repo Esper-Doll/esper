@@ -21,8 +21,8 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("zWho").textContent = cred ? `${cred.username || "your library"} · ${cred.write ? "read and write" : "read only: highlights stay here"}` : "";
   }
   $("zConnectBtn").onclick = async () => {
-    const key = $("zKey").value.trim();
-    if (!key) return;
+    const key = $("zKey").value.replace(/\s+/g, "");
+    if (!key) { status("zStatus", "Paste your key in the box first.", "err"); return; }
     status("zStatus", "Asking Zotero…");
     try {
       const w = await Zotero.whoami(key);
@@ -36,6 +36,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       await sync();
     } catch (e) { status("zStatus", ctx.plain(e), "err"); }
   };
+  $("zKey").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("zConnectBtn").click(); } };
   $("zForget").onclick = async () => {
     if (!confirm("Forget the Zotero key on this phone? The synced library is cleared here; your highlights stay.")) return;
     localStorage.removeItem(CRED); cred = null; z = null;

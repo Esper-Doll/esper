@@ -4,7 +4,7 @@
 // new version takes over. Her state is not here: it is in IndexedDB (library.js) and survives every update.
 // A version's files are fetched past the browser's own cache (GitHub Pages lets it keep them 10 minutes: a fresh
 // page with a stale app.js was the result), and within a version they come only from its cache: never mixed.
-const VERSION = "esper-0.4.2";
+const VERSION = "esper-0.4.3";
 const FILES = [
   "./", "index.html", "app.js", "esperlink.js", "library.js", "mockdevice.js", "themes.js", "toiler.js", "soul.js",
   "voice.js", "pad.js", "seance.js", "zotero.js", "reader.js", "codex.js", "lines.json", "manifest.webmanifest", "art/toiler.bin.gz", "fonts/PixelifySans.ttf",
@@ -12,7 +12,8 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))));
+  // (all of it fetched, then at once in charge: the open page reloads into it, controllerchange in app.js)
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("esper-") && k !== VERSION).map((k) => caches.delete(k))))

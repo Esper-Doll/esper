@@ -13,7 +13,7 @@ import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 import { initCodex } from "./codex.js";
 
-export const APP_VERSION = "0.4.2";
+export const APP_VERSION = "0.4.3";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -36,6 +36,14 @@ function toast(text, btn, f) {
   clearTimeout(toast.t);
   if (!btn) toast.t = setTimeout(() => { $("toast").hidden = true; }, 3500);
 }
+// anything that breaks: said on the screen, not lost (so it can be told, and fixed)
+function shout(e) {
+  const m = (e && (e.message || e.reason?.message || e.reason)) || String(e);
+  console.error(e);
+  toast(`Something broke: ${String(m).slice(0, 160)}`);
+}
+addEventListener("error", (e) => shout(e.error || e.message));
+addEventListener("unhandledrejection", (e) => shout(e.reason));
 function status(el, text, kind = "") { el.textContent = text; el.className = "status" + (kind ? " " + kind : ""); }
 
 /* ---------------------------------------------------------------- views */
@@ -654,22 +662,25 @@ $("wsReset").onclick = () => { if (confirm("Start her over? Everything she has (
 
 /* ---------------------------------------------------------------- start */
 function boot2(first) {
+  // the codex first, on its own: nothing drawn from her state below can keep it from being wired
+  try {
+    codex ||= initCodex({
+      soul: () => soul, save, speak, toast, now, S, plain,
+      startReading: () => {                              // (a paper opened: a Reading begins, if none is under way)
+        if (soul.reading) return;
+        S.startReading(soul, now(), soul.settings.reading);
+        save(); renderReading(); nextClip();
+        speak("reading_start", { mins: soul.settings.reading });
+      },
+    });
+  } catch (e) { shout(e); }
   theme(soul.settings.theme);
   delete soul.settings.pad;                       // (0.2.0's pad setups: the séance's knobs now)
   paintChat(); paintMins();
   $("silence").checked = soul.settings.silence; $("away").checked = soul.away;
   const t = now();
   S.advance(soul, t);
-  renderAltar(); renderRites(); renderSeance(); nextClip();
-  codex ||= initCodex({
-    soul: () => soul, save, speak, toast, now, S, plain,
-    startReading: () => {                                // (a paper opened: a Reading begins, if none is under way)
-      if (soul.reading) return;
-      S.startReading(soul, now(), soul.settings.reading);
-      save(); renderReading(); nextClip();
-      speak("reading_start", { mins: soul.settings.reading });
-    },
-  });
+  for (const f of [renderAltar, renderRites, renderSeance, nextClip]) try { f(); } catch (e) { shout(e); }
   if (first) greet(false);
   else idleLine();
   if (soul.reading && S.readingLeft(soul, t) <= 0) finishReading(true);
