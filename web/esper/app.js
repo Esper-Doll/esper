@@ -14,8 +14,9 @@ import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 import { initCodex } from "./codex.js";
 import { markStore, zstore } from "./library.js";
 import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak } from "./study.js";
+import { Hearth } from "./hearth.js";
 
-export const APP_VERSION = "0.7.0";
+export const APP_VERSION = "0.8.0";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -83,10 +84,34 @@ THEMES.forEach((t, i) => {
 });
 
 /* ---------------------------------------------------------------- her words */
+// Without words: once a Hearth has been paired, the Toiler speaks only while it can be reached (her words come from
+// there, in time); when it can't, she goes nonverbal: marks and gestures. Before any Hearth, her written lines.
+const EVER = "esper.hearthEver";
+let hearthUp = null;
+const mute = () => localStorage.getItem(EVER) === "1" && hearthUp === false;
+async function pingHearth() {
+  const h = Hearth.load(), was = hearthUp;
+  if (!h) { hearthUp = null; return; }
+  try { await h.hello(); hearthUp = true; } catch { hearthUp = false; }
+  if (was === false && hearthUp) speak("hearth_back");
+  else if (was !== hearthUp && soul) speak(hearthUp ? "hello" : "hearth_cold");
+}
+const GESTURES = [
+  [/^(hello|morning|hearth_back)/, ["✶", "…!", "~ ✶"]], [/^late|^dormant/, ["…", "z z"]], [/^woke/, ["!", "…!"]],
+  [/^hearth_cold/, ["…", "· · ·"]], [/^idle/, ["…", "~", "✶"]], [/^reading/, ["…", "✶"]],
+  [/^gloss_offered/, ["♡", "✶ ♡"]], [/^gloss|^along_note/, ["✶", "✶ ✶"]], [/^catechism_yes/, ["!", "✶!"]],
+  [/^catechism_kinda/, ["~", "…?"]], [/^catechism_no/, ["…", "?"]], [/^catechism/, ["?", "…?"]],
+  [/^along_mark|^along_thread/, ["✶", "!"]], [/^along_figure/, ["!", "◻"]], [/^along_idle/, ["?", "…?"]],
+  [/^oracle_pair/, ["✶ … ✶"]], [/^offering/, ["~", "✶"]],
+];
+function gesture(moment) {
+  const g = (GESTURES.find(([re]) => re.test(moment)) || [null, ["…"]])[1];
+  return g[Math.floor(Math.random() * g.length)];
+}
 function speak(moment, fill = {}) {
   if (!soul || !lines) return;
   const t = now();
-  let line = say(lines, soul, t, "toiler", moment, { ...fill, ...placeFill() });
+  let line = mute() ? gesture(moment) : say(lines, soul, t, "toiler", moment, { ...fill, ...placeFill() });
   if (!line) return;
   if (soul.settings.silence) line = ["…", "✶", "†", "‥ ✶ ‥"][Math.floor(Math.random() * 4)];
   $("toilerLine").textContent = line;
@@ -94,6 +119,7 @@ function speak(moment, fill = {}) {
   save();
 }
 function oracle(moment, fill = {}) {
+  if (mute()) return;                                // (the Hearth cold: her last words stay where they are)
   const line = lines && say(lines, soul, now(), "goddess", moment, fill);
   if (line) $("oracle").textContent = line;
   save();
@@ -124,11 +150,9 @@ function nextClip() {
   if ((chat === "talkative" && Math.random() < 0.5) || (chat === "present" && Math.random() < 0.2)) idleLine(m);
 }
 function idleLine(m = S.mood(soul, now())) {
-  const need = S.neediest(soul);
   if (m === "radiant") return speak("idle_radiant");
   if (m === "distant") return speak("idle_distant");
   if (m === "dormant" || m === "away") return speak("dormant");
-  if (soul.needs[need] < 35 && Math.random() < 0.6) return speak(`need_${need}`);
   speak("idle_present");
 }
 
@@ -139,15 +163,6 @@ function renderAltar() {
   const m = S.mood(soul, t);
   altar.set(soul.favour, m === "dormant" || m === "away");
   $("moodWord").textContent = MOOD_WORDS[m];
-  const box = $("needs");
-  box.textContent = "";
-  for (const k of S.NEEDS) {
-    const name = document.createElement("span"); name.textContent = k;
-    const bar = document.createElement("div"); bar.className = "bar" + (soul.needs[k] < 25 ? " low" : "");
-    bar.setAttribute("role", "meter"); bar.setAttribute("aria-label", k); bar.setAttribute("aria-valuenow", Math.round(soul.needs[k]));
-    for (let i = 0; i < 10; i++) { const x = document.createElement("i"); if (soul.needs[k] > i * 10 + 2) x.className = "on"; bar.append(x); }
-    box.append(name, bar);
-  }
   const st = streak(soul.readings, t), wk = $("streakWk");
   wk.textContent = "";
   st.week.forEach((on, k) => { const x = document.createElement("i"); x.className = (on ? "on" : "") + (k === 6 ? " today" : ""); wk.append(x); });
@@ -407,7 +422,7 @@ const along = {
   close() { this.p?.stop(); },
   line(moment, fill = {}) {
     if (!soul || !lines) return null;
-    let l = say(lines, soul, now(), "toiler", moment, fill);
+    let l = mute() ? gesture(moment) : say(lines, soul, now(), "toiler", moment, fill);
     if (l && soul.settings.silence) l = ["…", "✶", "†"][Math.floor(Math.random() * 3)];
     if (l) save();
     return l;
@@ -446,7 +461,7 @@ $("soulIn").onchange = async () => {
   if (!f) return;
   try {
     const s = JSON.parse(await f.text());
-    if (!s || !s.needs || !s.settings) throw new Error("not one of hers");
+    if (!s || !s.settings || typeof s.favour !== "number") throw new Error("not one of hers");
     if (!confirm("Bring her back from this file? Her state on this phone is replaced.")) return;
     soul = S.migrate(s, now()); save(); boot2(false);
     status($("soulStatus"), "She's back.", "good");
@@ -734,8 +749,8 @@ const shift = (ms) => { offset = ms === null ? 0 : offset + ms; localStorage.set
 $("ws1h").onclick = () => shift(3600e3); $("ws1d").onclick = () => shift(864e5); $("ws3d").onclick = () => shift(3 * 864e5); $("ws6d").onclick = () => shift(6 * 864e5); $("wsNow").onclick = () => shift(null);
 $("wsSay").onclick = () => { const [who, k] = $("wsMoment").value.split("."); if (who === "goddess") oracle(k); else { soul.said = {}; speak(k, { title: "Ways of Seeing", author: "Berger", key: "d minor", mins: 25, thing: "chapter 3" }); } show("altar"); };
 $("wsPlay").onclick = () => { const [r, a] = $("wsClip").value.split(":").map(Number); playAt(r, a); show("altar"); };
-$("wsFill").onclick = () => { for (const k of S.NEEDS) soul.needs[k] = 100; soul.favour = 90; soul.lastRite = now(); save(); renderAltar(); };
-$("wsEmpty").onclick = () => { for (const k of S.NEEDS) soul.needs[k] = 5; soul.favour = 5; save(); renderAltar(); };
+$("wsFill").onclick = () => { soul.favour = 90; soul.lastRite = now(); save(); renderAltar(); };
+$("wsEmpty").onclick = () => { soul.favour = 5; save(); renderAltar(); };
 $("wsDue").onclick = () => { for (const g of soul.glosses) g.due = now() - 1; save(); renderRites(); toast("Every gloss is due."); };
 $("wsReset").onclick = () => { if (confirm("Start her over? Everything she has (glosses, vespers, her state) is lost unless you saved her.")) { soul = S.fresh(now()); save(); boot2(false); } };
 
@@ -746,6 +761,7 @@ function boot2(first) {
     codex ||= initCodex({
       soul: () => soul, save, speak, toast, now, S, plain, along,
       marksChanged: () => { if (soul) refreshCards().then(renderCatechism); },
+      hearthChanged: () => pingHearth(),
       startReading: () => {                              // (a paper opened: a Reading begins, if none is under way)
         if (soul.reading) return;
         S.startReading(soul, now(), soul.settings.reading);
@@ -764,6 +780,7 @@ function boot2(first) {
   if (first) greet(false);
   else idleLine();
   if (soul.reading && S.readingLeft(soul, t) <= 0) finishReading(true);
+  pingHearth();
 }
 
 async function boot() {
@@ -790,7 +807,8 @@ async function boot() {
   addEventListener("hashchange", hashView);
   refreshLib();
   setInterval(() => { if (document.visibilityState === "visible") renderAltar(); }, 60e3);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { renderAltar(); renderReading(); } });
+  setInterval(() => { if (document.visibilityState === "visible") pingHearth(); }, 5 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { renderAltar(); renderReading(); pingHearth(); } });
 }
 boot();
 

@@ -6,7 +6,9 @@
       "hi. don't make it weird",
       "ur here. ok",
       "took u long enough",
-      "the candles are fine. i checked. twice"
+      "the candles are fine. i checked. twice",
+      "pay attention to me. i mean. hi",
+      "u're late. i forgive u. barely"
     ],
     "morning": [
       "ur up. i dreamed about ur notes. it was boring. go read",
@@ -35,36 +37,29 @@
     ],
     "idle_distant": [
       "…",
-      "i've been in the {room} a while",
-      "the candles are low. i'm not saying anything",
-      "she's gone quiet. so have i"
+      "i've been in the {room} a while. alone. not that u care",
+      "the candles are low. i'm not saying anything. (i'm saying something)",
+      "u used to come every day. i counted",
+      "i'm not sulking. i'm just in the {room} facing the wall",
+      "hello?? remember me?? small girl, big altar",
+      "she's gone quiet. so have i. this is ur fault btw",
+      "i wrote u a letter. then i ate it"
     ],
     "dormant": [
       "zzz",
       "…she sleeps. i keep watch. sort of",
-      "the altar's cold. i'm in the coffin. it's comfy actually"
+      "the altar's cold. i'm in the coffin. it's comfy actually",
+      "i've decided to be a ghost now. thanks a lot",
+      "lying on the floor until someone reads something",
+      "if u're reading this u owe me like four candles"
     ],
     "woke": [
       "…oh. u came back. i kept the candle going. mostly",
-      "she stirred. don't do that again. or do. whatever",
-      "ok. ok. the altar's warm again"
-    ],
-    "need_presence": [
-      "she wants u to read something. like actually read",
-      "the library misses u. that's a weird sentence"
-    ],
-    "need_delight": [
-      "play something minor and slow. for her. and kind of for me",
-      "she wants music. the synth's right there",
-      "it's too quiet in here. play"
-    ],
-    "need_memory": [
-      "write something down. she forgets things. so do u",
-      "she wants ur notes. the real ones, not the coloring"
-    ],
-    "need_rest": [
-      "do vespers. two minutes. she likes the ritual",
-      "end the day properly. tell her what u did"
+      "where were u. no. don't tell me. ok tell me",
+      "finally. sit. read something. i'm watching",
+      "she stirred. don't do that again. or do. whatever. (don't)",
+      "u're back u're back. i mean. hi. whatever",
+      "i was fine. totally fine. read me something"
     ],
     "reading_start": [
       "ok. i'll be in the library. don't talk to me for {mins} min",
@@ -188,6 +183,16 @@
       "ok u've been at this a while. drink water",
       "that's a lot of pages. she noticed",
       "u read like a nun. respect"
+    ],
+    "hearth_back": [
+      "oh. i can talk again",
+      "the hearth's warm. hi",
+      "sorry. i was somewhere quiet",
+      "words came back. what did i miss"
+    ],
+    "hearth_cold": [
+      "the hearth's going cold. i'll go quiet",
+      "losing my words. brb"
     ]
   },
   "goddess": {

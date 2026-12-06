@@ -331,6 +331,8 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       status("hStatus", "Asking your PC…");
       await h.hello();
       h.save(); hearth = h;
+      localStorage.setItem("esper.hearthEver", "1");      // (from now on, a cold Hearth means a Toiler without words)
+      ctx.hearthChanged?.();
       $("hSecret").value = "";
       status("hStatus", `Paired with ${h.info.name}.`, "good");
       paintHearth(); render();
@@ -344,7 +346,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   };
   $("hForget").onclick = () => {
     if (!confirm("Unpair your PC? This phone forgets its address and secret. (Also make a new secret on the PC if the phone was lost.)")) return;
-    Hearth.forget(); hearth = null; status("hStatus", ""); paintHearth(); render();
+    Hearth.forget(); hearth = null; status("hStatus", ""); paintHearth(); render(); ctx.hearthChanged?.();
   };
 
   /* ------------------------------------------------ a thread: its highlights across papers */
