@@ -3,11 +3,40 @@
  * the messages alone and compared with the emulator's own screen, pixel for pixel: on a fast link and on one as slow
  * as the SMK's USB MIDI (48 SysEx bytes a millisecond); the page's knobs (PAGE); a knob turned from the phone (KNOB);
  * the mirror stopping by itself when the phone goes quiet.
+ * The SMK-37 Pro (BOARD_SMK37=1, its bench's helpers) or ESPER on the FM-1 (ESPER=1, no BOARD_SMK37: four knobs a page,
+ * its own buttons); build/gen from the same board (tools/build.py --gen-only).
  *   cc -O1 -ffp-contract=off -w -DBOARD_SMK37=1 -Ibuild/gen -Ifirmware/src -Ifirmware/hal \
  *      -o build/seance_test tests/seance_test.c -lm && build/seance_test
  * RECORD=file: also writes a demo (the companion's ?demo SEANCE): the messages a session sends, timed. */
+#if BOARD_SMK37
 #define ESPER_BENCH_MAIN esper_test_main
 #include "esper_test.c"
+#define NAV_EDIT() tap(13u)                              /* (EDIT) */
+#define NAV_NEXT() tap(SMK_BTN_RIGHT)                    /* (the next page; on HOME: the next preset) */
+#define NKNOBS 8u
+#else
+#include "../web/emu/felucca_web.c"
+static int fails;
+static void run_ms(uint32_t ms)
+{
+    uint32_t n = (uint32_t)(ms * 44.1 + 0.5), k;
+    for (k = 0; k < n; k += 128u)
+        web_render(n - k < 128u ? n - k : 128u);
+}
+static void result(const char *what, int ok, const char *note)
+{
+    printf("%-5s %s%s%s\n", ok ? "PASS" : "FAIL", what, note ? "  -- " : "", note ? note : "");
+    fails += !ok;
+}
+static void press(uint32_t label)                        /* an FM-1 button pressed and let go */
+{
+    web_buttons(1u << label), run_ms(40);
+    web_buttons(0), run_ms(300);
+}
+#define NAV_EDIT() press(B_EDIT)                         /* (EDIT; again: its next page) */
+#define NAV_NEXT() (ui.home ? web_enc(EN_PRESET, 1), run_ms(60) : press(B_EDIT))
+#define NKNOBS 4u
+#endif
 
 /* ---- the USB side: one frame in; every message out kept (the replies, and the mirror's own) */
 static uint8_t lk_in[1024];
@@ -217,7 +246,10 @@ int main(void)
         a[0] = 5, a[1] = 64 - 4, send(ED_KNOB, a, 2);
         link_ms(400);
         snprintf(note, sizeof note, "%s %s -> %s", ph_label[5], before, ph_val[5]);
-        result("SEANCE: KNOB 6 (below the ring) turned from the phone", !ph_used[5] || strcmp(before, ph_val[5]) != 0, note);
+        if (NKNOBS > 5u)
+            result("SEANCE: KNOB 6 (below the ring) turned from the phone", !ph_used[5] || strcmp(before, ph_val[5]) != 0, note);
+        else
+            result("SEANCE: KNOB 6 on four knobs: nothing (the page has none)", !ph_used[5] && !strcmp(before, ph_val[5]), note);
     }
 
     /* the slow link, as the SMK's: a still page exact; pages that animate nearly so; a knob's change fast */
@@ -238,7 +270,7 @@ int main(void)
     snprintf(note, sizeof note, "%u pixels older than 300 ms (%u differ from this instant)", d, screen_diff());
     result("SEANCE: slow link, HOME: under 5 % of it older than 300 ms", d < 2880u, note);
     for (i = 0; i < 3u; i++) {
-        tap(i ? SMK_BTN_RIGHT : 13u);                    /* (EDIT, then its next pages) */
+        if (i) NAV_NEXT(); else NAV_EDIT();             /* (EDIT, then its next pages) */
         b0 = ph_bytes, t0 = fm1_ms;
         link_ms(1500);
         d = stale(400);
@@ -277,9 +309,10 @@ int main(void)
         for (i = 0; i < 10u; i++) { a[0] = 0, a[1] = 64 + 2, send(ED_KNOB, a, 2); link_ms(120); }
         for (i = 0; i < 6u; i++) { a[0] = 2, a[1] = 64 - 3, send(ED_KNOB, a, 2); link_ms(120); }
         link_ms(1000);
-        tap(SMK_BTN_RIGHT), link_ms(1500);               /* (HOME: the next preset) */
+        NAV_NEXT(), link_ms(1500);                       /* (HOME: the next preset) */
         for (i = 0; i < 4u; i++) {
-            tap(i ? SMK_BTN_RIGHT : 13u), link_ms(1600);  /* (EDIT, then its pages) */
+            if (i) NAV_NEXT(); else NAV_EDIT();
+            link_ms(1600);                               /* (EDIT, then its pages) */
             for (d = 0; d < 6u; d++) { a[0] = (uint8_t)(d % 4u), a[1] = 64 + (d & 1u ? -2 : 3), send(ED_KNOB, a, 2); link_ms(150); }
         }
         go_home(), link_ms(1500);

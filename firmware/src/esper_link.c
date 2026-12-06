@@ -327,7 +327,11 @@ static void ed_knob(uint32_t k, int32_t s)              /* KNOB k turned s click
     if (k < 4u)
         e = panel.enc[EN_K1 + k], dir = panel.dir[EN_K1 + k];
     else
+#if BOARD_SMK37
         e = esper_lo_enc(k - 4u, &dir);
+#else
+        return;                                          /* (the FM-1: four knobs a page) */
+#endif
     ESPER_ENC_ADD(e, s * dir);
 }
 

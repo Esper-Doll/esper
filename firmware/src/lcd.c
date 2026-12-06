@@ -12,7 +12,7 @@
 #endif
 
 /* ESPER LINK: the screen mirrored to a phone (esper_link.c mir_rect): every fill and blit, as it is sent here */
-#if FELUCCA_OTA && BOARD_SMK37
+#if FELUCCA_OTA && (BOARD_SMK37 || ESPER)              /* (ESPER: the link is there, esper_link.c) */
 static void mir_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px, uint16_t c);
 #define LCD_MIRROR(x, y, w, h, px, c) mir_rect(x, y, w, h, px, c)
 #else

@@ -44,5 +44,17 @@ if [ -f tests/esper_fm1_test.c ] && grep -q esperfm1 tools/build.py; then
         echo "the FM-1 bench did not compile"; bad=$((bad + 1))
     fi
 fi
+if [ -f tests/seance_test.c ] && [ -f tests/esper_fm1_test.c ] && grep -q esperfm1 tools/build.py; then
+    echo "== SEANCE on the FM-1 (tests/seance_test.c, ESPER=1)"
+    BOARD=esperfm1 python3 tools/build.py --gen-only >/dev/null || exit 99
+    if $CC $ESPER_DEFS -Ibuild/gen -Ifirmware/src -Ifirmware/hal -o build/host/seance_fm1 tests/seance_test.c -lm; then
+        build/host/seance_fm1 > build/host/seance_fm1.log 2>&1
+        grep -E "^FAIL" build/host/seance_fm1.log
+        tail -1 build/host/seance_fm1.log
+        grep -q "all passed" build/host/seance_fm1.log || bad=$((bad + 1))
+    else
+        echo "the FM-1 SEANCE test did not compile"; bad=$((bad + 1))
+    fi
+fi
 [ $bad -eq 0 ] && echo "== all benches passed" || echo "== $bad bench(es) failed"
 exit $bad
