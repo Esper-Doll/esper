@@ -1,0 +1,663 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// ESPER companion: the page. The Toiler at home and the goddess's altar (ALTAR), the rites that tend them (RITES), the
+// keyboard's screen and the pad over it (SÉANCE), the keyboard's link, backups, colour and her keeping (KEEP). Her state: soul.js; her words: voice.js
+// and lines.json; her house: toiler.js; what the phone keeps: library.js.
+import { connect, EsperLink, CAP, readBackup } from "./esperlink.js";
+import { library, soulStore } from "./library.js";
+import { MockEsper } from "./mockdevice.js";
+import { THEMES, applyTheme, shades } from "./themes.js";
+import { loadClips, HousePlayer, Altar, ACTS, ROOMS, actName } from "./toiler.js";
+import * as S from "./soul.js";
+import { loadLines, say } from "./voice.js";
+import { XYPad, targetOf } from "./pad.js";
+import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
+
+export const APP_VERSION = "0.3.0";
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const DEMO = params.has("demo");
+const plain = (e) => (e && e.message) || String(e);
+const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+// the clock: real time, or moved on in the workshop (kept on this phone only)
+let offset = Number(localStorage.getItem("esper.offset") || 0);
+const now = () => Date.now() + offset;
+
+let soul = null, lines = null, link = null, busy = false, player = null, altar = null, saveTimer = 0, lastSpoke = 0;
+const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => soulStore.save(soul).catch((e) => toast("She could not be kept: " + plain(e))), 300); };
+
+function toast(text, btn, f) {
+  $("toastText").textContent = text;
+  $("toastBtn").hidden = !btn;
+  if (btn) { $("toastBtn").textContent = btn; $("toastBtn").onclick = () => { $("toast").hidden = true; f(); }; }
+  $("toast").hidden = false;
+  clearTimeout(toast.t);
+  if (!btn) toast.t = setTimeout(() => { $("toast").hidden = true; }, 3500);
+}
+function status(el, text, kind = "") { el.textContent = text; el.className = "status" + (kind ? " " + kind : ""); }
+
+/* ---------------------------------------------------------------- views */
+function show(view) {
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
+  for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== `v-${view}`;
+  if (soul) renderSeance();
+  if (view === "rites") renderRites();
+  history.replaceState(null, "", `#${view}`);
+  scrollTo(0, 0);
+}
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.view);
+
+/* ---------------------------------------------------------------- theme */
+let colors = null;
+function theme(i) {
+  const t = applyTheme(i), s = shades(t), css = (c) => `rgb(${c.join(" ")})`;
+  colors = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, css(v)]));
+  if (player) player.theme(t);
+  if (altar) altar.theme(t);
+  pad.colors = colors; pad.draw();
+  if (soul) renderSeance();
+  for (const b of $("swatches").children) b.setAttribute("aria-pressed", String(Number(b.dataset.i) === i));
+}
+THEMES.forEach((t, i) => {
+  const b = document.createElement("button"), css = (c) => `rgb(${c.join(" ")})`;
+  b.dataset.i = i;
+  b.style.cssText = `background:${css(t.bg)};color:${css(t.text)};border-color:${css(t.frame)}`;
+  const sw = document.createElement("span");
+  for (const c of [t.frame, ...t.tc]) { const x = document.createElement("i"); x.style.background = css(c); sw.append(x); }
+  b.append(sw, t.name);
+  b.onclick = () => { soul.settings.theme = i; save(); theme(i); };
+  $("swatches").append(b);
+});
+
+/* ---------------------------------------------------------------- her words */
+function speak(moment, fill = {}) {
+  if (!soul || !lines) return;
+  const t = now();
+  let line = say(lines, soul, t, "toiler", moment, { ...fill, ...placeFill() });
+  if (!line) return;
+  if (soul.settings.silence) line = ["…", "✶", "†", "‥ ✶ ‥"][Math.floor(Math.random() * 4)];
+  $("toilerLine").textContent = line;
+  lastSpoke = Date.now();
+  save();
+}
+function oracle(moment, fill = {}) {
+  const line = lines && say(lines, soul, now(), "goddess", moment, fill);
+  if (line) $("oracle").textContent = line;
+  save();
+}
+function placeFill() {
+  const p = player?.now;
+  return p ? { room: ROOMS[p.room], doing: actName(p.room, p.act) } : {};
+}
+
+/* ---------------------------------------------------------------- her house and the altar */
+// her scene and its caption, always together
+function playAt(room, act) {
+  player.play(room, act);
+  $("caption").textContent = `She's in the ${ROOMS[room]}, ${actName(room, act)}.`;
+}
+function nextClip() {
+  const t = now(), want = S.place(soul, t);
+  let room, act;
+  if (want) [room, act] = want;
+  else {                                            // anything, by the firmware's own weights, not what she just did
+    const all = [];
+    ACTS.forEach((acts, r) => acts.forEach(([, w], a) => { if (!(player?.now && player.now.room === r && player.now.act === a)) for (let k = 0; k < w; k++) all.push([r, a]); }));
+    [room, act] = all[Math.floor(Math.random() * all.length)];
+  }
+  playAt(room, act);
+  const chat = soul.settings.chat, m = S.mood(soul, t);
+  if (Date.now() - lastSpoke < 45e3) return;         // (what she just said stays up a while)
+  if ((chat === "talkative" && Math.random() < 0.5) || (chat === "present" && Math.random() < 0.2)) idleLine(m);
+}
+function idleLine(m = S.mood(soul, now())) {
+  const need = S.neediest(soul);
+  if (m === "radiant") return speak("idle_radiant");
+  if (m === "distant") return speak("idle_distant");
+  if (m === "dormant" || m === "away") return speak("dormant");
+  if (soul.needs[need] < 35 && Math.random() < 0.6) return speak(`need_${need}`);
+  speak("idle_present");
+}
+
+const MOOD_WORDS = { radiant: "she glows", present: "she is near", distant: "she is distant", dormant: "she sleeps", away: "away · she sleeps" };
+function renderAltar() {
+  const t = now();
+  S.advance(soul, t);
+  const m = S.mood(soul, t);
+  altar.set(soul.favour, m === "dormant" || m === "away");
+  $("moodWord").textContent = MOOD_WORDS[m];
+  const box = $("needs");
+  box.textContent = "";
+  for (const k of S.NEEDS) {
+    const name = document.createElement("span"); name.textContent = k;
+    const bar = document.createElement("div"); bar.className = "bar" + (soul.needs[k] < 25 ? " low" : "");
+    bar.setAttribute("role", "meter"); bar.setAttribute("aria-label", k); bar.setAttribute("aria-valuenow", Math.round(soul.needs[k]));
+    for (let i = 0; i < 10; i++) { const x = document.createElement("i"); if (soul.needs[k] > i * 10 + 2) x.className = "on"; bar.append(x); }
+    box.append(name, bar);
+  }
+  const th = S.tomorrowsThing(soul, t);
+  $("tomorrow").hidden = !th;
+  if (th) $("tomorrow").textContent = `You said you'd do: ${th}`;
+  save();
+}
+
+// the first look of the day: a morning line and the goddess's oracle (from the owner's own glosses when there are)
+function greet(woke) {
+  const t = now(), hour = new Date(t).getHours(), today = new Date(t).toDateString();
+  const m = S.mood(soul, t);
+  if (woke) { speak("woke"); oracle("absence"); return; }
+  if (m === "distant" || m === "dormant") { idleLine(m); oracle("absence"); return; }
+  if (hour >= 1 && hour < 5) { speak("late"); oracle("late"); return; }
+  if (soul.lastGreet !== today) {
+    soul.lastGreet = today;
+    if (hour < 12) speak("morning", { thing: S.tomorrowsThing(soul, t) }); else speak("hello");
+    const g = soul.glosses[Math.floor(Math.random() * soul.glosses.length)];
+    const sentence = g && g.text.split(/(?<=[.!?])\s+/).find((x) => x.length > 12 && x.length < 90);
+    if (sentence && m !== "dormant") $("oracle").textContent = sentence.replace(/^\w/, (c) => c.toUpperCase());
+    else oracle("oracle");
+    return;
+  }
+  idleLine(m);
+  if (m === "radiant") oracle("radiant");
+}
+
+/* ---------------------------------------------------------------- the Reading */
+const MINS = [15, 25, 45, 60];
+let readingTimer = 0;
+function renderReading() {
+  const r = soul.reading;
+  $("readingIdle").hidden = !!r; $("readingOn").hidden = !r;
+  clearInterval(readingTimer);
+  if (!r) return;
+  const tick = () => {
+    const left = S.readingLeft(soul, now());
+    if (left <= 0) return finishReading(true);
+    const m = Math.floor(left / 60e3), s = Math.floor(left / 1000) % 60;
+    $("readingClock").textContent = `${m}:${String(s).padStart(2, "0")}`;
+    $("readingNote").textContent = `until ${new Date(r.start + r.mins * 60e3 - offset).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+  };
+  tick();
+  readingTimer = setInterval(tick, 1000);
+}
+for (const n of MINS) {
+  const b = document.createElement("button");
+  b.textContent = `${n} min`; b.dataset.n = n;
+  b.onclick = () => { soul.settings.reading = n; save(); paintMins(); };
+  $("readingMins").append(b);
+}
+const paintMins = () => { for (const b of $("readingMins").children) b.setAttribute("aria-pressed", String(Number(b.dataset.n) === soul.settings.reading)); };
+$("readingStart").onclick = () => {
+  S.startReading(soul, now(), soul.settings.reading);
+  save(); renderReading(); nextClip();
+  speak("reading_start", { mins: soul.settings.reading });
+};
+$("readingStop").onclick = () => finishReading(false);
+function finishReading(full) {
+  clearInterval(readingTimer);
+  const r = S.endReading(soul, now());
+  if (!r) return;
+  save(); renderReading(); renderAltar(); nextClip();
+  if (r.counted) speak("reading_end", { mins: r.done }); else speak("reading_short");
+  if (r.woke) speak("woke");
+  if (full) notify("The Reading is over", `${r.done} minutes. she noticed.`);
+  toast(r.counted ? `A Reading of ${r.done} min, kept.` : "Under five minutes: not counted.");
+}
+
+/* ---------------------------------------------------------------- the Offering: whatever is played, while linked */
+// every note the keyboard sends while it is connected is heard; 30 s of quiet after them ends the offering
+let offer = null, offerEars = null;
+function hear(on) {
+  if (offerEars) { offerEars(); offerEars = null; }
+  if (!on) { endOffer(); return; }
+  offerEars = link.listen(([st, n, v]) => {
+    if ((st & 0xf0) !== 0x90 || !v) return;
+    if (!offer) offer = { start: now(), notes: 0, hist: new Array(12).fill(0), last: now() };
+    offer.notes++; offer.hist[n % 12]++; offer.last = now();
+    listeningLine();
+  });
+  listeningLine();
+}
+setInterval(() => { if (offer && now() - offer.last > 30e3) endOffer(); }, 2000);
+let heardLast = "";
+function listeningLine() {
+  let t = "";
+  if (offer) { const k = S.guessKey(offer.hist); t = `she's listening · ${offer.notes} note${offer.notes === 1 ? "" : "s"}${k ? ` · ${k}` : ""}`; }
+  else if (link) t = heardLast || "she's listening";
+  $("listening").textContent = t;
+  $("offerDemo").hidden = !(DEMO && link);
+}
+$("offerDemo").onclick = () => { const base = 62, sc = [0, 2, 3, 5, 7, 8, 10, 12]; link.t.play(Array.from({ length: 16 }, (_, i) => base + sc[(i * 3) % 8] - (i % 5 === 4 ? 12 : 0))); };
+function endOffer() {
+  if (!offer) return;
+  const secs = Math.round((offer.last - offer.start) / 1000), key = S.guessKey(offer.hist);
+  const r = S.offering(soul, now(), { notes: offer.notes, secs, key });
+  offer = null; save(); renderAltar();
+  heardLast = r.counted ? `she heard it${key ? ` · ${key}` : ""}` : "";
+  listeningLine();
+  if (r.counted) speak("offering_after", { key: key || "some key" });
+  if (r.woke) speak("woke");
+  nextClip();
+}
+
+/* ---------------------------------------------------------------- the Gloss and the Catechism */
+$("gSave").onclick = () => {
+  const title = $("gTitle").value, text = $("gText").value;
+  if (!title.trim() || text.trim().length < 3) return status($("gStatus"), "A title and a few words, at least.", "err");
+  const { g, woke } = S.addGloss(soul, now(), { title, author: $("gAuthor").value, text, offered: $("gOffer").checked });
+  save();
+  $("gText").value = ""; $("gOffer").checked = false;
+  status($("gStatus"), g.offered ? "Given, and laid on the altar." : "Given. It stays yours.", "good");
+  speak(g.offered ? "gloss_offered" : "gloss_good");
+  if (woke) speak("woke");
+  playAt(g.offered ? 0 : 2, 1);
+  renderRites(); renderAltar();
+};
+let asking = null;
+function renderCatechism() {
+  const g = S.glossDue(soul, now());
+  $("catAsk").hidden = !g; $("catNone").hidden = !!g;
+  if (!g) {
+    const next = soul.glosses.map((x) => x.due).sort((a, b) => a - b)[0];
+    $("catNoneText").textContent = !soul.glosses.length ? "Nothing to recall yet. Write a gloss first."
+      : `Nothing due. She'll ask again ${new Date(next - offset).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}.`;
+    asking = null;
+    return;
+  }
+  if (asking === g.id) return;
+  asking = g.id;
+  $("catLine").textContent = say(lines, soul, now(), "toiler", "catechism_ask", { title: g.title, author: g.author || "they" }) || `${g.title}. remind me`;
+  $("catAnswer").value = ""; $("catShown").hidden = true; $("catReveal").hidden = false;
+}
+$("catReveal").onclick = () => {
+  const g = soul.glosses.find((x) => x.id === asking);
+  if (!g) return;
+  $("catGloss").textContent = g.text; $("catShown").hidden = false; $("catReveal").hidden = true;
+};
+for (const [id, how] of [["catYes", "yes"], ["catKinda", "kinda"], ["catNo", "no"]])
+  $(id).onclick = () => {
+    const r = S.answerCatechism(soul, now(), asking, how);
+    if (!r) return;
+    save(); asking = null;
+    speak(`catechism_${how}`);
+    if (r.woke) speak("woke");
+    renderRites(); renderAltar();
+  };
+
+function renderGlosses() {
+  const ul = $("glossList"); ul.textContent = "";
+  $("glossEmpty").hidden = soul.glosses.length > 0;
+  for (const g of soul.glosses.slice(0, 60)) {
+    const li = document.createElement("li");
+    const nm = document.createElement("div"); nm.className = "name"; nm.textContent = g.title + (g.author ? ` — ${g.author}` : "");
+    const meta = document.createElement("div"); meta.className = "meta";
+    meta.textContent = `${when(g.created - offset)}${g.offered ? " · on the altar" : ""}`;
+    const tx = document.createElement("p"); tx.className = "gloss-text small"; tx.textContent = g.text;
+    const row = document.createElement("div"); row.className = "row";
+    const b1 = document.createElement("button"); b1.className = "ghost"; b1.textContent = g.offered ? "Take back" : "Offer";
+    b1.onclick = () => { g.offered = !g.offered; save(); renderGlosses(); };
+    const b2 = document.createElement("button"); b2.className = "danger"; b2.textContent = "Delete";
+    b2.onclick = () => { if (confirm(`Delete the gloss on "${g.title}"? This cannot be undone.`)) { soul.glosses = soul.glosses.filter((x) => x !== g); save(); renderRites(); } };
+    row.append(b1, b2);
+    li.append(nm, meta, tx, row);
+    ul.append(li);
+  }
+}
+$("glossExport").onclick = () => {
+  const by = new Map();
+  for (const g of [...soul.glosses].reverse()) { const k = g.title + (g.author ? ` (${g.author})` : ""); if (!by.has(k)) by.set(k, []); by.get(k).push(g); }
+  let md = `# Glosses\n\nSaved ${new Date().toLocaleString()} from ESPER.\n`;
+  for (const [k, gs] of by) {
+    md += `\n## ${k}\n`;
+    for (const g of gs) md += `\n*${new Date(g.created - offset).toLocaleDateString()}*${g.offered ? " · offered" : ""}\n\n${g.text}\n`;
+  }
+  download(new Blob([md], { type: "text/markdown" }), `glosses-${new Date().toISOString().slice(0, 10)}.md`);
+};
+
+/* ---------------------------------------------------------------- Vespers */
+$("vSave").onclick = () => {
+  if (!$("vDone").value.trim() && !$("vTomorrow").value.trim()) return toast("Say something about the day, even one word.");
+  const r = S.vespers(soul, now(), { done: $("vDone").value, tomorrow: $("vTomorrow").value });
+  $("vDone").value = ""; $("vTomorrow").value = "";
+  save(); speak("vespers"); if (r.woke) speak("woke");
+  renderAltar(); playAt(4, 0);
+  toast("The day is closed.");
+};
+function renderRites() { if (!soul) return; paintMins(); renderReading(); renderCatechism(); renderGlosses(); }
+
+/* ---------------------------------------------------------------- alerts */
+async function notify(title, body) {
+  if (!("Notification" in window) || Notification.permission !== "granted" || document.visibilityState === "visible") return;
+  try { const reg = await navigator.serviceWorker?.ready; reg ? reg.showNotification(title, { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "esper" }) : new Notification(title, { body }); }
+  catch { /* (no alerts here) */ }
+}
+$("notifyBtn").onclick = async () => {
+  if (!("Notification" in window)) return status($("notifyStatus"), "This browser has no alerts.", "err");
+  const p = await Notification.requestPermission();
+  status($("notifyStatus"), p === "granted" ? "Alerts on. For now she sends one when a Reading ends; reminders while the app is closed come later." : "Alerts not allowed.", p === "granted" ? "good" : "err");
+};
+
+/* ---------------------------------------------------------------- her settings */
+for (const c of ["whisper", "present", "talkative"]) {
+  const b = document.createElement("button"); b.textContent = c; b.dataset.c = c;
+  b.onclick = () => { soul.settings.chat = c; save(); paintChat(); };
+  $("chat").append(b);
+}
+const paintChat = () => { for (const b of $("chat").children) b.setAttribute("aria-pressed", String(b.dataset.c === soul.settings.chat)); };
+$("silence").onchange = () => { soul.settings.silence = $("silence").checked; save(); };
+$("away").onchange = () => {
+  S.advance(soul, now());
+  soul.away = $("away").checked;
+  if (!soul.away) soul.lastRite = now();          // (back from away: the absence is not held against anyone)
+  save(); renderAltar(); nextClip();
+};
+$("soulSave").onclick = () => download(new Blob([JSON.stringify(soul)], { type: "application/json" }), `esper-her-${new Date().toISOString().slice(0, 10)}.json`);
+$("soulIn").onchange = async () => {
+  const f = $("soulIn").files[0]; $("soulIn").value = "";
+  if (!f) return;
+  try {
+    const s = JSON.parse(await f.text());
+    if (!s || !s.needs || !s.settings) throw new Error("not one of hers");
+    if (!confirm("Bring her back from this file? Her state on this phone is replaced.")) return;
+    soul = S.migrate(s, now()); save(); boot2(false);
+    status($("soulStatus"), "She's back.", "good");
+  } catch (e) { status($("soulStatus"), "That file is not her: " + plain(e), "err"); }
+};
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ---------------------------------------------------------------- the SÉANCE */
+// the keyboard's screen (link v2: MIRROR / ROWS), the page's eight knobs (PAGE), two of them on the pad (KNOB). An
+// older ESPER (link 1): no screen; the pad's knobs are CCs (pad.js TARGETS). Each page remembers which knob is X, Y.
+const screen = new Screen(), scx = $("screen").getContext("2d");
+const CC_KNOBS = [21, 22, 23, 24, 74, 91, 94, 92].map((cc) => targetOf(cc));
+let page = null, chosen = -1, mirrorOn = false, keepAlive = 0, sxOff = null, ccVals = new Array(8).fill(64);
+const fx = new Follower((k, s) => link && link.knob(k, s)), fy = new Follower((k, s) => link && link.knob(k, s));
+const mirrored = () => !!(link && link.can(CAP.MIRROR));
+const sv = () => (soul.settings.seance ||= { touch: false, pages: {} });
+function axes() {                                       // {x, y}: knob numbers (-1 none) for this page
+  const key = page ? page.title : "", ps = sv().pages;
+  if (!ps[key]) {
+    const used = page ? page.knobs.map((q, k) => (q.used ? k : -1)).filter((k) => k >= 0) : [];
+    ps[key] = { x: used[0] ?? -1, y: used[1] ?? -1 };
+  }
+  return ps[key];
+}
+const knobRatio = (k) => (k < 0 || !page ? -1 : page.knobs[k].ratio);
+function padToKnobs() {                                 // (the pad's point where its knobs are: nothing sent)
+  const a = axes(), r = (k, d) => { const v = mirrored() ? knobRatio(k) : (k < 0 ? -1 : ccVals[k] / 127 * 1000); return v < 0 ? d : Math.round(v / 1000 * 127); };
+  pad.place(r(a.x, pad.x), r(a.y, pad.y));
+}
+const pad = new XYPad($("pad"), (x, y) => {
+  const a = axes();
+  if (!link) return;
+  if (mirrored()) {
+    if (a.x >= 0) fx.aim(a.x, x, knobRatio(a.x));
+    if (a.y >= 0) fy.aim(a.y, y, knobRatio(a.y));
+  } else {
+    for (const [k, v] of [[a.x, x], [a.y, y]]) if (k >= 0) {
+      const t = CC_KNOBS[k]; ccVals[k] = v; link.cc(0, t.cc, v);
+      page.knobs[k].val = String(v); page.knobs[k].ratio = Math.round(v / 127 * 1000);
+    }
+    renderKeys();
+  }
+});
+pad.clear = true;
+for (let k = 0; k < 8; k++) {
+  const b = document.createElement("button");
+  b.dataset.k = k;
+  b.innerHTML = '<span class="kl"></span><span class="kv"></span><span class="kb"><i></i></span><span class="ka"></span>';
+  b.onclick = () => { chosen = chosen === k ? -1 : k; renderKeys(); };
+  $("keys").append(b);
+}
+function assign(axis) {
+  if (chosen < 0 || !page) return;                      // (the page changed under the finger: nothing chosen now)
+  const a = axes();
+  if (axis === "x" || axis === "y") {
+    const other = axis === "x" ? "y" : "x";
+    if (a[other] === chosen) a[other] = a[axis];       // (the knob already on the other axis: they swap)
+    a[axis] = chosen;
+  } else { if (a.x === chosen) a.x = -1; if (a.y === chosen) a.y = -1; }
+  chosen = -1; save(); padToKnobs(); renderKeys();
+}
+$("toX").onclick = () => assign("x"); $("toY").onclick = () => assign("y"); $("toNone").onclick = () => assign(null);
+function renderKeys() {
+  const a = page ? axes() : { x: -1, y: -1 };
+  [...$("keys").children].forEach((b, k) => {
+    const q = page ? page.knobs[k] : { used: false, label: "", val: "", ratio: -1 };
+    b.disabled = !q.used;
+    b.querySelector(".kl").textContent = q.used ? q.label : `K${k + 1}`;
+    b.querySelector(".kv").textContent = q.used ? q.val : "·";
+    b.querySelector(".kb i").style.width = q.used && q.ratio >= 0 ? `${q.ratio / 10}%` : "0";
+    b.querySelector(".ka").textContent = k === a.x ? (k === a.y ? "XY" : "X") : k === a.y ? "Y" : "";
+    b.setAttribute("aria-pressed", String(k === chosen));
+    b.setAttribute("aria-label", q.used ? `knob ${k + 1}: ${q.label} ${q.val}` : `knob ${k + 1}: not used`);
+  });
+  $("assign").hidden = chosen < 0 || !page || !page.knobs[chosen]?.used;
+  if (!$("assign").hidden) $("assignName").textContent = `${page.knobs[chosen].label} onto`;
+  const nm = (k) => (k >= 0 && page?.knobs[k]?.used ? page.knobs[k].label : "");
+  $("axXName").textContent = nm(a.x) ? `X · ${nm(a.x)}` : ""; $("axYName").textContent = nm(a.y) ? `Y · ${nm(a.y)}` : "";
+  $("axXName").hidden = !sv().touch || !nm(a.x); $("axYName").hidden = !sv().touch || !nm(a.y);
+}
+function renderSeance() {
+  if (!soul) return;
+  const touch = sv().touch, m = mirrored();
+  $("sWatch").setAttribute("aria-pressed", String(!touch)); $("sTouch").setAttribute("aria-pressed", String(touch));
+  $("glass").classList.toggle("touch", touch);
+  $("pad").hidden = !touch || !link;
+  if (!link) page = null;
+  else if (!m && (!page || page.title !== "CC"))
+    page = { title: "CC", track: 0, knobs: CC_KNOBS.map((t, k) => ({ used: true, label: t.name, val: String(ccVals[k]), ratio: Math.round(ccVals[k] / 127 * 1000) })) };
+  $("sTitle").textContent = page ? (page.title === "CC" ? "Séance · CC" : page.title) : "Séance";
+  $("sVeil").hidden = !!link && (m || touch);       // (link 1, touching: the pad over the dark)
+  $("sConnect").hidden = !!link;
+  $("sVeilText").textContent = !link ? "she's not here yet. connect the keyboard." : !m
+    ? "this firmware can't show its screen. the pad still turns things (MIDI CC, track 1)." : "";
+  if (touch) { pad.colors = colors; padToKnobs(); }
+  renderKeys(); listeningLine();
+  mirrorWanted();
+}
+$("sWatch").onclick = () => { sv().touch = false; chosen = -1; save(); renderSeance(); };
+$("sTouch").onclick = () => { sv().touch = true; save(); renderSeance(); };
+$("sConnect").onclick = () => $("connectBtn").click();
+// the mirror runs while the page is up and the phone awake; MIRROR 1 every 2 s keeps it going (it stops after 6 s)
+function mirrorWanted() {
+  const want = mirrored() && !$("v-seance").hidden && document.visibilityState === "visible";
+  if (want === mirrorOn) return;
+  mirrorOn = want;
+  clearInterval(keepAlive);
+  if (want) {
+    screen.reset();
+    link.mirror(1); keepAlive = setInterval(() => link && link.mirror(1), 2000);
+    link.askPage();
+    requestAnimationFrame(paintScreen);
+  } else if (link) link.mirror(0);
+}
+function paintScreen() {
+  if (!mirrorOn) return;
+  if (screen.dirty) { screen.dirty = false; scx.putImageData(screen.img, 0, 0); }
+  requestAnimationFrame(paintScreen);
+}
+function onFrame(cmd, a) {
+  if (cmd === LINK.ROWS) { if (mirrorOn) screen.rows(a); return; }
+  if (cmd !== LINK.PAGE) return;
+  const was = page?.title;
+  page = parsePage(a);
+  if (page.title !== was) { chosen = -1; $("sTitle").textContent = page.title; }
+  const ax = axes();
+  if (ax.x >= 0) fx.heard(ax.x, page.knobs[ax.x].ratio);
+  if (ax.y >= 0) fy.heard(ax.y, page.knobs[ax.y].ratio);
+  if (!pad.down && sv().touch) padToKnobs();
+  renderKeys();
+}
+document.addEventListener("visibilitychange", () => { if (soul) mirrorWanted(); });
+
+/* ---------------------------------------------------------------- the keyboard */
+function linkUI() {
+  $("linkTag").textContent = link ? "LINKED" : "ALONE";
+  $("linkTag").classList.toggle("on", !!link);
+  $("backupBtn").disabled = busy || !link || !link.can(CAP.BACKUP);
+  document.querySelectorAll("#lib button").forEach((x) => { x.disabled = busy || (x.dataset.needs === "link" && !link); });
+  $("connectBtn").disabled = busy;
+  if (soul) { renderSeance(); listeningLine(); }
+}
+function setBusy(b) { busy = b; linkUI(); }
+$("demoTag").hidden = !DEMO;
+if (DEMO) $("connectLead").textContent = "Demo mode: a simulated ESPER keyboard, nothing is sent anywhere.";
+$("connectBtn").onclick = async () => {
+  if (busy) return;
+  setBusy(true); status($("connectStatus"), "Looking for the keyboard…");
+  try {
+    if (link) link.close();
+    if (sxOff) { sxOff(); sxOff = null; }
+    mirrorOn = false; clearInterval(keepAlive); page = null; hear(false);
+    link = DEMO ? new EsperLink(new MockEsper({ latency: 2, recording: loadRecording() }), "simulated SMK-37 Pro") : await connect();
+    const d = await link.info();
+    sxOff = link.onSysex(onFrame); hear(true);
+    $("device").hidden = false;
+    $("device").textContent = `${link.name || "keyboard"} · ESPER ${d.esper} (Felucca ${d.felucca}) · link ${d.link || "none"}`;
+    $("connectBtn").textContent = "Reconnect";
+    status($("connectStatus"), "Connected. The shrine is awake.", "good");
+    speak("connected");
+  } catch (e) {
+    link = null; $("device").hidden = true; page = null;
+    status($("connectStatus"), plain(e), "err");
+  }
+  setBusy(false);
+};
+$("backupBtn").onclick = async () => {
+  if (busy || !link) return;
+  setBusy(true); $("backupProg").hidden = false; $("backupProg").value = 0;
+  status($("backupStatus"), "Reading the keyboard… keep it connected.");
+  try {
+    const file = await link.backup((done, total) => { $("backupProg").value = total ? done / total : 1; });
+    const d = new Date();
+    await library.add(`Backup ${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`, file);
+    status($("backupStatus"), "Backed up and kept on this phone.", "good");
+    await refreshLib();
+  } catch (e) { status($("backupStatus"), plain(e), "err"); }
+  $("backupProg").hidden = true;
+  setBusy(false);
+};
+async function restore(entry) {
+  if (!link) return status($("libStatus"), "Connect the keyboard first.", "err");
+  if (!confirm(`Restore "${entry.name}"?\n\nThis replaces the keyboard's four project slots, their wheels, your presets, its settings and the music now. Stop playback first and keep it connected.`)) return;
+  setBusy(true); $("restoreProg").hidden = false; $("restoreProg").value = 0;
+  status($("libStatus"), "Restoring… keep the keyboard connected.");
+  try {
+    await link.restore(entry.file, (done, total) => { $("restoreProg").value = total ? done / total : 1; });
+    status($("libStatus"), `Restored "${entry.name}".`, "good");
+  } catch (e) { status($("libStatus"), plain(e) + " (A part may have been written: restore again to be sure.)", "err"); }
+  $("restoreProg").hidden = true;
+  setBusy(false);
+}
+async function refreshLib() {
+  let items = [];
+  try { items = await library.list(); } catch (e) { status($("libStatus"), "This browser cannot keep backups: " + plain(e), "err"); }
+  const ul = $("lib"); ul.textContent = "";
+  $("libEmpty").hidden = items.length > 0;
+  for (const e of items) {
+    const li = document.createElement("li");
+    const nm = document.createElement("div"); nm.className = "name"; nm.textContent = e.name;
+    const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = `${when(e.created)} · ${e.firmware || "unknown firmware"}`;
+    const row = document.createElement("div"); row.className = "row";
+    const mk = (label, cls, f, needs) => { const b = document.createElement("button"); b.textContent = label; b.className = cls; if (needs) b.dataset.needs = needs; b.onclick = f; return b; };
+    row.append(
+      mk("Restore", "", () => restore(e), "link"),
+      mk("Save", "ghost", () => download(new Blob([JSON.stringify(e.file)], { type: "application/json" }), `${e.name.replace(/[^\w .-]+/g, "_")}.esper.json`)),
+      mk("Rename", "ghost", async () => { const n = prompt("Name", e.name); if (n && n.trim()) { await library.rename(e.id, n.trim()); refreshLib(); } }),
+      mk("Delete", "danger", async () => { if (confirm(`Delete "${e.name}" from this phone? This cannot be undone.`)) { await library.remove(e.id); refreshLib(); } }),
+    );
+    li.append(nm, meta, row);
+    ul.append(li);
+  }
+  linkUI();
+}
+$("fileIn").onchange = async () => {
+  const f = $("fileIn").files[0]; $("fileIn").value = "";
+  if (!f) return;
+  try {
+    const file = JSON.parse(await f.text());
+    readBackup(file);                                    // (every byte checked before it is kept)
+    await library.add(f.name.replace(/\.esper\.json$|\.json$/i, ""), file);
+    status($("libStatus"), `Added "${f.name}".`, "good");
+    refreshLib();
+  } catch (e) { status($("libStatus"), "Not a usable backup: " + plain(e), "err"); }
+};
+
+/* ---------------------------------------------------------------- the workshop (?workshop, or the title tapped seven times) */
+let taps = 0;
+$("title").onclick = () => { if (++taps >= 7) { taps = 0; openWorkshop(); } };
+function openWorkshop() {
+  $("workshop").hidden = false;
+  if (!$("wsMoment").children.length) {
+    for (const who of ["toiler", "goddess"]) for (const k of Object.keys(lines?.[who] || {})) { const o = document.createElement("option"); o.value = `${who}.${k}`; o.textContent = `${who} · ${k}`; $("wsMoment").append(o); }
+    ACTS.forEach((acts, r) => acts.forEach(([n], a) => { const o = document.createElement("option"); o.value = `${r}:${a}`; o.textContent = `${ROOMS[r]} · ${n}`; $("wsClip").append(o); }));
+  }
+  wsClock();
+}
+const wsClock = () => { $("wsClock").textContent = `Her clock: ${new Date(now()).toLocaleString()}${offset ? ` (${(offset / 864e5).toFixed(2)} days ahead)` : " (real time)"} · ${S.mood(soul, now())}`; };
+const shift = (ms) => { offset = ms === null ? 0 : offset + ms; localStorage.setItem("esper.offset", String(offset)); renderAltar(); nextClip(); renderRites(); wsClock(); };
+$("ws1h").onclick = () => shift(3600e3); $("ws1d").onclick = () => shift(864e5); $("ws3d").onclick = () => shift(3 * 864e5); $("ws6d").onclick = () => shift(6 * 864e5); $("wsNow").onclick = () => shift(null);
+$("wsSay").onclick = () => { const [who, k] = $("wsMoment").value.split("."); if (who === "goddess") oracle(k); else { soul.said = {}; speak(k, { title: "Ways of Seeing", author: "Berger", key: "d minor", mins: 25, thing: "chapter 3" }); } show("altar"); };
+$("wsPlay").onclick = () => { const [r, a] = $("wsClip").value.split(":").map(Number); playAt(r, a); show("altar"); };
+$("wsFill").onclick = () => { for (const k of S.NEEDS) soul.needs[k] = 100; soul.favour = 90; soul.lastRite = now(); save(); renderAltar(); };
+$("wsEmpty").onclick = () => { for (const k of S.NEEDS) soul.needs[k] = 5; soul.favour = 5; save(); renderAltar(); };
+$("wsDue").onclick = () => { for (const g of soul.glosses) g.due = now() - 1; save(); renderRites(); toast("Every gloss is due."); };
+$("wsReset").onclick = () => { if (confirm("Start her over? Everything she has (glosses, vespers, her state) is lost unless you saved her.")) { soul = S.fresh(now()); save(); boot2(false); } };
+
+/* ---------------------------------------------------------------- start */
+function boot2(first) {
+  theme(soul.settings.theme);
+  delete soul.settings.pad;                       // (0.2.0's pad setups: the séance's knobs now)
+  paintChat(); paintMins();
+  $("silence").checked = soul.settings.silence; $("away").checked = soul.away;
+  const t = now();
+  S.advance(soul, t);
+  renderAltar(); renderRites(); renderSeance(); nextClip();
+  if (first) greet(false);
+  else idleLine();
+  if (soul.reading && S.readingLeft(soul, t) <= 0) finishReading(true);
+}
+
+async function boot() {
+  $("version").textContent = `companion ${APP_VERSION}`;
+  pad.colors = null;
+  try { lines = await loadLines(); } catch { lines = { toiler: {}, goddess: {} }; }
+  try {
+    const set = await loadClips();
+    player = new HousePlayer($("house"), set);
+    player.onEnd = () => nextClip();
+  } catch (e) { $("caption").textContent = "Her house did not load: " + plain(e); player = { play() {}, theme() {}, now: null }; }
+  altar = new Altar($("altar"));
+  let s = null;
+  try { s = await soulStore.load(); } catch (e) { toast("This browser cannot keep her: " + plain(e)); }
+  soul = S.migrate(s, now());
+  boot2(true);
+  if (params.has("workshop")) openWorkshop();
+  if (DEMO) window.esper = { get link() { return link; }, get soul() { return soul; } };   // (the demo's insides, for testing)
+  const hashView = () => { const v = location.hash.slice(1); if (["altar", "rites", "seance", "keep"].includes(v)) show(v); };
+  hashView();
+  addEventListener("hashchange", hashView);
+  refreshLib();
+  setInterval(() => { if (document.visibilityState === "visible") renderAltar(); }, 60e3);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { renderAltar(); renderReading(); } });
+}
+boot();
+
+/* ---------------------------------------------------------------- installable: the service worker, and its updates */
+if ("serviceWorker" in navigator && !params.has("nosw")) {
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    reg.addEventListener("updatefound", () => {
+      const w = reg.installing;
+      w?.addEventListener("statechange", () => {
+        if (w.state === "installed" && navigator.serviceWorker.controller) toast("A new version is ready.", "Reload", () => { w.postMessage("skip"); });
+      });
+    });
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}

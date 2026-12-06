@@ -4,29 +4,43 @@ A web page for a phone (Android Chrome) or a computer (Chrome, Edge) that talks 
 It builds on Felucca's own web tools, which have already proven themselves on these keyboards: its backup archive
 (`../fm1backup.js`) and, later, its installer (`../fm1ota.js`, `../fm1pkg.js`) and the browser emulator (`../emu`).
 
-## Layers
+## The pages
 
-| Layer | File | What it does |
-|---|---|---|
-| Transport | `esperlink.js` (`BackupConnection` from `../fm1backup.js`) | Web MIDI with SysEx; finds the keyboard's in / out ports by name; one request at a time, timeouts |
-| Device | `esperlink.js` (`EsperLink`, `parseInfo`) | INFO: "FELUCCA v ESPER v", tracks, the link's version and capability bits; features turn on by capability |
-| Features | `esperlink.js`, `library.js` | Backup and restore (Felucca's archive, ESPER's 15 objects incl. the project companions); a library of backups kept in the browser (IndexedDB), saved as `.esper.json` files |
-| Test device | `mockdevice.js` | A simulated ESPER at the link's level: the Node tests and the page's demo mode (`?demo`) |
-| Page | `index.html` | Mobile-first; no build step, no dependencies |
+| Page | What it is |
+|---|---|
+| ALTAR | The Toiler at home (her dollhouse, `art/toiler.bin.gz`, recorded from the firmware's own animations by `tools/gen_toiler_clips.c`), the goddess's altar, what she says |
+| RITES | The Reading (a timer), the Gloss (notes on what you read; laid on the altar only when you say so), the Catechism (recall, spaced), Vespers |
+| SÉANCE | The keyboard's screen, mirrored live; the page's eight knobs below it (names, values). TOUCH dims the screen and lays an XY pad over it: tap a knob, then X or Y (each page remembers). Whatever is played while linked is the Offering |
+| KEEP | Connecting, backups, colour (the firmware's themes), her voice and keeping, the workshop (`?workshop`, or tap the title 7 times) |
 
-The keyboard side is `firmware/src/esper_link.c` (protocol in its header comment; the archive commands as
-`web/EDITOR_PROTOCOL.md` describes them).
+## Files
+
+| File | What it does |
+|---|---|
+| `esperlink.js` | Web MIDI (`BackupConnection` from `../fm1backup.js`): INFO, backups, the keys heard, CCs, link v2's frames (MIRROR, ROWS, PAGE, KNOB) |
+| `seance.js` | The SÉANCE's pure parts: ROWS into a screen, PAGE, the knob follower (the pad's position to knob clicks, closed on the knob's ratio), the demo recording |
+| `soul.js`, `voice.js`, `lines.json` | Her state and its rules (pure); her words, chosen and filled in |
+| `toiler.js`, `themes.js`, `pad.js` | Her house and the altar (canvas), the firmware's colours, the XY pad |
+| `library.js` | What the phone keeps (IndexedDB): backups, her |
+| `mockdevice.js` | A simulated ESPER: the Node tests and `?demo` (link v2 from `art/seance.bin.gz`, a session recorded from the emulator by `tests/seance_test.c`) |
+| `sw.js`, `manifest.webmanifest` | Installable, opens offline; bump `VERSION` in `sw.js` with every change |
+
+The keyboard side is `firmware/src/esper_link.c` (the protocol in its header comment; link v2 adds the mirror and the knobs).
 
 ## Try it
 
 ```sh
-cd web && python3 -m http.server 8791      # then http://localhost:8791/esper/?demo  (or without ?demo, a keyboard plugged in)
+cd web && python3 -m http.server 8791      # then http://localhost:8791/esper/?demo&nosw  (or without ?demo, a keyboard plugged in)
 node esper/test_esper.mjs                  # the link against the simulated keyboard
+node esper/test_soul.mjs                   # her rules
+node esper/test_seance.mjs                 # the screen decoder against the recording, the knob follower
 node test_backup.mjs                       # Felucca's archive tests (unchanged behaviour)
+tools/bench.sh                             # (the repo's root) the firmware benches, the SÉANCE's included
+RECORD=build/seance.bin build/host/seance_test && gzip -9c build/seance.bin > web/esper/art/seance.bin.gz   # a new demo
 ```
 
 Web MIDI needs a secure page: `localhost` on the same machine, or HTTPS (for a phone: a hosted copy, e.g. GitHub
-Pages). Chrome asks once for MIDI with SysEx.
+Pages). Chrome asks once for MIDI with SysEx. `?nosw` keeps the service worker out of the way while developing.
 
 ## Next
 

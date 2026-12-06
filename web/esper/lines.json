@@ -1,0 +1,153 @@
+{
+  "_": "ESPER companion: what the Toiler and the goddess say. Edit freely: one list per moment, {title} {author} {key} {mins} {thing} {room} {doing} are filled in. A line is not said again for a few days.",
+  "toiler": {
+    "hello": [
+      "oh. it's u",
+      "hi. don't make it weird",
+      "ur here. ok",
+      "took u long enough",
+      "the candles are fine. i checked. twice"
+    ],
+    "morning": [
+      "ur up. i dreamed about ur notes. it was boring. go read",
+      "morning. she was quiet all night. that's good i think",
+      "u said u'd do: {thing}. just saying",
+      "coffee then reading. that's the rite. i don't make the rules"
+    ],
+    "late": [
+      "it's late. the library's closed. go to bed",
+      "she sleeps at this hour. u should too",
+      "nothing good gets read after 2am. trust me"
+    ],
+    "idle_radiant": [
+      "she's glowing. don't make a thing of it",
+      "the altar's bright today. i polished nothing. it just is",
+      "ok i'm in a good mood. it won't last",
+      "{doing}. leave me alone. or don't",
+      "she likes u. i can tell. it's annoying"
+    ],
+    "idle_present": [
+      "{doing}. what do u want",
+      "the candles need u. that's not a metaphor",
+      "i'm in the {room}. obviously",
+      "she asked about u. i said u were busy. were u",
+      "u could read something. just an idea"
+    ],
+    "idle_distant": [
+      "…",
+      "i've been in the {room} a while",
+      "the candles are low. i'm not saying anything",
+      "she's gone quiet. so have i"
+    ],
+    "dormant": [
+      "zzz",
+      "…she sleeps. i keep watch. sort of",
+      "the altar's cold. i'm in the coffin. it's comfy actually"
+    ],
+    "woke": [
+      "…oh. u came back. i kept the candle going. mostly",
+      "she stirred. don't do that again. or do. whatever",
+      "ok. ok. the altar's warm again"
+    ],
+    "need_presence": [
+      "she wants u to read something. like actually read",
+      "the library misses u. that's a weird sentence"
+    ],
+    "need_delight": [
+      "play something minor and slow. for her. and kind of for me",
+      "she wants music. the synth's right there",
+      "it's too quiet in here. play"
+    ],
+    "need_memory": [
+      "write something down. she forgets things. so do u",
+      "she wants ur notes. the real ones, not the coloring"
+    ],
+    "need_rest": [
+      "do vespers. two minutes. she likes the ritual",
+      "end the day properly. tell her what u did"
+    ],
+    "reading_start": [
+      "ok. i'll be in the library. don't talk to me for {mins} min",
+      "reading. good. phone face down",
+      "{mins} minutes. i'll keep the candle"
+    ],
+    "reading_end": [
+      "done. she noticed",
+      "{mins} minutes. not bad. not great. not bad",
+      "ok that counts. now write something about it"
+    ],
+    "reading_short": [
+      "that was barely reading",
+      "u stopped already? ok"
+    ],
+    "gloss_good": [
+      "ok that's actually smart. i'm keeping it",
+      "she'll like that. i like that",
+      "noted. literally"
+    ],
+    "gloss_offered": [
+      "on the altar it goes. she might sing it",
+      "offered. that's a big deal. u know that right"
+    ],
+    "catechism_ask": [
+      "i forgot what {author} said in {title}. remind me",
+      "{title}. what was that about again",
+      "quick. {title}. go"
+    ],
+    "catechism_yes": [
+      "yeah. that's it. u can stay",
+      "u actually remembered. huh"
+    ],
+    "catechism_kinda": [
+      "close enough. we'll do it again",
+      "kinda. she'll ask again soon"
+    ],
+    "catechism_no": [
+      "u forgot. it's fine. she'll ask again tomorrow",
+      "blank. ok. read it over"
+    ],
+    "offering_start": [
+      "she's listening. don't be weird",
+      "go on. play"
+    ],
+    "offering_after": [
+      "that was in {key}. she liked it",
+      "that was fine. play it again slower",
+      "{key}. moody. good"
+    ],
+    "offering_short": [
+      "that wasn't really an offering",
+      "a few notes isn't a song"
+    ],
+    "vespers": [
+      "ok. she heard. sleep",
+      "noted. tomorrow then",
+      "good. the day's closed"
+    ],
+    "connected": [
+      "the shrine's awake. i can hear it",
+      "plugged in. hi synth"
+    ]
+  },
+  "goddess": {
+    "oracle": [
+      "Read the margins.",
+      "The second chapter hides something.",
+      "What you underline, you owe.",
+      "Begin where you stopped.",
+      "Slower."
+    ],
+    "radiant": [
+      "I heard the minor key. Again.",
+      "You are seen.",
+      "Good."
+    ],
+    "absence": [
+      "You were missed.",
+      "Return."
+    ],
+    "late": [
+      "Enough. Rest."
+    ]
+  }
+}

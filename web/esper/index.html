@@ -4,218 +4,350 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0000">
-<title>ESPER Companion</title>
+<meta name="theme-color" content="#000000">
+<meta name="description" content="ESPER's companion: the Toiler, her goddess, the keyboard's screen and an XY pad over it, and backups.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>ESPER</title>
 <style>
+  @font-face { font-family: "Pixelify Sans"; src: url("fonts/PixelifySans.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
+  @font-face { font-family: "Jacquard 12"; src: url("fonts/Jacquard12.ttf") format("truetype"); font-display: swap; }
   :root {
-    --bg: #0b0000; --panel: #170404; --line: #3a0d0d; --red: #e01b1b; --red-dim: #8f1414; --ink: #f3dede;
-    --ink-dim: #b69595; --ok: #e8c86a; --radius: 10px;
+    --bg: #000; --fr: #ff2020; --tx: #ffe4e4; --surf: #0d0202; --line: #330606; --dim: #4f0a0a; --dark: #3d0808;
+    --star: #7a0f0f; --mid: #a01414; --sel: #961313; --rose1: #ffa0a0; --rose2: #ad6d6d; --hot: #ff8a83;
+    --t1: #ff2bd6; --t2: #22e8ff; --t3: #7a9a2e; --nav: 64px;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  html, body { margin: 0; background: var(--bg); color: var(--tx); }
   body {
-    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-    max-width: 560px; margin: 0 auto;
+    font: 17px/1.4 "Pixelify Sans", system-ui, sans-serif; -webkit-font-smoothing: none;
+    padding: max(12px, env(safe-area-inset-top)) 14px calc(var(--nav) + max(16px, env(safe-area-inset-bottom)));
+    max-width: 560px; margin: 0 auto; -webkit-tap-highlight-color: transparent;
   }
-  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 4px 0 16px; }
-  h1 { margin: 0; font-size: 26px; letter-spacing: .18em; color: var(--red); font-weight: 800; }
-  h1 small { display: block; font-size: 12px; letter-spacing: .3em; color: var(--ink-dim); font-weight: 600; }
-  h2 { font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: var(--red); margin: 0 0 10px; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 0 0 14px; }
-  p { margin: 0 0 10px; color: var(--ink-dim); }
-  p.lead { color: var(--ink); }
+  canvas.px { image-rendering: pixelated; image-rendering: crisp-edges; display: block; width: 100%; height: auto; }
+
+  /* the header: the {8/2} star, the name in Jacquard, the link */
+  header { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; }
+  header svg { width: 34px; height: 34px; flex: none; }
+  h1 { margin: 0; font: 36px/1 "Jacquard 12", serif; color: var(--fr); letter-spacing: .04em; user-select: none; font-weight: 400; }
+  .link { margin-left: auto; font-size: 13px; letter-spacing: .12em; padding: 3px 8px; border: 2px solid var(--line); color: var(--mid); }
+  .link.on { border-color: var(--t2); color: var(--t2); }
+  .tag { font-size: 12px; letter-spacing: .14em; color: var(--t1); border: 2px solid var(--t1); padding: 2px 6px; }
+
+  /* a panel: ESPER's window, a frame line, a gap, a dim line, notched corners with a pixel in each */
+  .panel {
+    position: relative; margin: 0 0 14px; padding: 16px 16px 14px; background:
+      linear-gradient(var(--fr), var(--fr)) left 5px top 5px / 2px 2px no-repeat,
+      linear-gradient(var(--fr), var(--fr)) right 5px top 5px / 2px 2px no-repeat,
+      linear-gradient(var(--fr), var(--fr)) left 5px bottom 5px / 2px 2px no-repeat,
+      linear-gradient(var(--fr), var(--fr)) right 5px bottom 5px / 2px 2px no-repeat, var(--bg);
+    border: 2px solid var(--fr); box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 6px var(--dim);
+    clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+  }
+  .panel.bare { padding: 9px; }
+  h2 { font: 30px/1 "Jacquard 12", serif; color: var(--fr); margin: 2px 0 10px; font-weight: 400; }
+  h3 { font-size: 13px; letter-spacing: .16em; color: var(--mid); margin: 14px 0 6px; font-weight: 600; text-transform: uppercase; }
+  p { margin: 0 0 10px; }
+  .quiet { color: var(--rose2); }
+  .small { font-size: 14px; }
+  .center { text-align: center; }
+
+  /* her words and the goddess's */
+  .says { position: relative; border: 2px solid var(--line); background: var(--surf); padding: 10px 12px; margin: 12px 0 4px; min-height: 48px; }
+  .says::before { content: ""; position: absolute; left: 22px; top: -8px; width: 10px; height: 6px; background: var(--line);
+    clip-path: polygon(0 100%, 50% 0, 100% 100%); }
+  .says .who { display: block; font-size: 12px; letter-spacing: .16em; color: var(--mid); margin-top: 4px; }
+  .oracle { font: 26px/1.1 "Jacquard 12", serif; color: var(--hot); text-align: center; min-height: 30px; margin: 8px 0 2px; }
+  .caption { font-size: 14px; color: var(--rose2); margin: 6px 2px 0; }
+  .moodword { font-size: 12px; letter-spacing: .2em; color: var(--mid); text-align: center; text-transform: uppercase; }
+
+  /* the needs: ten pixel blocks each */
+  .needs { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--rose1); }
+  .bar { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 14px; }
+  .bar i { background: var(--line); }
+  .bar i.on { background: var(--fr); }
+  .bar.low i.on { background: var(--t1); }
+
+  /* controls */
   button, .btn {
-    appearance: none; border: 1px solid var(--red); background: var(--red); color: #fff; font: inherit; font-weight: 700;
-    min-height: 48px; padding: 10px 18px; border-radius: 8px; cursor: pointer; width: 100%; letter-spacing: .04em;
+    appearance: none; font: 600 16px/1.2 "Pixelify Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase;
+    min-height: 48px; padding: 10px 14px; width: 100%; cursor: pointer; border-radius: 0;
+    background: var(--bg); color: var(--tx); border: 2px solid var(--fr);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
   }
-  .quiet { background: transparent; color: var(--ink); border-color: var(--line); }
-  button.danger { background: transparent; color: var(--red); border-color: var(--red-dim); }
-  button:disabled { opacity: .45; cursor: default; }
-  button:focus-visible, input:focus-visible { outline: 3px solid var(--ok); outline-offset: 2px; }
+  button.primary, .btn.primary { background: var(--fr); color: var(--bg); }
+  button:active { background: var(--sel); color: var(--tx); }
+  button.ghost, .btn.ghost { border-color: var(--line); color: var(--rose1); }
+  button.danger { border-color: var(--t1); color: var(--t1); }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--t2); outline-offset: 2px; }
   .row { display: flex; gap: 8px; }
-  .row > * { flex: 1; }
-  .status { font-size: 14px; color: var(--ink-dim); margin-top: 10px; min-height: 1.4em; }
-  .status.err { color: #ff8a8a; }
-  .status.good { color: var(--ok); }
-  .device { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 14px; margin-top: 12px; }
-  .device dt { color: var(--ink-dim); }
-  .device dd { margin: 0; }
-  progress { width: 100%; height: 10px; accent-color: var(--red); margin-top: 12px; }
-  ul.lib { list-style: none; padding: 0; margin: 0; }
-  ul.lib li { border-top: 1px solid var(--line); padding: 12px 0; }
-  ul.lib li:first-child { border-top: 0; padding-top: 0; }
-  .name { font-weight: 700; color: var(--ink); word-break: break-word; }
-  .meta { font-size: 13px; color: var(--ink-dim); margin-bottom: 8px; }
-  .lib .row button { min-height: 44px; padding: 8px; font-size: 14px; }
-  .empty { color: var(--ink-dim); font-style: italic; }
-  .demo { font-size: 12px; color: var(--ok); border: 1px solid var(--ok); border-radius: 99px; padding: 2px 8px; }
-  label.file { display: block; }
-  label.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  footer { font-size: 12px; color: var(--ink-dim); text-align: center; margin-top: 18px; }
-  a { color: var(--ok); }
+  .row > * { flex: 1; min-width: 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+  .chips button { width: auto; min-height: 40px; padding: 6px 12px; border-color: var(--line); color: var(--rose1); }
+  .chips button[aria-pressed="true"] { border-color: var(--fr); background: var(--fr); color: var(--bg); }
+  label { display: block; font-size: 13px; letter-spacing: .14em; color: var(--mid); text-transform: uppercase; margin: 10px 0 4px; }
+  input[type=text], textarea, select {
+    width: 100%; font: 17px/1.35 "Pixelify Sans", sans-serif; color: var(--tx); background: var(--surf);
+    border: 2px solid var(--line); padding: 10px; border-radius: 0;
+  }
+  textarea { min-height: 96px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { border-color: var(--fr); outline: none; }
+  .check { display: flex; gap: 10px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--tx); margin: 10px 0; }
+  .check input { width: 22px; height: 22px; accent-color: var(--fr); flex: none; }
+  .status { font-size: 14px; color: var(--rose2); margin-top: 8px; min-height: 1.4em; }
+  .status.err { color: var(--t1); }
+  .status.good { color: var(--t2); }
+  progress { width: 100%; height: 10px; accent-color: var(--fr); margin-top: 10px; }
+  .big { font: 72px/1 "Jacquard 12", serif; color: var(--fr); text-align: center; margin: 6px 0; }
+
+  /* lists */
+  ul.list { list-style: none; padding: 0; margin: 0; }
+  ul.list li { border-top: 2px solid var(--line); padding: 10px 0; }
+  ul.list li:first-child { border-top: 0; }
+  .name { font-weight: 700; word-break: break-word; }
+  .meta { font-size: 13px; color: var(--rose2); margin-bottom: 8px; }
+  .list .row button { min-height: 40px; padding: 6px; font-size: 13px; }
+  .gloss-text { white-space: pre-wrap; margin: 4px 0; }
+
+  /* themes */
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+  .swatches button { min-height: 56px; padding: 4px; font-size: 11px; letter-spacing: .08em; flex-direction: column; gap: 4px; }
+  .swatches button[aria-pressed="true"] { outline: 2px solid var(--tx); outline-offset: 2px; }
+  .swatches span { display: flex; gap: 2px; }
+  .swatches span i { width: 10px; height: 10px; display: block; }
+
+  /* the séance */
+  .sbar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .sbar h2 { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seg { display: flex; }
+  .seg button { width: auto; min-height: 40px; padding: 6px 12px; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; }
+  .seg button + button { border-left: 0; }
+  .seg button[aria-pressed="true"] { background: var(--fr); color: var(--bg); }
+  .glass { position: relative; width: 100%; aspect-ratio: 1; border: 2px solid var(--fr); background: #000; overflow: hidden; }
+  #screen { width: 100%; height: 100%; display: block; image-rendering: pixelated; transition: opacity .25s; }
+  .glass.touch #screen { opacity: .33; }
+  #pad { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  .ax { position: absolute; font-size: 13px; letter-spacing: .14em; color: var(--t1); background: var(--bg); padding: 1px 6px; pointer-events: none; }
+  .ax-x { bottom: 4px; left: 50%; transform: translateX(-50%); }
+  .ax-y { left: 4px; top: 50%; transform: translate(-50%, -50%) rotate(-90deg) translateY(50%); transform-origin: center; }
+  .veil { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: var(--bg); }
+  .veil p { margin: 0; color: var(--mid); }
+  .veil button { width: auto; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .keys button { position: relative; flex-direction: column; align-items: stretch; gap: 2px; min-height: 58px; padding: 5px 6px 7px; text-align: left; border-color: var(--line); }
+  .keys button:disabled { opacity: .35; }
+  .keys .kl { font-size: 11px; letter-spacing: .1em; color: var(--mid); white-space: nowrap; overflow: hidden; }
+  .keys .kv { font-size: 17px; color: var(--tx); white-space: nowrap; overflow: hidden; }
+  .keys .kb { height: 3px; background: var(--line); }
+  .keys .kb i { display: block; height: 100%; background: var(--t2); }
+  .keys .ka { position: absolute; top: 2px; right: 4px; font-size: 13px; color: var(--t1); }
+  .keys button[aria-pressed="true"] { border-color: var(--t1); background: var(--surf); }
+  .assign { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+  .assign span { flex: 1; color: var(--rose1); letter-spacing: .08em; }
+  .assign button { width: auto; min-height: 40px; padding: 6px 16px; }
+  .listening { margin: 10px 0 4px; text-align: center; color: var(--mid); font-size: 14px; letter-spacing: .08em; min-height: 1.4em; }
+  #offerDemo { margin-top: 4px; }
+
+  /* the bottom tabs */
+  nav { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--nav) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 2px solid var(--fr);
+    display: grid; grid-template-columns: repeat(4, 1fr); max-width: 560px; margin: 0 auto; z-index: 5; }
+  nav button { border: 0; min-height: var(--nav); font-size: 15px; color: var(--mid); background: var(--bg); position: relative; }
+  nav button[aria-current="page"] { color: var(--tx); }
+  nav button[aria-current="page"]::after { content: ""; position: absolute; left: 30%; right: 30%; top: 6px; height: 4px; background: var(--t1); }
+  .toast { position: fixed; left: 14px; right: 14px; bottom: calc(var(--nav) + 14px + env(safe-area-inset-bottom)); max-width: 532px; margin: 0 auto;
+    background: var(--bg); border: 2px solid var(--t2); color: var(--tx); padding: 12px; z-index: 6; display: flex; gap: 10px; align-items: center; }
+  .toast span { flex: 1; }
+  .toast button { width: auto; min-height: 40px; }
+  .workshop { border-color: var(--t2); box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 6px var(--t2); }
+  footer { font-size: 12px; color: var(--mid); text-align: center; margin: 18px 0 0; }
+  a { color: var(--t2); }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <header>
-  <h1>ESPER<small>COMPANION</small></h1>
-  <span class="demo" id="demoTag" hidden>DEMO</span>
+  <svg viewBox="0 0 34 34" aria-hidden="true" shape-rendering="crispEdges">
+    <g fill="none" stroke="var(--fr)" stroke-width="2"><rect x="8" y="8" width="18" height="18"/><rect x="8" y="8" width="18" height="18" transform="rotate(45 17 17)"/></g>
+    <rect x="16" y="16" width="2" height="2" fill="var(--tx)"/>
+  </svg>
+  <h1 id="title">Esper</h1>
+  <span class="tag" id="demoTag" hidden>DEMO</span>
+  <span class="link" id="linkTag">ALONE</span>
 </header>
 
-<section id="connectCard" aria-labelledby="hConnect">
-  <h2 id="hConnect">Keyboard</h2>
-  <p class="lead" id="connectLead">Plug the SMK-37 or FM-1 into this phone with a USB OTG cable, then connect.</p>
-  <button id="connectBtn">Connect keyboard</button>
-  <dl class="device" id="device" hidden>
-    <dt>Keyboard</dt><dd id="dName"></dd>
-    <dt>Firmware</dt><dd id="dFw"></dd>
-    <dt>Link</dt><dd id="dLink"></dd>
-  </dl>
-  <div class="status" id="connectStatus" role="status" aria-live="polite"></div>
+<main>
+<!-- ALTAR: the Toiler at home, what she says, the goddess's altar, the needs -->
+<section class="view" id="v-altar" aria-label="Altar">
+  <div class="panel bare">
+    <canvas class="px" id="house" width="120" height="52" aria-label="The Toiler in her dollhouse"></canvas>
+    <div class="caption" id="caption" aria-live="polite"></div>
+  </div>
+  <div class="says" id="toilerSays" aria-live="polite"><span id="toilerLine">…</span><span class="who">THE TOILER</span></div>
+  <div class="panel" style="margin-top:14px">
+    <canvas class="px" id="altar" width="120" height="46" aria-label="The goddess's altar"></canvas>
+    <div class="oracle" id="oracle" aria-live="polite"></div>
+    <div class="moodword" id="moodWord"></div>
+  </div>
+  <div class="panel">
+    <div class="needs" id="needs"></div>
+    <p class="small quiet" id="tomorrow" style="margin:12px 0 0" hidden></p>
+  </div>
 </section>
 
-<section id="backupCard" aria-labelledby="hBackup">
-  <h2 id="hBackup">Back up</h2>
-  <p>Everything on the keyboard: the music now, the four project slots with their wheels, your presets and settings.
-     Stop playback first.</p>
-  <button id="backupBtn" disabled>Back up now</button>
-  <progress id="backupProg" max="1" value="0" hidden></progress>
-  <div class="status" id="backupStatus" role="status" aria-live="polite"></div>
+<!-- RITES -->
+<section class="view" id="v-rites" aria-label="Rites" hidden>
+  <div class="panel" id="readingCard">
+    <h2>The Reading</h2>
+    <div id="readingIdle">
+      <p class="quiet small">A focus session. She reads in the library while you do.</p>
+      <div class="chips" id="readingMins" role="group" aria-label="Minutes"></div>
+      <button class="primary" id="readingStart">Begin</button>
+    </div>
+    <div id="readingOn" hidden>
+      <div class="big" id="readingClock">25:00</div>
+      <p class="center quiet small" id="readingNote"></p>
+      <button class="ghost" id="readingStop">End it now</button>
+    </div>
+  </div>
+
+  <div class="panel" id="catCard">
+    <h2>The Catechism</h2>
+    <div id="catNone"><p class="quiet small" id="catNoneText">Nothing to recall yet. Write a gloss first.</p></div>
+    <div id="catAsk" hidden>
+      <div class="says"><span id="catLine"></span><span class="who">THE TOILER</span></div>
+      <label for="catAnswer">From memory</label>
+      <textarea id="catAnswer" placeholder="what you remember…"></textarea>
+      <button id="catReveal" style="margin-top:8px">Show my gloss</button>
+      <div id="catShown" hidden>
+        <h3>You wrote</h3>
+        <p class="gloss-text" id="catGloss"></p>
+        <div class="row"><button id="catYes">Knew it</button><button id="catKinda">Kinda</button><button class="ghost" id="catNo">Forgot</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>The Gloss</h2>
+    <p class="quiet small">In your own words: what you read and what it meant.</p>
+    <label for="gTitle">Read</label><input type="text" id="gTitle" placeholder="title, chapter" autocomplete="off">
+    <label for="gAuthor">By</label><input type="text" id="gAuthor" placeholder="author" autocomplete="off">
+    <label for="gText">Gloss</label><textarea id="gText" placeholder="what it says, what you think…"></textarea>
+    <label class="check"><input type="checkbox" id="gOffer"> Lay it on the altar (she may sing it)</label>
+    <button class="primary" id="gSave">Give it to her</button>
+    <div class="status" id="gStatus" role="status"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Vespers</h2>
+    <label for="vDone">What got done</label><textarea id="vDone" style="min-height:64px"></textarea>
+    <label for="vTomorrow">One thing for tomorrow</label><input type="text" id="vTomorrow" autocomplete="off">
+    <button class="primary" id="vSave" style="margin-top:10px">Close the day</button>
+  </div>
+
+  <div class="panel">
+    <h2>Glosses</h2>
+    <ul class="list" id="glossList"></ul>
+    <p class="quiet small" id="glossEmpty">None yet.</p>
+    <button class="ghost" id="glossExport" style="margin-top:10px">Save as Markdown</button>
+  </div>
 </section>
 
-<section id="libCard" aria-labelledby="hLib">
-  <h2 id="hLib">On this phone</h2>
-  <ul class="lib" id="lib"></ul>
-  <p class="empty" id="libEmpty">No backups yet.</p>
-  <label class="file"><input type="file" id="fileIn" accept=".json,application/json">
-    <span class="btn quiet" role="button" tabindex="0" id="fileBtn" style="display:flex;align-items:center;justify-content:center;margin-top:10px">Add a backup file…</span></label>
-  <progress id="restoreProg" max="1" value="0" hidden></progress>
-  <div class="status" id="libStatus" role="status" aria-live="polite"></div>
+<!-- SEANCE: the keyboard's screen, its knobs, the pad laid over it -->
+<section class="view" id="v-seance" aria-label="Séance" hidden>
+  <div class="sbar">
+    <h2 id="sTitle">Séance</h2>
+    <div class="seg" role="group" aria-label="Watch or touch">
+      <button id="sWatch" aria-pressed="true">Watch</button><button id="sTouch" aria-pressed="false">Touch</button>
+    </div>
+  </div>
+  <div class="glass" id="glass">
+    <canvas id="screen" width="240" height="240" aria-label="The keyboard's screen"></canvas>
+    <canvas id="pad" aria-label="XY pad: drag to turn the two knobs marked X and Y" hidden></canvas>
+    <span class="ax ax-x" id="axXName" hidden></span><span class="ax ax-y" id="axYName" hidden></span>
+    <div class="veil" id="sVeil"><p id="sVeilText"></p><button class="primary" id="sConnect">Connect keyboard</button></div>
+  </div>
+  <div class="keys" id="keys" role="group" aria-label="The page's knobs"></div>
+  <div class="assign" id="assign" hidden>
+    <span id="assignName"></span><button id="toX">X</button><button id="toY">Y</button><button class="ghost" id="toNone">Off</button>
+  </div>
+  <p class="listening" id="listening"></p>
+  <button class="ghost" id="offerDemo" hidden>Play a phrase (demo)</button>
 </section>
 
-<footer>ESPER · GPL-3.0 · backups stay in this browser until you delete them</footer>
+<!-- KEEP: the keyboard, backups, theme, her settings -->
+<section class="view" id="v-keep" aria-label="Keep" hidden>
+  <div class="panel">
+    <h2>The Shrine</h2>
+    <p class="small" id="connectLead">Plug the SMK-37 or FM-1 into this phone with a USB OTG cable, then connect.</p>
+    <button class="primary" id="connectBtn">Connect keyboard</button>
+    <div class="status" id="connectStatus" role="status" aria-live="polite"></div>
+    <p class="small quiet" id="device" hidden></p>
+  </div>
 
-<script type="module">
-import { connect, EsperLink, CAP, readBackup } from "./esperlink.js";
-import { library } from "./library.js";
-import { MockEsper } from "./mockdevice.js";
+  <div class="panel">
+    <h2>Back Up</h2>
+    <p class="quiet small">Everything on the keyboard: the music now, the four project slots with their wheels, your presets and settings. Stop playback first.</p>
+    <button id="backupBtn" disabled>Back up now</button>
+    <progress id="backupProg" max="1" value="0" hidden></progress>
+    <div class="status" id="backupStatus" role="status" aria-live="polite"></div>
+    <h3>On this phone</h3>
+    <ul class="list" id="lib"></ul>
+    <p class="quiet small" id="libEmpty">No backups yet.</p>
+    <label class="btn ghost" style="margin-top:8px"><input type="file" id="fileIn" accept=".json,application/json" hidden>Add a backup file…</label>
+    <progress id="restoreProg" max="1" value="0" hidden></progress>
+    <div class="status" id="libStatus" role="status" aria-live="polite"></div>
+  </div>
 
-const $ = (id) => document.getElementById(id);
-const DEMO = new URLSearchParams(location.search).has("demo");
-let link = null, busy = false;
+  <div class="panel">
+    <h2>Colour</h2>
+    <p class="quiet small">Match the keyboard's MENU › COLOR.</p>
+    <div class="swatches" id="swatches"></div>
+  </div>
 
-function say(el, text, kind = "") { el.textContent = text; el.className = "status" + (kind ? " " + kind : ""); }
-function setBusy(b) {
-  busy = b;
-  $("connectBtn").disabled = b;
-  $("backupBtn").disabled = b || !link || !link.can(CAP.BACKUP);
-  document.querySelectorAll(".lib button").forEach((x) => { x.disabled = b || (x.dataset.needs === "link" && !link); });
-}
-const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-const plain = (e) => (e && e.message) || String(e);
+  <div class="panel">
+    <h2>Her Voice</h2>
+    <div class="chips" id="chat" role="group" aria-label="How much she talks"></div>
+    <label class="check"><input type="checkbox" id="silence"> Vow of silence (glyphs, no words)</label>
+    <label class="check"><input type="checkbox" id="away"> Away (she sleeps; nothing fades)</label>
+    <button class="ghost" id="notifyBtn">Let her send alerts</button>
+    <div class="status" id="notifyStatus"></div>
+  </div>
 
-$("demoTag").hidden = !DEMO;
-if (DEMO) $("connectLead").textContent = "Demo mode: a simulated ESPER keyboard, nothing is sent anywhere.";
+  <div class="panel">
+    <h2>Her Keeping</h2>
+    <p class="quiet small">Her state lives only on this phone. Save a copy now and then.</p>
+    <div class="row"><button id="soulSave">Save her</button>
+      <label class="btn"><input type="file" id="soulIn" accept=".json,application/json" hidden>Bring her back</label></div>
+    <div class="status" id="soulStatus"></div>
+  </div>
 
-$("connectBtn").onclick = async () => {
-  if (busy) return;
-  setBusy(true); say($("connectStatus"), "Looking for the keyboard…");
-  try {
-    if (link) link.close();
-    link = DEMO ? new EsperLink(new MockEsper({ latency: 2 }), "simulated SMK-37 Pro") : await connect();
-    const d = await link.info();
-    $("dName").textContent = link.name || "keyboard";
-    $("dFw").textContent = `ESPER ${d.esper} (Felucca ${d.felucca})`;
-    $("dLink").textContent = d.link ? `version ${d.link}${d.caps & CAP.BACKUP ? ", backup" : ""}` : "none (update ESPER)";
-    $("device").hidden = false;
-    $("connectBtn").textContent = "Reconnect";
-    say($("connectStatus"), "Connected.", "good");
-  } catch (e) {
-    link = null; $("device").hidden = true;
-    say($("connectStatus"), plain(e), "err");
-  }
-  setBusy(false);
-};
+  <div class="panel workshop" id="workshop" hidden>
+    <h2>Workshop</h2>
+    <p class="quiet small" id="wsClock"></p>
+    <div class="chips">
+      <button id="ws1h">+1 hour</button><button id="ws1d">+1 day</button><button id="ws3d">+3 days</button><button id="ws6d">+6 days</button><button id="wsNow">Real time</button>
+    </div>
+    <label for="wsMoment">Say a line</label>
+    <div class="row"><select id="wsMoment"></select><button id="wsSay" style="flex:0 0 96px">Say</button></div>
+    <label for="wsClip">Show a clip</label>
+    <div class="row"><select id="wsClip"></select><button id="wsPlay" style="flex:0 0 96px">Show</button></div>
+    <div class="chips"><button id="wsFill">Fill needs</button><button id="wsEmpty">Empty needs</button><button id="wsDue">Glosses due</button><button class="danger" id="wsReset">Start over</button></div>
+  </div>
+  <footer>ESPER · GPL-3.0 · <span id="version"></span><br>Pixelify Sans and Jacquard 12 (SIL OFL)</footer>
+</section>
+</main>
 
-$("backupBtn").onclick = async () => {
-  if (busy || !link) return;
-  setBusy(true); $("backupProg").hidden = false; $("backupProg").value = 0;
-  say($("backupStatus"), "Reading the keyboard… keep it connected.");
-  try {
-    const file = await link.backup((done, total) => { $("backupProg").value = total ? done / total : 1; });
-    const name = `Backup ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
-    await library.add(name, file);
-    say($("backupStatus"), "Backed up and kept on this phone.", "good");
-    await refresh();
-  } catch (e) { say($("backupStatus"), plain(e), "err"); }
-  $("backupProg").hidden = true;
-  setBusy(false);
-};
+<nav aria-label="Pages">
+  <button data-view="altar" aria-current="page">Altar</button>
+  <button data-view="rites">Rites</button>
+  <button data-view="seance">Séance</button>
+  <button data-view="keep">Keep</button>
+</nav>
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button id="toastBtn" hidden></button></div>
 
-function download(entry) {
-  const blob = new Blob([JSON.stringify(entry.file)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${entry.name.replace(/[^\w .-]+/g, "_")}.esper.json`;
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
-
-async function restore(entry) {
-  if (!link) return say($("libStatus"), "Connect the keyboard first.", "err");
-  if (!confirm(`Restore "${entry.name}"?\n\nThis replaces the keyboard's four project slots, their wheels, your presets, ` +
-               `its settings and the music now. Stop playback first and keep it connected.`)) return;
-  setBusy(true); $("restoreProg").hidden = false; $("restoreProg").value = 0;
-  say($("libStatus"), "Restoring… keep the keyboard connected.");
-  try {
-    await link.restore(entry.file, (done, total) => { $("restoreProg").value = total ? done / total : 1; });
-    say($("libStatus"), `Restored "${entry.name}".`, "good");
-  } catch (e) { say($("libStatus"), plain(e) + " (A part may have been written: restore again to be sure.)", "err"); }
-  $("restoreProg").hidden = true;
-  setBusy(false);
-}
-
-async function refresh() {
-  let items = [];
-  try { items = await library.list(); }
-  catch (e) { say($("libStatus"), "This browser cannot keep backups: " + plain(e), "err"); }
-  const ul = $("lib"); ul.textContent = "";
-  $("libEmpty").hidden = items.length > 0;
-  for (const e of items) {
-    const li = document.createElement("li");
-    const nm = document.createElement("div"); nm.className = "name"; nm.textContent = e.name;
-    const meta = document.createElement("div"); meta.className = "meta";
-    meta.textContent = `${when(e.created)} · ${e.firmware || "unknown firmware"}`;
-    const row = document.createElement("div"); row.className = "row";
-    const mk = (label, cls, f, needs) => { const b = document.createElement("button"); b.textContent = label; b.className = cls; if (needs) b.dataset.needs = needs; b.onclick = f; return b; };
-    row.append(
-      mk("Restore", "", () => restore(e), "link"),
-      mk("Save file", "quiet", () => download(e)),
-      mk("Rename", "quiet", async () => { const n = prompt("Name", e.name); if (n && n.trim()) { await library.rename(e.id, n.trim()); refresh(); } }),
-      mk("Delete", "danger", async () => { if (confirm(`Delete "${e.name}" from this phone? This cannot be undone.`)) { await library.remove(e.id); refresh(); } }),
-    );
-    li.append(nm, meta, row);
-    ul.append(li);
-  }
-  setBusy(busy);
-}
-
-$("fileBtn").onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); $("fileIn").click(); } };
-$("fileIn").onchange = async () => {
-  const f = $("fileIn").files[0];
-  $("fileIn").value = "";
-  if (!f) return;
-  try {
-    const file = JSON.parse(await f.text());
-    readBackup(file);                                   // (every byte checked before it is kept)
-    await library.add(f.name.replace(/\.esper\.json$|\.json$/i, ""), file);
-    say($("libStatus"), `Added "${f.name}".`, "good");
-    refresh();
-  } catch (e) { say($("libStatus"), "Not a usable backup: " + plain(e), "err"); }
-};
-
-refresh();
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

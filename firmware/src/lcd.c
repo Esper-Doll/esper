@@ -11,6 +11,14 @@
 #define LCD_BAUD 4u                /* lsb/(BAUD+1): 4 = 12 MHz */
 #endif
 
+/* ESPER LINK: the screen mirrored to a phone (esper_link.c mir_rect): every fill and blit, as it is sent here */
+#if FELUCCA_OTA && BOARD_SMK37
+static void mir_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px, uint16_t c);
+#define LCD_MIRROR(x, y, w, h, px, c) mir_rect(x, y, w, h, px, c)
+#else
+#define LCD_MIRROR(x, y, w, h, px, c) ((void)0)
+#endif
+
 static uint8_t lcd_small[64];
 static uint8_t lcd_busy;           /* a lcd_data DMA may still run; CS is low */
 
@@ -69,6 +77,7 @@ static uint16_t lcd_fillbuf[240];
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
     uint32_t i, n, k, sw = (uint16_t)((c >> 8) | (c << 8));
+    LCD_MIRROR(x, y, w, h, 0, c);
     if (!w || !h || x >= 240u || y >= 240u)
         return;
     if (x + w > 240u)
@@ -91,6 +100,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 {
     if (!w || !h)
         return;
+    LCD_MIRROR(x, y, w, h, px, 0);
     lcd_window(x, y, x + w - 1u, y + h - 1u);
     lcd_data(px, w * h * 2u);
 }

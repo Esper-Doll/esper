@@ -1,0 +1,260 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * ESPER LINK, version 2 (2026-12-06): the phone's SEANCE page. The screen mirrored (MIRROR, ROWS), rebuilt here from
+ * the messages alone and compared with the emulator's own screen, pixel for pixel: on a fast link and on one as slow
+ * as the SMK's USB MIDI (48 SysEx bytes a millisecond); the page's knobs (PAGE); a knob turned from the phone (KNOB);
+ * the mirror stopping by itself when the phone goes quiet.
+ *   cc -O1 -ffp-contract=off -w -DBOARD_SMK37=1 -Ibuild/gen -Ifirmware/src -Ifirmware/hal \
+ *      -o build/seance_test tests/seance_test.c -lm && build/seance_test
+ * RECORD=file: also writes a demo (the companion's ?demo SEANCE): the messages a session sends, timed. */
+#define ESPER_BENCH_MAIN esper_test_main
+#include "esper_test.c"
+
+/* ---- the USB side: one frame in; every message out kept (the replies, and the mirror's own) */
+static uint8_t lk_in[1024];
+static uint32_t lk_inn, lk_have, sx_room = 100000u;
+#define ED_SX_ROOM() sx_room
+static uint8_t *out;                                     /* all messages: u32 ms, u16 n, the bytes */
+static uint32_t outn, outcap, rx_at;
+static int ota_frame_get(const uint8_t **p, uint32_t *n)
+{
+    if (!lk_have) return 0;
+    *p = lk_in, *n = lk_inn;
+    return 1;
+}
+static void ota_frame_done(void) { lk_have = 0; }
+static int ota_wire_send(const uint8_t *p, uint32_t n)
+{
+    if (outn + n + 6u > outcap)
+        out = realloc(out, outcap = (outcap + n + 6u) * 2u);
+    out[outn] = (uint8_t)fm1_ms, out[outn + 1] = (uint8_t)(fm1_ms >> 8), out[outn + 2] = (uint8_t)(fm1_ms >> 16),
+    out[outn + 3] = (uint8_t)(fm1_ms >> 24), out[outn + 4] = (uint8_t)n, out[outn + 5] = (uint8_t)(n >> 8);
+    memcpy(out + outn + 6, p, n);
+    outn += n + 6u;
+    if (sx_room < 100000u)
+        sx_room -= sx_room >= (n + 2u) / 3u ? (n + 2u) / 3u : sx_room;
+    return 0;
+}
+#include "../firmware/src/esper_link.c"
+
+/* ---- the phone: the screen rebuilt from ROWS, the page from PAGE */
+static uint16_t ph_fb[240 * 240], ph_pal[64];
+static char ph_title[16], ph_label[8][8], ph_val[8][8];
+static int ph_ratio[8], ph_used[8];
+static uint32_t ph_rows, ph_pages, ph_bytes;
+static void phone_take(void)                             /* every message not yet read */
+{
+    while (rx_at < outn) {
+        uint32_t n = out[rx_at + 4] | out[rx_at + 5] << 8;
+        const uint8_t *m = out + rx_at + 6, *a = m + 5;
+        rx_at += n + 6u;
+        if (m[4] == ED_ROWS) {
+            uint32_t x = (uint32_t)a[0] << 7 | a[1], y = (uint32_t)a[2] << 7 | a[3], w = (uint32_t)a[4] << 7 | a[5];
+            uint32_t i = 6, px = 0, last = 0;
+            ph_rows++, ph_bytes += n;
+            while (px < w && i < n - 6u) {
+                if (a[i] == 64) {
+                    ph_pal[a[i + 1] & 63] = (uint16_t)(a[i + 2] << 9 | a[i + 3] << 2 | a[i + 4]);
+                    i += 5;
+                } else {
+                    uint32_t t = a[i++], r, j;
+                    if (t < 64u) last = t, r = 1;
+                    else if (t == 127u) r = a[i++];
+                    else r = t - 64u;
+                    for (j = 0; j < r && px < w; j++, px++)
+                        if (x + px < 240u && y < 240u)
+                            ph_fb[y * 240u + x + px] = ph_pal[last];
+                }
+            }
+        } else if (m[4] == ED_PAGE) {
+            uint32_t i = 0, k, j;
+            ph_pages++, ph_bytes += n;
+            for (j = 0; a[i] && j < 15u; ) ph_title[j++] = (char)a[i++];
+            ph_title[j] = 0, i++;
+            i++;                                         /* (the track) */
+            for (k = 0; k < 8u; k++) {
+                ph_used[k] = a[i++];
+                ph_ratio[k] = (int)(a[i] << 7 | a[i + 1]) - 1, i += 2;
+                for (j = 0; a[i] && j < 7u; ) ph_label[k][j++] = (char)a[i++];
+                ph_label[k][j] = 0, i++;
+                for (j = 0; a[i] && j < 7u; ) ph_val[k][j++] = (char)a[i++];
+                ph_val[k][j] = 0, i++;
+            }
+        }
+    }
+}
+/* the emulator's screen every 10 ms, the last HIST of them: how old what the phone shows is */
+#define HIST 50u
+static uint16_t hist[HIST][240 * 240];
+static uint32_t hist_n;
+static uint32_t stale(uint32_t ms)                       /* phone pixels matching none of the screens of the last ms */
+{
+    uint32_t i, k, d = 0, n = ms / 10u + 1u;
+    if (n > hist_n) n = hist_n;
+    if (n > HIST) n = HIST;
+    for (i = 0; i < 240u * 240u; i++) {
+        uint16_t v = (uint16_t)(ph_fb[i] >> 8 | ph_fb[i] << 8);
+        for (k = 0; k < n && hist[(hist_n - 1u - k) % HIST][i] != v; k++)
+            ;
+        d += k == n;
+    }
+    return d;
+}
+static uint32_t screen_diff(void)                        /* pixels the phone has wrong */
+{
+    uint32_t i, d = 0;
+    for (i = 0; i < 240u * 240u; i++)
+        d += ph_fb[i] != (uint16_t)(web_fb[i] >> 8 | web_fb[i] << 8);
+    return d;
+}
+static void diff_box(void)
+{
+    uint32_t i, x0 = 999, y0 = 999, x1 = 0, y1 = 0;
+    for (i = 0; i < 240u * 240u; i++)
+        if (ph_fb[i] != (uint16_t)(web_fb[i] >> 8 | web_fb[i] << 8)) {
+            uint32_t x = i % 240u, y = i / 240u;
+            x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
+        }
+    printf("debug diff box %u,%u .. %u,%u\n", x0, y0, x1, y1);
+}
+static void send(uint32_t cmd, const uint8_t *a, uint32_t na)
+{
+    lk_in[0] = 0x7D, lk_in[1] = 0x46, lk_in[2] = 0x4C, lk_in[3] = (uint8_t)cmd;
+    memcpy(lk_in + 4, a, na);
+    lk_inn = 4 + na, lk_have = 1;
+    ed_service();
+}
+/* time passes with the link served every ms; slow: USB takes 16 packets (48 bytes) a ms, as the SMK's endpoint */
+#define SXQ_TEST 64u                                     /* (the SMK: SXQ, 64 packets) */
+static int slow;
+static void link_ms(uint32_t ms)
+{
+    uint32_t t;
+    for (t = 0; t < ms; t++) {
+        if (t % 5u == 0u)
+            run_ms(5);
+        sx_room = slow ? (sx_room + 16u > SXQ_TEST ? SXQ_TEST : sx_room + 16u) : 100000u;
+        ed_service();
+        if (t % 10u == 0u)
+            memcpy(hist[hist_n++ % HIST], web_fb, sizeof hist[0]);
+        if (t % 1000u == 999u) {                         /* (the phone's keep-alive) */
+            uint8_t on = 1;
+            send(ED_MIRROR, &on, 1);
+        }
+    }
+    phone_take();
+}
+int main(void)
+{
+    uint8_t a[4];
+    uint32_t d, b0, t0, i;
+    const char *rec = getenv("RECORD");
+    int ok;
+    char note[200];
+    web_nor_erase(), web_boot(), run_ms(800), go_home();
+    web_lcd_hook = mir_rect;
+
+    /* INFO: version 2, mirror and knobs */
+    send(ED_INFO, a, 0);
+    {
+        const uint8_t *m = out + outn - 0, *r = 0;
+        uint32_t at = 0, n = 0;
+        while (at < outn) { n = out[at + 4] | out[at + 5] << 8; r = out + at + 6; at += n + 6u; }
+        (void)m;
+        i = (uint32_t)strlen((const char *)r + 5) + 1u;
+        snprintf(note, sizeof note, "link v%u caps %u", r[5 + i + 1], r[5 + i + 2]);
+        result("SEANCE: INFO says link 2, mirror and knobs", r[5 + i + 1] == 2 && r[5 + i + 2] == 7, note);
+    }
+    rx_at = outn;
+
+    /* the mirror on, a fast link: the phone's screen is the keyboard's */
+    a[0] = 1, send(ED_MIRROR, a, 1);
+    b0 = ph_bytes;
+    link_ms(600);
+    d = screen_diff();
+    if (d) diff_box();
+    snprintf(note, sizeof note, "%u pixels differ; %u rows, %u bytes for the whole screen", d, ph_rows, ph_bytes - b0);
+    result("SEANCE: mirrored, every pixel (HOME)", d == 0, note);
+    snprintf(note, sizeof note, "title %s, knob 1 %s %s", ph_title, ph_label[0], ph_val[0]);
+    result("SEANCE: PAGE sent by itself, the ring's knobs", ph_pages > 0 && ph_title[0] && ph_used[0] && ph_label[0][0], note);
+
+    /* a knob turned from the phone, as by hand: its value moves, the page says so, the screen follows */
+    {
+        char before[8];
+        memcpy(before, ph_val[0], 8);
+        a[0] = 0, a[1] = 64 + 6, send(ED_KNOB, a, 2);
+        link_ms(400);
+        snprintf(note, sizeof note, "%s -> %s; screen %u pixels off", before, ph_val[0], screen_diff());
+        result("SEANCE: KNOB 1 turned from the phone", strcmp(before, ph_val[0]) != 0 && screen_diff() == 0, note);
+        memcpy(before, ph_val[5], 8);
+        a[0] = 5, a[1] = 64 - 4, send(ED_KNOB, a, 2);
+        link_ms(400);
+        snprintf(note, sizeof note, "%s %s -> %s", ph_label[5], before, ph_val[5]);
+        result("SEANCE: KNOB 6 (below the ring) turned from the phone", !ph_used[5] || strcmp(before, ph_val[5]) != 0, note);
+    }
+
+    /* the slow link, as the SMK's: a still page exact; pages that animate nearly so; a knob's change fast */
+    slow = 1;
+    go_home(), link_ms(1500);
+    d = stale(300);
+    snprintf(note, sizeof note, "%u pixels older than 300 ms (%u differ from this instant)", d, screen_diff());
+    result("SEANCE: slow link, HOME: under 5 % of it older than 300 ms", d < 2880u, note);
+    for (i = 0; i < 3u; i++) {
+        tap(i ? SMK_BTN_RIGHT : 13u);                    /* (EDIT, then its next pages) */
+        b0 = ph_bytes, t0 = fm1_ms;
+        link_ms(1500);
+        d = stale(400);
+        snprintf(note, sizeof note, "page %s: %u pixels older than 400 ms (%.2f %%); %u bytes in %u ms", ph_title, d,
+                 d / 576.0, ph_bytes - b0, fm1_ms - t0);
+        result("SEANCE: slow link, a page that moves: under 5 % of it older than 400 ms", d < 2880u, note);
+    }
+    {   /* a knob turned on the slow link: the phone knows its new value, and its screen follows */
+        uint32_t t = 0;
+        char before[8];
+        memcpy(before, ph_val[0], 8);
+        a[0] = 0, a[1] = 64 + 3, send(ED_KNOB, a, 2);
+        do link_ms(10), t += 10; while (!strcmp(before, ph_val[0]) && t < 2000u);
+        snprintf(note, sizeof note, "%s %s -> %s in %u ms; screen %.1f %% off", ph_label[0], before, ph_val[0], t,
+                 screen_diff() / 576.0);
+        result("SEANCE: slow link, a knob's new value on the phone within 300 ms", t <= 300u, note);
+    }
+    slow = 0;
+
+    /* quiet phone: the mirror stops by itself */
+    for (i = 0; i < 7000u; i += 5u)
+        run_ms(5), ed_service();
+    result("SEANCE: the mirror stops when the phone goes quiet", !mir_on, mir_on ? "still on" : 0);
+
+    /* RECORD: a short session for the companion's demo (HOME, knobs, the pages after it), every message timed */
+    if (rec) {
+        FILE *f = fopen(rec, "wb");
+        slow = 1;                                        /* (as a phone sees it) */
+        uint32_t start;
+        go_home(), run_ms(200);
+        a[0] = 1, send(ED_MIRROR, a, 1);
+        rx_at = outn, start = outn, t0 = fm1_ms;
+        link_ms(1500);
+        for (i = 0; i < 10u; i++) { a[0] = 0, a[1] = 64 + 2, send(ED_KNOB, a, 2); link_ms(120); }
+        for (i = 0; i < 6u; i++) { a[0] = 2, a[1] = 64 - 3, send(ED_KNOB, a, 2); link_ms(120); }
+        link_ms(1000);
+        tap(SMK_BTN_RIGHT), link_ms(1500);               /* (HOME: the next preset) */
+        for (i = 0; i < 4u; i++) {
+            tap(i ? SMK_BTN_RIGHT : 13u), link_ms(1600);  /* (EDIT, then its pages) */
+            for (d = 0; d < 6u; d++) { a[0] = (uint8_t)(d % 4u), a[1] = 64 + (d & 1u ? -2 : 3), send(ED_KNOB, a, 2); link_ms(150); }
+        }
+        go_home(), link_ms(1500);
+        fwrite("SEAN", 1, 4, f);
+        for (i = start; i < outn;) {                     /* each: ms from the start (u32), length (u16), the bytes */
+            uint32_t n = out[i + 4] | out[i + 5] << 8, ms = (out[i] | out[i + 1] << 8 | out[i + 2] << 16 | (uint32_t)out[i + 3] << 24) - t0;
+            if (out[i + 6 + 4] == ED_ROWS || out[i + 6 + 4] == ED_PAGE) {
+                uint8_t h[6] = {(uint8_t)ms, (uint8_t)(ms >> 8), (uint8_t)(ms >> 16), (uint8_t)(ms >> 24), (uint8_t)n, (uint8_t)(n >> 8)};
+                fwrite(h, 1, 6, f), fwrite(out + i + 6, 1, n, f);
+            }
+            i += n + 6u;
+        }
+        fclose(f);
+        printf("info  RECORD: %s, %u ms of the session\n", rec, fm1_ms - t0);
+    }
+    (void)ok;
+    printf("%s\n", fails ? "SEANCE: FAILED" : "SEANCE: all passed");
+    return fails;
+}

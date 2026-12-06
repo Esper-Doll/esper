@@ -6,7 +6,7 @@
 import { BackupConnection, captureBackup, restoreBackup, readBackup } from "../fm1backup.js";
 
 export const CMD = { INFO: 1, PING: 25 };
-export const CAP = { BACKUP: 1 };                       // INFO's capability bits
+export const CAP = { BACKUP: 1, MIRROR: 2, KNOBS: 4 };  // INFO's capability bits
 
 // the ports a keyboard may show up as (other gear is never sent anything): the FM-1 / SMK models and firmwares
 export const PORT_RE = /fm-1|smk|elite|mke-p37|starry|felucca|esper|composite|usb-midi/i;
@@ -56,6 +56,40 @@ export class EsperLink {
   async restore(file, onProgress) {
     if (!this.can(CAP.BACKUP)) throw new Error("This firmware has no backup over the link");
     return restoreBackup((r, o) => this.request(r, o), file, onProgress);
+  }
+  // the keyboard's own channel messages (its keys' notes come out over USB): fn([status, d1, d2]) for each, SysEx not
+  // included. Returns a function that stops listening.
+  listen(fn) {
+    if (this.t.listen) return this.t.listen(fn);                 // (a simulated keyboard)
+    const input = this.t.input;
+    if (!input) return () => {};
+    const h = (e) => { const d = e.data; if (d[0] >= 0x80 && d[0] < 0xf0) fn(Array.from(d)); };
+    input.addEventListener("midimessage", h);
+    return () => input.removeEventListener("midimessage", h);
+  }
+  // a channel message to the keyboard (the XY pad's CCs)
+  send(bytes) {
+    if (this.t.send) return this.t.send(bytes);
+    if (this.t.output && !this.t.closed) this.t.output.send(bytes);
+  }
+  cc(channel, cc, value) { this.send([0xb0 | (channel & 15), cc & 127, Math.max(0, Math.min(127, Math.round(value)))]); }
+  // link v2 (the SÉANCE): frames sent without waiting for a reply, and the ones the keyboard sends unasked
+  sysex(cmd, args = []) { this.send([0xf0, 0x7d, 0x46, 0x4c, cmd, ...args, 0xf7]); }
+  onSysex(fn) {                                                   // fn(cmd, args) for every link frame that comes in
+    if (this.t.onSysex) return this.t.onSysex(fn);
+    const input = this.t.input;
+    if (!input) return () => {};
+    const h = (e) => {
+      const d = e.data;
+      if (d.length >= 6 && d[0] === 240 && d[1] === 125 && d[2] === 70 && d[3] === 76 && d[d.length - 1] === 247) fn(d[4], d.subarray(5, -1));
+    };
+    input.addEventListener("midimessage", h);
+    return () => input.removeEventListener("midimessage", h);
+  }
+  mirror(on) { this.sysex(80, [on ? 1 : 0]); }                     // (1 again now and then: the keep-alive)
+  askPage() { this.sysex(82); }
+  knob(k, steps) {                                                  // k 0..7 as the ring's; steps -63..63 clicks
+    for (let s = Math.round(steps); s;) { const d = Math.max(-63, Math.min(63, s)); this.sysex(83, [k & 7, 64 + d]); s -= d; }
   }
   close() { this.t.close(); }
 }
