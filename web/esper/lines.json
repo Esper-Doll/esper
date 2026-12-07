@@ -139,6 +139,12 @@
       "{thread}. she's pairing {title} with {other}. don't ask me why",
       "she's been reading ur {thread} notes. both of them. together"
     ],
+    "along_glass": [
+      "this one's under glass. i won't look",
+      "under glass. eyes shut. i'm just here",
+      "not looking. promise. holding the candle tho",
+      "glass. ok. i'll keep my hands in my pockets"
+    ],
     "along_open": [
       "ok. {title}. i'll read too",
       "{title}? fine. scoot over",

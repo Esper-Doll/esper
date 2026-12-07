@@ -107,13 +107,33 @@ export function sentenceOf(text, max = 90) {
   return t.length > 8 ? (t.length <= max ? t : t.slice(0, t.lastIndexOf(" ", max - 1)) + "…") : "";
 }
 
-/* ------------------------------------------------ the veil */
-// what is veiled from the minds (the goddess, the Toiler's model, the dolls): papers and threads (veil: {docs, threads},
-// kept in the codex's zmeta "veil") and glosses (g.veiled). A veiled thing never leaves the phone for a mind, and the
-// goddess's words on the altar never quote it. (The owner's own vault still has it: that is theirs.)
-export const emptyVeil = () => ({ docs: [], threads: [] });
-export function markVeiled(m, veil) { return veil.docs.includes(m.doc) || (m.threads || []).some((t) => veil.threads.includes(t)); }
-export function glossVeiled(g, veil) { return !!g.veiled || (!!g.doc && veil.docs.includes(g.doc)) || (g.threads || []).some((t) => veil.threads.includes(t)); }
+/* ------------------------------------------------ under glass */
+// What may be studied but must never shape the minds (MINDS.md §4): its notes, highlights, search, Catechism and the
+// owner's vault work as ever, and the owner may ask for help with it (a gist), but nothing of it becomes the minds'
+// material: no oracle pairs, no faint lines, no night, no doctrine, no lyrics. Kept in the codex's zmeta "glass":
+// {docs, threads, lifted}; a gloss by itself: g.glass, and g.lifted (open, though its paper is under glass).
+// Glass spreads: a thread holding a highlight from a glassed paper is under glass, unless the owner lifted it.
+export const emptyGlass = () => ({ docs: [], threads: [], lifted: [] });
+export function fitGlass(g) {                           // (an older veil {docs, threads} becomes glass)
+  const e = emptyGlass();
+  return g && typeof g === "object" ? { docs: [...(g.docs || [])], threads: [...(g.threads || [])], lifted: [...(g.lifted || [])] } : e;
+}
+// the threads under glass: put there by hand, or drawing on a glassed paper (and not lifted)
+export function glassedThreads(glass, marks) {
+  const out = new Set(glass.threads);
+  for (const m of marks) if (glass.docs.includes(m.doc)) for (const t of m.threads || []) if (!glass.lifted.includes(t)) out.add(t);
+  return out;
+}
+// why a thread is under glass: "hand", "spread" (a glassed paper's highlight in it), "lifted" (spread, but lifted), or ""
+export function threadGlass(name, glass, marks) {
+  if (glass.threads.includes(name)) return "hand";
+  const spread = marks.some((m) => glass.docs.includes(m.doc) && (m.threads || []).includes(name));
+  return spread ? (glass.lifted.includes(name) ? "lifted" : "spread") : "";
+}
+export function markGlassed(m, glass, gt) { return glass.docs.includes(m.doc) || (m.threads || []).some((t) => gt.has(t)); }
+export function glossGlassed(g, glass, gt) {
+  return !!g.glass || (!!g.doc && glass.docs.includes(g.doc) && !g.lifted) || (g.threads || []).some((t) => gt.has(t));
+}
 export function toggle(list, x) { return list.includes(x) ? list.filter((y) => y !== x) : [...list, x]; }
 
 /* ------------------------------------------------ the streak */

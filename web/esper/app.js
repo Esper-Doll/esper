@@ -14,10 +14,10 @@ import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
 import { FaderBank } from "./faders.js";
 import { initCodex } from "./codex.js";
 import { markStore, zstore } from "./library.js";
-import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak, emptyVeil, glossVeiled } from "./study.js";
+import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak, emptyGlass, fitGlass, glassedThreads, glossGlassed } from "./study.js";
 import { Hearth } from "./hearth.js";
 
-export const APP_VERSION = "0.10.0";
+export const APP_VERSION = "0.11.0";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -213,7 +213,7 @@ function greet(woke) {
   if (hour >= 1 && hour < 5) { speak("late"); oracle("late"); return; }
   if (soul.lastGreet !== today) {
     soul.lastGreet = today;
-    const open = soul.glosses.filter((x) => !glossVeiled(x, veil));
+    const open = soul.glosses.filter((x) => !glossGlassed(x, glass, glassT));   // (under glass: never her material)
     const pair = Math.random() < 0.5 && m !== "dormant" ? pairOf(open) : null;
     if (pair) {
       const a = sentenceOf(pair.a.text, 64), b = sentenceOf(pair.b.text, 64);
@@ -326,11 +326,13 @@ $("gSave").onclick = () => {
   renderRites(); renderAltar();
 };
 // what may be asked: her glosses (soul), and the highlights made in the Codex with no note (their schedule on them)
-let asking = null, markCards = [], docTitles = new Map(), veil = emptyVeil();
+let asking = null, markCards = [], docTitles = new Map(), glass = emptyGlass(), glassT = new Set();
 async function refreshCards() {
   try {
-    veil = (await zstore.meta("veil")) || emptyVeil();
-    markCards = (await markStore.all()).filter(highlightAskable);
+    const all = await markStore.all();
+    glass = fitGlass((await zstore.meta("glass")) || (await zstore.meta("veil")));
+    glassT = glassedThreads(glass, all);
+    markCards = all.filter(highlightAskable);
     for (const id of new Set(markCards.map((m) => m.doc))) if (!docTitles.has(id)) docTitles.set(id, (await zstore.meta(`doc:${id}`))?.title || "a paper");
   } catch { markCards = []; }
 }
@@ -406,13 +408,22 @@ function renderGlosses() {
     const li = document.createElement("li");
     const nm = document.createElement("div"); nm.className = "name"; nm.textContent = g.title + (g.author ? ` — ${g.author}` : "");
     const meta = document.createElement("div"); meta.className = "meta";
-    meta.textContent = `${when(g.created - offset)}${g.offered ? " · on the altar" : ""}${g.veiled ? " · veiled from the minds" : ""}`;
+    const gw = g.glass ? "hand" : g.doc && glass.docs.includes(g.doc) ? (g.lifted ? "lifted" : "paper") : (g.threads || []).some((t) => glassT.has(t)) ? "thread" : "";
+    meta.textContent = `${when(g.created - offset)}${g.offered ? " · on the altar" : ""}${gw === "hand" ? " · under glass" : gw === "paper" ? " · under glass (its paper)" : gw === "thread" ? " · under glass (a thread)" : gw === "lifted" ? " · lifted from its paper's glass" : ""}`;
     const tx = document.createElement("p"); tx.className = "gloss-text small"; tx.textContent = g.text;
     const row = document.createElement("div"); row.className = "row";
     const b1 = document.createElement("button"); b1.className = "ghost"; b1.textContent = g.offered ? "Take back" : "Offer";
-    b1.onclick = () => { g.offered = !g.offered; if (g.offered) g.veiled = false; save(); renderGlosses(); };
-    const bv = document.createElement("button"); bv.className = "ghost"; bv.textContent = g.veiled ? "Unveil" : "Veil";
-    bv.onclick = () => { g.veiled = !g.veiled; if (g.veiled) g.offered = false; save(); renderGlosses(); };
+    b1.onclick = () => { g.offered = !g.offered; if (g.offered) { g.glass = false; if (gw === "paper") g.lifted = true; } save(); renderGlosses(); };
+    // glass: by hand; or, under its paper's glass, lifted (the owner's own thinking may be open while its source isn't)
+    const bv = document.createElement("button"); bv.className = "ghost";
+    bv.textContent = gw === "paper" ? "Lift" : gw === "lifted" ? "Back under glass" : g.glass ? "Out of glass" : "Under glass";
+    bv.onclick = () => {
+      if (gw === "paper" || gw === "lifted") g.lifted = gw === "paper";
+      else { g.glass = !g.glass; if (g.glass) g.offered = false; }
+      save(); renderGlosses();
+    };
+    b1.disabled = gw === "paper" || gw === "thread";
+    if (b1.disabled) b1.title = "under glass: lift it first";
     const b2 = document.createElement("button"); b2.className = "danger"; b2.textContent = "Delete";
     b2.onclick = () => { if (confirm(`Delete the gloss on "${g.title}"? This cannot be undone.`)) { soul.glosses = soul.glosses.filter((x) => x !== g); save(); renderRites(); } };
     row.append(b1, bv, b2);

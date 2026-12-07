@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="esper-version" content="0.10.0">
+<meta name="esper-version" content="0.11.0">
 <meta name="description" content="ESPER's companion: the Toiler, her goddess, the keyboard's screen and an XY pad over it, and backups.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -64,7 +64,6 @@
   .taste button[aria-pressed="true"] { border-color: var(--t2); color: var(--t2); }
   #tSnuff[aria-pressed="true"] { border-color: var(--t1); color: var(--t1); }
   #rAlongSay .taste { margin-top: 6px; }
-  .veiled-tag { font-size: 11px; letter-spacing: .12em; color: var(--t1); text-transform: uppercase; }
   .oracle { font: 26px/1.1 "Jacquard 12", serif; color: var(--hot); text-align: center; min-height: 30px; margin: 8px 0 2px; }
   .caption { font-size: 14px; color: var(--rose2); margin: 6px 2px 0; }
   .moodword { font-size: 12px; letter-spacing: .2em; color: var(--mid); text-align: center; text-transform: uppercase; }
@@ -510,7 +509,7 @@
     <p class="quiet small" id="ztCount"></p>
     <div id="ztList"></div>
     <button class="ghost" id="ztExport" style="margin-top:12px">Save the thread as Markdown</button>
-    <button class="ghost" id="ztVeil" style="margin-top:8px"></button>
+    <button class="ghost" id="ztGlass" style="margin-top:8px"></button>
   </div>
  </div>
  <div id="zPaper" hidden>
@@ -546,7 +545,8 @@
   </div>
   <div class="panel" id="zpNotesBox"><details class="zd"><summary>Notes in Zotero <span id="zpNotesN"></span></summary><div id="zpNotes"></div></details></div>
   <p class="quiet small" id="zpCite"></p>
-  <button class="ghost" id="zpVeil" style="margin-top:4px"></button>
+  <button class="ghost" id="zpGlass" style="margin-top:4px"></button>
+  <p class="quiet small" id="zpGlassNote" hidden>under glass: read it, mark it, study it, ask the librarian about it. it never becomes the minds' material: no oracle, no faint lines, no night.</p>
  </div>
 </section>
 

@@ -3,7 +3,7 @@
 // save brought forward, the lines never repeating, the dollhouse file read whole.   node web/esper/test_soul.mjs
 import * as S from "./soul.js";
 import { say, lastLine, judge, lineKey } from "./voice.js";
-import { markVeiled, glossVeiled, toggle, emptyVeil } from "./study.js";
+import { emptyGlass, fitGlass, glassedThreads, threadGlass, markGlassed, glossGlassed, toggle } from "./study.js";
 import { parseClips, frames, ACTS } from "./toiler.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -114,12 +114,32 @@ ok(frames_ok, "every clip decodes whole, and she is in it");
   ok(S.migrate({ v: 2, favour: 50, settings: {}, glosses: [] }, T0).taste.log.length === 0, "an older save gains an empty taste");
 }
 
-/* the veil */
+/* under glass */
 {
-  const v = { docs: ["A"], threads: ["secret"] };
-  ok(markVeiled({ doc: "A" }, v) && markVeiled({ doc: "B", threads: ["secret"] }, v) && !markVeiled({ doc: "B", threads: ["open"] }, v), "a mark is veiled by its paper or a thread");
-  ok(glossVeiled({ veiled: true }, emptyVeil()) && glossVeiled({ doc: "A" }, v) && !glossVeiled({ doc: "B" }, v), "a gloss by itself, its paper, its threads");
-  ok(toggle(["x"], "x").length === 0 && toggle([], "x")[0] === "x", "veils go on and off");
+  const glass = { docs: ["A"], threads: ["hand"], lifted: [] };
+  const marks = [
+    { doc: "A", threads: ["race"] },                       // a glassed paper's highlight in thread "race"
+    { doc: "B", threads: ["race"] },                       // an open paper's, in the same thread
+    { doc: "B", threads: ["sound"] },
+    { doc: "C", threads: ["hand"] },
+  ];
+  let gt = glassedThreads(glass, marks);
+  ok(gt.has("race") && gt.has("hand") && !gt.has("sound"), "a thread holding a glassed paper's highlight is under glass; one put there by hand too");
+  ok(markGlassed(marks[0], glass, gt) && markGlassed(marks[1], glass, gt) && !markGlassed(marks[2], glass, gt) && markGlassed(marks[3], glass, gt),
+    "glass spreads: the open paper's highlight in that thread is under glass too");
+  ok(threadGlass("race", glass, marks) === "spread" && threadGlass("hand", glass, marks) === "hand" && threadGlass("sound", glass, marks) === "", "why a thread is under glass");
+  glass.lifted.push("race");
+  gt = glassedThreads(glass, marks);
+  ok(!gt.has("race") && markGlassed(marks[0], glass, gt) && !markGlassed(marks[1], glass, gt) && threadGlass("race", glass, marks) === "lifted",
+    "a lifted thread is open again; the glassed paper's own highlight stays under glass");
+  ok(glossGlassed({ glass: true }, emptyGlass(), new Set()) && glossGlassed({ doc: "A" }, glass, gt) && !glossGlassed({ doc: "A", lifted: true }, glass, gt) &&
+    !glossGlassed({ doc: "B" }, glass, gt) && glossGlassed({ doc: "B", threads: ["hand"] }, glass, gt),
+    "a gloss: by hand, by its paper (unless lifted), by a glassed thread");
+  ok(JSON.stringify(fitGlass({ docs: ["X"], threads: ["y"] })) === JSON.stringify({ docs: ["X"], threads: ["y"], lifted: [] }) &&
+    fitGlass(null).lifted.length === 0, "an older veil is read as glass");
+  const old = S.migrate({ v: 2, favour: 50, settings: {}, glosses: [{ text: "a", veiled: true }, { text: "b", veiled: false }] }, T0);
+  ok(old.glosses[0].glass === true && !("veiled" in old.glosses[0]) && !old.glosses[1].glass && !("veiled" in old.glosses[1]), "a veiled gloss becomes glassed");
+  ok(toggle(["x"], "x").length === 0 && toggle([], "x")[0] === "x", "glass goes on and off");
 }
 
 console.log(fails ? `${fails} FAILED` : "all passed");

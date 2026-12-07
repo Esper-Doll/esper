@@ -5,7 +5,7 @@
 import { Zotero, annotationOf, noteOf, citekey, authors, year, isPDF, stored } from "./zotero.js";
 import { Reader, COLOURS } from "./reader.js";
 import { paperFacts, noteText, byPlace, markdownOf } from "./paper.js";
-import { threadsOf, threadName, threadMarkdown, emptyVeil, markVeiled, glossVeiled, toggle } from "./study.js";
+import { threadsOf, threadName, threadMarkdown, fitGlass, glassedThreads, threadGlass, markGlassed, glossGlassed, toggle } from "./study.js";
 import { Hearth, HearthError, faintFrom, faintInput } from "./hearth.js";
 import { buildGraph, layout } from "./graph.js";
 import { Firmament } from "./stars.js";
@@ -23,8 +23,10 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   let allThreads = [], sheetThreads = new Set();
   let hearth = Hearth.load(), sky = null;
   const LIB = "esper.doll.librarian", librarian = () => localStorage.getItem(LIB) === "awake";
-  const getVeil = async () => (await zstore.meta("veil")) || emptyVeil();
-  async function setVeil(v) { await zstore.setMeta("veil", v); ctx.marksChanged?.(); }
+  // under glass (study.js): studied here, never the minds' material; an older veil read as glass
+  const getGlass = async () => fitGlass((await zstore.meta("glass")) || (await zstore.meta("veil")));
+  async function setGlass(v) { await zstore.setMeta("glass", v); ctx.marksChanged?.(); }
+  const isGlassed = async (id) => (await getGlass()).docs.includes(id);
   if (cred) z = new Zotero(cred.key, cred.userID);
 
   /* ------------------------------------------------ connecting */
@@ -198,22 +200,24 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     nb.textContent = "";
     for (const n of notes) { const p = document.createElement("div"); p.className = "znote"; p.textContent = noteText(n.note); nb.append(p); }
     await paintPaperMarks();
-    const veiled = (await getVeil()).docs.includes(d.id);
-    $("zpVeil").textContent = veiled ? "Veiled from the minds · unveil" : "Veil it from the minds";
-    $("zpVeil").classList.toggle("danger", veiled);
-    const gist = librarian() ? await zstore.meta(`gist:${d.id}`) : null, can = librarian() && hearth?.can("llm") && !veiled;
+    const glassed = await isGlassed(d.id);
+    $("zpGlass").textContent = glassed ? "Under glass · take it out" : "Put it under glass";
+    $("zpGlass").classList.toggle("danger", glassed);
+    $("zpGlassNote").hidden = !glassed;
+    const gist = librarian() ? await zstore.meta(`gist:${d.id}`) : null, can = librarian() && hearth?.can("llm");
     $("zpGistBox").hidden = !can && !gist;
     $("zpGist").textContent = gist || ""; $("zpGist").hidden = !gist;
     $("zpGistBtn").textContent = gist ? "Ask again" : "Ask the librarian"; $("zpGistBtn").hidden = !can;
   }
   // what the paper argues, in a few sentences, from the owner's own model (the PC reads the PDF if Zotero has it)
   $("zpGistBtn").onclick = async () => {
-    if (!paper || !hearth || !librarian() || (await getVeil()).docs.includes(paper.d.id)) return;
+    if (!paper || !hearth || !librarian()) return;
+    const glassed = await isGlassed(paper.d.id);         // (help asked for, under glass: the PC keeps nothing of it)
     const d = paper.d, b = $("zpGistBtn");
     b.disabled = true; b.textContent = "Your PC is reading…";
     try {
       const marks = byPlace(await marksOf(d)).filter((m) => m.type !== "image").slice(0, 20).map((m) => m.text.slice(0, 400));
-      const r = await hearth.ask("gist", { title: d.title, author: d.author || "", year: d.year || "", att: d.att || "", text: "", highlights: marks });
+      const r = await hearth.ask("gist", { title: d.title, author: d.author || "", year: d.year || "", att: d.att || "", text: "", highlights: marks, ...(glassed ? { glass: true } : {}) });
       if (typeof r?.gist !== "string" || !r.gist.trim()) throw new HearthError("Your PC's model gave no answer.");
       await zstore.setMeta(`gist:${d.id}`, r.gist.trim().slice(0, 2400));
       if (paper?.d.id === d.id) showPaper(paper.d, paper.it);
@@ -299,9 +303,9 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     if (!hearth || !librarian()) return;
     ctx.toast("The librarian is looking…");
     try {
-      const { marks, docs, graph } = await skyData(), v = await getVeil();
-      const open = marks.filter((m) => !markVeiled(m, v));                // (the veiled never leave the phone)
-      const seen = buildGraph({ marks: open, docs, glosses: ctx.soul().glosses.filter((g) => !glossVeiled(g, v)) });
+      const { marks, docs, graph } = await skyData(), v = await getGlass(), gt = glassedThreads(v, marks);
+      const open = marks.filter((m) => !markGlassed(m, v, gt));           // (under glass: never the minds' material)
+      const seen = buildGraph({ marks: open, docs, glosses: ctx.soul().glosses.filter((g) => !glossGlassed(g, v, gt)) });
       const lines = faintFrom(await hearth.ask("faint", faintInput(seen, open, docs)), seen);
       await zstore.setMeta("faint", lines);
       ctx.toast(lines.length ? `${lines.length} faint line${lines.length === 1 ? "" : "s"}: tap a star to see why.` : "The librarian saw no new lines.");
@@ -375,9 +379,10 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     const marks = byPlace((await markStore.all()).filter((m) => (m.threads || []).includes(name)));
     const docs = await docsOf(new Set(marks.map((m) => m.doc)));
     $("ztName").textContent = name;
-    const tv = (await getVeil()).threads.includes(name);
-    $("ztVeil").textContent = tv ? "Veiled from the minds · unveil" : "Veil this thread from the minds";
-    $("ztVeil").classList.toggle("danger", tv);
+    const why = threadGlass(name, await getGlass(), await markStore.all());
+    $("ztGlass").textContent = why === "hand" ? "Under glass · take it out" : why === "spread" ? "Under glass: it holds a glassed paper's highlights · lift it"
+      : why === "lifted" ? "Lifted: open, though it holds a glassed paper's highlights · back under glass" : "Put this thread under glass";
+    $("ztGlass").classList.toggle("danger", why === "hand" || why === "spread");
     $("ztCount").textContent = `${marks.length} highlight${marks.length === 1 ? "" : "s"} across ${docs.size} paper${docs.size === 1 ? "" : "s"}`;
     const box = $("ztList");
     box.textContent = "";
@@ -389,12 +394,17 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       box.append(h, ul);
     }
   }
-  $("ztVeil").onclick = async () => {
+  $("ztGlass").onclick = async () => {
     if (!thread) return;
-    const v = await getVeil();
-    v.threads = toggle(v.threads, thread);
-    await setVeil(v);
-    ctx.toast(v.threads.includes(thread) ? "Veiled. The minds won't see this thread, or its highlights." : "Unveiled.");
+    const v = await getGlass(), why = threadGlass(thread, v, await markStore.all());
+    if (why === "spread" || why === "lifted") {
+      v.lifted = toggle(v.lifted, thread);
+      ctx.toast(why === "spread" ? "Lifted. Its other highlights are open again; the glassed paper's stay under glass." : "Back under glass.");
+    } else {
+      v.threads = toggle(v.threads, thread);
+      ctx.toast(v.threads.includes(thread) ? "Under glass. Study it as ever; it won't shape the minds." : "Out of glass.");
+    }
+    await setGlass(v);
     showThread(thread);
   };
   $("ztBack").onclick = () => { thread = null; $("zThread").hidden = true; $("zHome").hidden = false; render(); };
@@ -407,13 +417,14 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     document.body.append(a); a.click(); a.remove();
   };
   $("zpBack").onclick = closePaper;
-  // the veil: the minds (on your PC) never see a veiled paper, its highlights, its glosses. Your own vault still does
-  $("zpVeil").onclick = async () => {
+  // under glass: the paper, its highlights and glosses studied as ever, help asked for when wanted; never the minds'
+  // material. Threads holding its highlights go under glass with it (unless lifted)
+  $("zpGlass").onclick = async () => {
     if (!paper) return;
-    const v = await getVeil();
+    const v = await getGlass();
     v.docs = toggle(v.docs, paper.d.id);
-    await setVeil(v);
-    ctx.toast(v.docs.includes(paper.d.id) ? "Veiled. The minds won't see this paper, or anything you marked in it." : "Unveiled.");
+    await setGlass(v);
+    ctx.toast(v.docs.includes(paper.d.id) ? "Under glass. Study it as ever; it won't shape the minds." : "Out of glass.");
     showPaper(paper.d, paper.it);
   };
   // a PDF Zotero has no copy of (a linked file on the computer, or none): this phone's own copy, kept for the paper
@@ -491,7 +502,9 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     pagesSeen.clear();
     $("rAlong").classList.toggle("min", localStorage.getItem(ALONG) === "min");
     try { ctx.along?.open($("rAlongCv")); } catch { /* (her clips did not load: the corner stays dark) */ }
-    setTimeout(() => doc === d && alongSay("along_open", { title: shortTitle(d.title) }, true), 1400);
+    alongGlass = false;
+    isGlassed(d.id).then((g) => { alongGlass = g; });
+    setTimeout(() => doc === d && (alongGlass ? alongSay("along_glass", {}, true) : alongSay("along_open", { title: shortTitle(d.title) }, true)), 1400);
     alongPoke();
     reader ||= new Reader($("rd"), { select: onSelect, tapMark: openSheet, page: onPage, tap2: () => bars(), zoom: paintZoom, scrolled, area: onArea });
     reader.gap = 74;
@@ -522,8 +535,10 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   const ALONG = "esper.along", pagesSeen = new Set();
   let alongT = 0, alongLast = 0, idleT = 0;
   const shortTitle = (t) => String(t || "").split(/[:.?!]/)[0].trim().toLowerCase().slice(0, 42);
+  let alongGlass = false;                                // (a paper under glass: she says so once, then nothing of it)
   function alongSay(moment, fill = {}, urgent = false) {
     if (!doc || !ctx.along || $("rAlong").classList.contains("min")) return;
+    if (alongGlass && moment !== "along_glass") return;
     const gap = Date.now() - alongLast;
     if (gap < (urgent ? 6e3 : 40e3)) return;
     const l = ctx.along.line(moment, fill);

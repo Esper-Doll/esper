@@ -88,6 +88,8 @@ Input:
 
 Reply: `{"gist": "three to five sentences"}`.
 
+- With `"glass": true` the paper is **under glass**: the owner asked for help with it, but it must never become the minds' material. The Hearth answers, then keeps nothing: no log of the text or the reply, nothing in any notebook, nothing the night can read.
+
 - With `att`, the Hearth reads the PDF's text itself (first ~12,000 words).
 - With no `att`, the phone sends the text.
 

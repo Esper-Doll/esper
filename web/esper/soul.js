@@ -39,6 +39,7 @@ export function migrate(s, now) {
   for (const k of Object.keys(base.settings)) if (!(k in s.settings)) s.settings[k] = base.settings[k];
   if (typeof s.favour !== "number") s.favour = 40;
   if ((s.v || 1) < 2) delete s.needs;                // (2: the four needs retired; favour and the log carry on)
+  for (const g of s.glosses || []) if ("veiled" in g) { if (g.veiled) g.glass = true; delete g.veiled; }   // (the veil is glass now)
   s.v = SAVE_VERSION;
   return s;
 }
