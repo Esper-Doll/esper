@@ -9,7 +9,8 @@
  *      -o build/seance_test tests/seance_test.c -lm && build/seance_test
  * RECORD=file: also writes a demo (the companion's ?demo SEANCE): the messages a session sends, timed.
  * Link version 3 (web/ESPER_LINK.md): HELLO, NO, and places: GET / SET / DESC of a track's parameter, a global, a MENU
- * setting and the page's knob. */
+ * setting and the page's knob. Steps 2 and 3: HANDS (taken away by the phone, locked on the keyboard), a write lighting
+ * its knob, WATCH (places pushed as they change, the events), and the watch stopping when the phone goes quiet. */
 #if BOARD_SMK37
 #define ESPER_BENCH_MAIN esper_test_main
 #include "esper_test.c"
@@ -315,6 +316,136 @@ static void places(void)
     result("LINK 3: the page's K8: no place (NO 4)", r && r[1] == NO_RANGE, 0);
 }
 
+/* ---- link 3 steps 2 and 3: hands, watch */
+static void tick(uint32_t ms)                            /* time passes; the link served every ms; the phone says nothing */
+{
+    uint32_t t;
+    for (t = 0; t < ms; t++) {
+        if (t % 5u == 0u)
+            run_ms(5);
+        ed_service();
+    }
+}
+static uint32_t count_from(uint32_t from, uint32_t cmd, uint32_t kind, int k)   /* messages cmd (and kind = first byte) */
+{
+    uint32_t at = from, n, c = 0;
+    while (at < outn) {
+        n = out[at + 4] | out[at + 5] << 8;
+        if (out[at + 6 + 4] == cmd && (k < 0 || out[at + 6 + 5] == kind))
+            c++;
+        at += n + 6u;
+    }
+    return c;
+}
+static void both_octs(uint32_t ms)                       /* OCT- and OCT+ held together ms, then let go */
+{
+    uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
+    fm1_in.buttons |= both;
+    hands_keys();
+    fm1_ms += ms;
+    hands_keys();
+    fm1_in.buttons &= ~both;
+    hands_keys();
+}
+static void hands_watch(void)
+{
+    uint8_t a[64];
+    const uint8_t *r;
+    uint32_t n, from;
+    char note[200];
+    uint32_t sel0 = song.sel;
+    int16_t lvl0 = trk[1].p[P_LEVEL];
+    /* hands */
+    r = ask(ED_HANDS, a, 0, ED_HANDS, &n);
+    result("LINK 3: HANDS: on, not locked, at first", r && n == 2 && r[0] == 1 && r[1] == 0, 0);
+    a[0] = 0;
+    r = ask(ED_HANDS, a, 1, ED_HANDS, &n);
+    result("LINK 3: HANDS 0 takes them away", r && r[0] == 0 && r[1] == 0, 0);
+    a[0] = 0, a[1] = 1, a[2] = P_LEVEL, a[3] = (uint8_t)((40 + 8192) & 127), a[4] = (uint8_t)((40 + 8192) >> 7);
+    {
+        int16_t was = trk[1].p[P_LEVEL];
+        r = ask(ED_SET, a, 5, ED_NO, &n);
+        result("LINK 3: hands off: SET refused (NO 3), nothing changed", r && r[0] == ED_SET && r[1] == NO_HANDS && trk[1].p[P_LEVEL] == was, 0);
+    }
+    a[0] = 0, a[1] = 64 + 3;
+    r = ask(ED_KNOB, a, 2, ED_NO, &n);
+    result("LINK 3: hands off: KNOB refused (NO 3)", r && r[0] == ED_KNOB && r[1] == NO_HANDS, 0);
+    a[0] = 0, a[1] = 1, a[2] = P_LEVEL;
+    r = ask(ED_GET, a, 3, ED_GET, &n);
+    result("LINK 3: hands off: GET still answered", r && n == 5, 0);
+    a[0] = 1;
+    r = ask(ED_HANDS, a, 1, ED_HANDS, &n);
+    result("LINK 3: HANDS 1 gives them back", r && r[0] == 1 && r[1] == 0, 0);
+    /* the keyboard's lock: OCT- + OCT+ held a second */
+    both_octs(300);
+    result("LINK 3: a brush of OCT- + OCT+ (0.3 s): nothing", ed_hands == 1 && ed_lock == 0, 0);
+    both_octs(2600);
+    result("LINK 3: OCT- + OCT+ held past 2 s (UPDATE MODE's countdown, let go): nothing", ed_hands == 1 && ed_lock == 0, 0);
+    from = outn;
+    both_octs(1000);
+    tick(5);
+    result("LINK 3: OCT- + OCT+ held 1 s: hands off and locked, the phone told unasked",
+           ed_hands == 0 && ed_lock == 1 && count_from(from, ED_HANDS, 0, 0) == 1, 0);
+    a[0] = 1;
+    r = ask(ED_HANDS, a, 1, ED_HANDS, &n);
+    result("LINK 3: locked: HANDS 1 from the phone refused (still off, locked)", r && r[0] == 0 && r[1] == 1, 0);
+    from = outn;
+    both_octs(1000);
+    tick(5);
+    result("LINK 3: OCT- + OCT+ held 1 s again: hands back, unlocked, the phone told",
+           ed_hands == 1 && ed_lock == 0 && count_from(from, ED_HANDS, 1, 0) == 1, 0);
+    /* a write lights its knob */
+    go_home(), run_ms(200);
+    ui.hot_t = 0, ui.hot_col = 3;
+    {
+        uint32_t id = ENGINES[TSEL->eng_req % NENGINES]->knob[0];
+        a[0] = 0, a[1] = (uint8_t)song.sel, a[2] = (uint8_t)id, a[3] = (uint8_t)((TSEL->p[id] + 8192) & 127), a[4] = (uint8_t)((TSEL->p[id] + 8192) >> 7);
+        r = ask(ED_SET, a, 5, ED_SET, &n);
+        result("LINK 3: a SET of the page's K1 lights K1, as if turned", r && ui.hot_col == 0 && ui.hot_t > 0, 0);
+    }
+    /* watch: track 2's LEVEL, the page's K1; transport and track events */
+    from = outn;
+    a[0] = 0, a[1] = 1, a[2] = P_LEVEL, a[3] = 3, a[4] = 0, a[5] = 0, a[6] = (1u << EV_TRANSPORT) | (1u << EV_TRACK);
+    r = ask(ED_WATCH, a, 7, ED_WATCH, &n);
+    result("LINK 3: WATCH two places and two events", r && r[0] == 2 && r[1] == ((1u << EV_TRANSPORT) | (1u << EV_TRACK)), 0);
+    tick(120);
+    snprintf(note, sizeof note, "%u CHANGED, %u transport, %u track", count_from(from, ED_CHANGED, 0, -1),
+             count_from(from, ED_EVENT, EV_TRANSPORT, 0), count_from(from, ED_EVENT, EV_TRACK, 0));
+    result("LINK 3: WATCH: each place and event sent at once, as it stands",
+           count_from(from, ED_CHANGED, 0, -1) == 2 && count_from(from, ED_EVENT, EV_TRANSPORT, 0) == 1 && count_from(from, ED_EVENT, EV_TRACK, 0) == 1, note);
+    from = outn;
+    tick(300);
+    result("LINK 3: WATCH: nothing again while nothing changes", count_from(from, ED_CHANGED, 0, -1) == 0 && count_from(from, ED_EVENT, 0, -1) == 0, 0);
+    from = outn;
+    trk[1].p[P_LEVEL] = 33;                              /* (changed on the keyboard) */
+    tick(120);
+    {
+        uint32_t na = 0;
+        r = reply(from, ED_CHANGED, &na);
+        result("LINK 3: WATCH: a change on the keyboard comes unasked", r && r[0] == 0 && r[1] == 1 && r[2] == P_LEVEL && v14(r + 3) == 33 &&
+               count_from(from, ED_CHANGED, 0, -1) == 1, 0);
+    }
+    from = outn;
+    song.sel = (song.sel + 1u) % NTRK, ui.force = 1;
+    tick(150);
+    {
+        uint32_t na = 0;
+        r = reply(from, ED_CHANGED, &na);
+        snprintf(note, sizeof note, "track event %u; K1 now %u %u %u", count_from(from, ED_EVENT, EV_TRACK, 0), r ? r[0] : 9, r ? r[1] : 9, r ? r[2] : 99);
+        result("LINK 3: WATCH: another track selected: the event, and K1 as the place it stands for now",
+               count_from(from, ED_EVENT, EV_TRACK, 0) == 1 && r && r[0] == 0 && r[1] == song.sel, note);
+    }
+    from = outn;
+    song.g[G_BPM] = (int16_t)(song.g[G_BPM] + 1);
+    tick(120);
+    result("LINK 3: WATCH: the tempo changed: a transport event", count_from(from, ED_EVENT, EV_TRANSPORT, 0) == 1, 0);
+    song.g[G_BPM] = (int16_t)(song.g[G_BPM] - 1);
+    tick(W_TIMEOUT + 200u);
+    result("LINK 3: WATCH stops when the phone has said nothing for a while", !w_n && !w_mask, 0);
+    song.sel = sel0, trk[1].p[P_LEVEL] = lvl0, ui.force = 1;   /* (the keyboard as it was, for the tests after) */
+    go_home(), run_ms(300);
+}
+
 int main(void)
 {
     uint8_t a[4];
@@ -334,10 +465,11 @@ int main(void)
         (void)m;
         i = (uint32_t)strlen((const char *)r + 5) + 1u;
         snprintf(note, sizeof note, "link v%u caps %u", r[5 + i + 1], r[5 + i + 2]);
-        result("SEANCE: INFO says link 3, mirror, knobs and places", r[5 + i + 1] == 3 && r[5 + i + 2] == 15, note);
+        result("SEANCE: INFO says link 3, mirror, knobs, places, hands, watch", r[5 + i + 1] == 3 && r[5 + i + 2] == 63, note);
     }
     rx_at = outn;
     places();
+    hands_watch();
     rx_at = outn;
 
     /* the mirror on, a fast link: the phone's screen is the keyboard's */

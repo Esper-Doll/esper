@@ -94,5 +94,43 @@ for (const clicks of [64, 200, 24]) {
   check("v3: an older keyboard (link 1): no HELLO asked, no places", !old.hello && !old.has(FEATURE.PLACES));
 }
 
+
+// link 3 steps 2 and 3: hands, watch, events
+{
+  const { EsperLink, FEATURE, SPACE, EV, CMD, r14, parseEvent } = await import("./esperlink.js");
+  const { MockEsper } = await import("./mockdevice.js");
+  const dev = new MockEsper({ recording: Promise.resolve([]) }), link = new EsperLink(dev, "mock");
+  await link.info();
+  check("v3: HELLO lists watch and hands", link.has(FEATURE.WATCH) && link.has(FEATURE.HANDS));
+  let h = await link.hands();
+  check("hands: on, unlocked at first", h.hands && !h.lock);
+  h = await link.hands(false);
+  let why = null;
+  try { await link.setWait({ s: SPACE.TRACK, a: 0, b: 0 }, 5); } catch (e) { why = e.no; }
+  check("hands off: a SET is refused with NO 3, nothing changed", !h.hands && why === 3 && dev.tp[0][0] === 100);
+  h = await link.hands(true);
+  check("hands back", h.hands && !h.lock);
+  const frames = [];
+  link.onSysex((c, a) => frames.push([c, Array.from(a)]));
+  dev.toggleLock();
+  check("the keyboard's lock: the phone told unasked", frames.some(([c, a]) => c === CMD.HANDS && a[0] === 0 && a[1] === 1));
+  h = await link.hands(true);
+  check("locked: the phone can't give them back", !h.hands && h.lock);
+  dev.toggleLock();
+  frames.length = 0;
+  await link.watch([{ s: SPACE.TRACK, a: 1, b: 2 }, { s: SPACE.KNOB, a: 0, b: 0 }], [EV.TRANSPORT, EV.TRACK]);
+  const changed = frames.filter(([c]) => c === CMD.CHANGED), events = frames.filter(([c]) => c === CMD.EVENT).map(([, a]) => parseEvent(a));
+  check("watch: each place sent at once (the page's knob as its place)", changed.length === 2 && changed[1][1].slice(0, 3).join() === "0,0,0", JSON.stringify(changed));
+  check("watch: the transport and the track as they stand", events.some((e) => e.kind === "transport" && e.bpm === 120 && !e.playing) && events.some((e) => e.kind === "track" && e.track === 0));
+  frames.length = 0;
+  dev.turnValue(1, 2, -10);
+  const c2 = frames.filter(([c]) => c === CMD.CHANGED);
+  check("watch: a value turned on the keyboard comes unasked", c2.length === 1 && r14(c2[0][1], 3) === 80);
+  frames.length = 0;
+  dev.turnValue(3, 3, 5);
+  check("watch: an unwatched value: nothing", !frames.length);
+  check("events: parsed", parseEvent([3, 1, 2]).section === 2 && parseEvent([4, 1, 8192 + 7 & 127, (8192 + 7) >> 7]).step === 7 && parseEvent([1, 72, 79, 0]).title === "HO");
+}
+
 console.log(fails ? `SEANCE (companion): ${fails} FAILED` : "SEANCE (companion): all passed");
 process.exit(fails ? 1 : 0);

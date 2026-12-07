@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="esper-version" content="0.11.0">
+<meta name="esper-version" content="0.12.0">
 <meta name="description" content="ESPER's companion: the Toiler, her goddess, the keyboard's screen and an XY pad over it, and backups.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -305,6 +305,9 @@
   .assign span { flex: 1; color: var(--rose1); letter-spacing: .08em; }
   .assign button { width: auto; min-height: 40px; padding: 6px 16px; }
   .pins { margin: 10px 0 0; padding: 10px 12px; }
+  .sstate { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 0; margin: 0 0 6px; }
+  .sstate span { font-size: 13px; letter-spacing: .08em; color: var(--mid); }
+  .sstate button { width: auto; min-height: 34px; padding: 4px 12px; font-size: 13px; margin-left: auto; }
   .faders .fhead { display: flex; justify-content: flex-end; margin-top: 6px; }
   .faders .fhead button { width: auto; min-height: 34px; padding: 4px 12px; font-size: 13px; }
   .faders .fhead button[aria-pressed="true"] { border-color: var(--t1); color: var(--t1); }
@@ -441,6 +444,7 @@
       <button id="sWatch" aria-pressed="true">Watch</button><button id="sTouch" aria-pressed="false">Touch</button>
     </div>
   </div>
+  <div class="sstate"><span id="sState"></span><button class="ghost" id="sHands" hidden></button></div>
   <div class="glass" id="glass">
     <canvas id="screen" width="240" height="240" aria-label="The keyboard's screen"></canvas>
     <canvas id="pad" aria-label="XY pad: drag to turn the two knobs marked X and Y" hidden></canvas>

@@ -2,7 +2,7 @@
 // ESPER companion: the page. The Toiler at home and the goddess's altar (ALTAR), the rites that tend them (RITES), the
 // keyboard's screen and the pad over it (SÉANCE), the keyboard's link, backups, colour and her keeping (KEEP). Her state: soul.js; her words: voice.js
 // and lines.json; her house: toiler.js; what the phone keeps: library.js.
-import { connect, EsperLink, CAP, readBackup, CMD, r14 } from "./esperlink.js";
+import { connect, EsperLink, CAP, readBackup, CMD, r14, FEATURE, EV, parseEvent } from "./esperlink.js";
 import { library, soulStore } from "./library.js";
 import { MockEsper } from "./mockdevice.js";
 import { THEMES, applyTheme, shades } from "./themes.js";
@@ -17,7 +17,7 @@ import { markStore, zstore } from "./library.js";
 import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak, emptyGlass, fitGlass, glassedThreads, glossGlassed } from "./study.js";
 import { Hearth } from "./hearth.js";
 
-export const APP_VERSION = "0.11.0";
+export const APP_VERSION = "0.12.0";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -550,7 +550,7 @@ function padToKnobs() {                                 // (the pad's point wher
 }
 const pad = new XYPad($("pad"), (x, y) => {
   const a = { ...axes() }, px = pinOf("x"), py = pinOf("y");
-  if (!link) return;
+  if (!link || !hands.hands) return;                    // (hands off: the pad turns nothing)
   for (const [p, v] of [[px, x], [py, y]]) if (p) { p.v = v; link.cc(targetOf(p.cc).global ? 0 : p.track - 1, p.cc, v); }
   if (px) a.x = -1;
   if (py) a.y = -1;
@@ -655,7 +655,13 @@ function renderSeance() {
   mirrorWanted();
   if (!bank.show()) bank.forget();
   else if (!$("v-seance").hidden) bankSoon();
+  handsUI(); stateLine();
+  if (link && link.has(FEATURE.HANDS) && !$("v-seance").hidden && !handsAsked) {
+    handsAsked = true;
+    link.hands().then((h) => { hands = h; handsUI(); }).catch(() => {});
+  }
 }
+let handsAsked = false;
 $("sWatch").onclick = () => { sv().touch = false; chosen = -1; save(); renderSeance(); };
 $("sTouch").onclick = () => { sv().touch = true; save(); renderSeance(); };
 $("sConnect").onclick = () => $("connectBtn").click();
@@ -680,7 +686,41 @@ function paintScreen() {
 // the fader bank (link v3): read again when the page changes, at most every 250 ms, while the SÉANCE is up
 const bank = new FaderBank($("fBody"), {
   state: () => { const v = sv(); v.faders ||= { pins: [], follow: true }; return v.faders; }, save, link: () => link,
+  watched: (places) => watchNow(places),
 });
+// link 3 step 3: the faders' places and the transport watched (their changes come unasked); MIRROR's keep-alive, or
+// this every 3 s, keeps the watch going
+let watchList = [], watchT = 0;
+function watchNow(places = watchList) {
+  watchList = places;
+  if (!link || !link.has(FEATURE.WATCH) || $("v-seance").hidden) return;
+  link.watch(places, [EV.TRANSPORT, EV.TRACK, EV.SONG]).catch(() => {});
+  clearInterval(watchT);
+  watchT = setInterval(() => { if (!link || $("v-seance").hidden || document.visibilityState !== "visible") { clearInterval(watchT); return; } if (!mirrorOn) link.ping().catch(() => {}); }, 3000);
+}
+// link 3 step 2: hands. The phone can take them away (and give them back); the keyboard can lock them away
+let hands = { hands: true, lock: false };
+function handsUI() {
+  const b = $("sHands"), on = !!(link && link.has(FEATURE.HANDS));
+  b.hidden = !on;
+  if (!on) return;
+  b.textContent = hands.lock ? "hands off · locked on the keyboard" : hands.hands ? "✋ hands off" : "hands are off · give them back";
+  b.classList.toggle("danger", !hands.hands);
+  b.setAttribute("aria-pressed", String(!hands.hands));
+  b.title = hands.lock ? "OCT- and OCT+ held together a second, on the keyboard, gives them back" : "";
+  bank.setHands(hands.hands);
+}
+$("sHands").onclick = async () => {
+  if (!link) return;
+  try { hands = await link.hands(hands.lock ? undefined : !hands.hands); } catch (e) { toast(plain(e)); }
+  handsUI();
+  if (hands.lock) toast("locked on the keyboard: hold OCT- and OCT+ together a second there to give them back.");
+};
+let transport = null, song = null;
+function stateLine() {
+  const t = transport;
+  $("sState").textContent = !t ? "" : `${t.playing ? "▶" : "■"} ${t.bpm} bpm${song?.running ? ` · song §${song.section + 1}` : ""}`;
+}
 let bankT = 0;
 function bankSoon() {
   if (bankT || $("v-seance").hidden) return;
@@ -688,12 +728,21 @@ function bankSoon() {
 }
 function onFrame(cmd, a) {
   if (cmd === LINK.ROWS) { if (mirrorOn) screen.rows(a); return; }
-  if (cmd === CMD.SET && a.length >= 5) { bank.heard({ s: a[0], a: a[1], b: a[2] }, r14(a, 3)); return; }
+  if ((cmd === CMD.SET || cmd === CMD.CHANGED) && a.length >= 5) { bank.heard({ s: a[0], a: a[1], b: a[2] }, r14(a, 3)); return; }
+  if (cmd === CMD.HANDS && a.length >= 2) { hands = { hands: !!a[0], lock: !!a[1] }; handsUI(); return; }
+  if (cmd === CMD.EVENT) {
+    const e = parseEvent(a);
+    if (e.kind === "transport") transport = e;
+    else if (e.kind === "song") song = e;
+    else if (e.kind === "track") bankSoon();             // (the page's knobs stand for another track's values now)
+    stateLine();
+    return;
+  }
   if (cmd !== LINK.PAGE) return;
   const was = page?.title;
   page = parsePage(a);
-  if (page.title !== was) { chosen = -1; $("sTitle").textContent = page.title; bank.descs.clear(); }
-  bankSoon();
+  if (page.title !== was) { chosen = -1; $("sTitle").textContent = page.title; bank.descs.clear(); bankSoon(); }
+  else if (!link?.has(FEATURE.WATCH)) bankSoon();        // (no watch: read again when the page says something moved)
   const ax = axes();
   if (ax.x >= 0) fx.heard(ax.x, page.knobs[ax.x].ratio);
   if (ax.y >= 0) fy.heard(ax.y, page.knobs[ax.y].ratio);
@@ -720,7 +769,7 @@ $("connectBtn").onclick = async () => {
   try {
     if (link) link.close();
     if (sxOff) { sxOff(); sxOff = null; }
-    bank.forget();
+    bank.forget(); handsAsked = false; hands = { hands: true, lock: false }; transport = song = null; clearInterval(watchT);
     mirrorOn = false; clearInterval(keepAlive); page = null; hear(false);
     link = DEMO ? new EsperLink(new MockEsper({ latency: 2, recording: loadRecording() }), "simulated SMK-37 Pro") : await connect();
     const d = await link.info();

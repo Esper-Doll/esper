@@ -4,7 +4,7 @@
 // new version takes over. Her state is not here: it is in IndexedDB (library.js) and survives every update.
 // A version's files are fetched past the browser's own cache (GitHub Pages lets it keep them 10 minutes: a fresh
 // page with a stale app.js was the result), and within a version they come only from its cache: never mixed.
-const VERSION = "esper-0.11.0";
+const VERSION = "esper-0.12.0";
 const FILES = [
   "./", "index.html", "app.js", "esperlink.js", "library.js", "mockdevice.js", "themes.js", "toiler.js", "soul.js",
   "voice.js", "pad.js", "seance.js", "faders.js", "zotero.js", "reader.js", "codex.js", "paper.js", "study.js", "graph.js", "stars.js", "vault.js", "zip.js", "hearth.js", "lines.json", "manifest.webmanifest", "art/toiler.bin.gz", "fonts/PixelifySans.ttf",

@@ -1,6 +1,10 @@
 # ESPER LINK v3
 
-Status: **step 1 built** (2026-12-06): HELLO, NO, and GET / SET / DESC on spaces 0–3, on both boards, with the phone's fader bank. The rest is agreed but not built. Link v2 stays answered exactly as it was.
+Status: **steps 1–3 built.**
+- 2026-12-06, step 1: HELLO, NO, and GET / SET / DESC on spaces 0–3, with the phone's fader bank.
+- 2026-12-07, steps 2–3: HANDS and the keyboard's lock; WATCH, CHANGED and EVENT, with live faders and a transport line on the phone.
+
+All of it is on both boards. Steps 4–6 are agreed but not built. Link v2 stays answered exactly as it was.
 
 ## Why v3 doesn't have to be redone every time
 
@@ -33,10 +37,10 @@ As v2: `F0 7D 46 4C cmd args.. F7`; all bytes 7-bit.
 | 84 | **GET** | address | address, v14 value |
 | 85 | **SET** | address, v14, how (optional): 0 set, 1 add, 2 **ask** | address, v14 the value now (after clamping); with *ask*: nothing until answered (below). Until *ask* is built: NO 0 |
 | 86 | **DESC** | address | address, format, v14 min, v14 max, v14 default, label str, unit str, then (format ENUM) the names str, as many as fit in one frame (the rest are shown as numbers) |
-| 87 | **WATCH** | up to 16 addresses, then an event mask (below); none = stop | the same list back |
+| 87 | **WATCH** | up to 16 addresses, then an event mask (below); none = stop | how many places, the mask. Every watched place and wanted event is then sent once at once, as it stands |
 | 88 | **CHANGED** (pushed) | — | address, v14: a watched place changed (on the keyboard, by a knob, by motion, by a song) |
-| 89 | **EVENT** (pushed) | — | kind, then its bytes (below) |
-| 90 | **HANDS** | 0 take hands away, 1 give back, none = ask | hands now (0/1), and who holds the lock (0 nobody, 1 the keyboard) |
+| 89 | **EVENT** (pushed) | — | kind, then its bytes (below). For a page's knob, CHANGED names the place it stands for now |
+| 90 | **HANDS** | 0 take hands away, 1 give back, none = ask | hands now (0/1), and the lock (0 none, 1 the keyboard's). Also sent unasked when the lock changes |
 | 91 | **SNAP** | op: 0 list; 1 take, slot; 2 put back, slot; 3 forget, slot | op, rc, then per slot: used, age in seconds (v14) |
 | 92 | **LYRIC** | op: 0 get line n; 1 set line n, word ids (v14 each) | n, word ids |
 | 93 | **SAY** | how long (tenths of a second), str (≤ 24 chars) | — (a short line shown on the keyboard's screen) |
@@ -66,22 +70,25 @@ WATCH's event mask chooses what the keyboard tells the phone unasked:
 
 | bit | event | its bytes |
 |---|---|---|
-| 0 | transport | playing 0/1, bpm v14 (×10), the bar and step |
+| 0 | transport | playing 0/1, bpm v14 |
 | 1 | page | the page's name (as PAGE) |
 | 2 | track selected | track |
 | 3 | pattern / song section | slot, section |
-| 4 | a step played (rate-limited) | track, step |
+| 4 | the position, while playing | the selected track, its step (v14) |
 
 Notes already come out over USB as ordinary MIDI. That is how the phone hears the playing.
 
-Pushes are rate-limited (about 20 a second in all) and never wait for USB, like the mirror.
+Places and events are checked every 50 ms and sent only when they change, as USB has room. Nothing waits for USB, as with the mirror. The watch stops after 8 seconds without any frame from the phone; the mirror's keep-alive, or a PING, keeps it going.
 
 ## Hands (the kill switch)
 
 - **Hands on (the default):** SET, KNOB, SNAP put back and LYRIC set are accepted.
 - **HANDS 0 from the link:** every write is refused with NO 3. Reads, WATCH and the mirror carry on. Anything can take hands away at any time, and the phone has a big button for it.
-- **The keyboard's lock:** a key combination on the keyboard (proposed: SHIFT + STOP, held a second) takes hands away **and locks them**. While locked, HANDS 1 from the link is refused; only the same combination on the keyboard gives them back. A small hand mark on the screen shows hands are off.
-- **On the screen:** a write from the link flashes the knob's ring, so writes are never invisible.
+- **The keyboard's lock:** **OCT- and OCT+ held together 0.6–2 seconds, then let go** (neither board has SHIFT or STOP). It takes hands away **and locks them**, and the screen says PHONE HANDS OFF. While locked, HANDS 1 from the link is refused; only the same combination on the keyboard gives them back (PHONE HANDS ON). Held 2 seconds or more, it is UPDATE MODE's countdown, as before, and the lock is left alone.
+- **RAM only:** a restart gives the hands back.
+- **Hands off refuses** SET and KNOB with NO 3. The backup and restore are not affected: they are the owner's own, asked for on purpose.
+- **On the screen:** a write from the link lights the page's knob it landed on, as if turned, so writes are never invisible.
+- **Not built yet:** a lasting hand mark on the screen while hands are off. It is better placed with the keyboard in front of us.
 
 ## Ask: proposals on the screen
 
@@ -118,7 +125,7 @@ The table describes what HELLO reports. If a board runs short of flash or RAM, a
 
 ## What this costs
 
-Measured for step 1: **+2,064 B of flash and +16 B of RAM** on the SMK-37 (image 524,760 B; RAM 93,728 B of the 96 KiB limit, so about 4.5 KB is left). The snapshot slots below need re-thinking against that.
+Measured for step 1: **+2,064 B of flash and +16 B of RAM** on the SMK-37 (image 524,760 B; RAM 93,728 B of the 96 KiB limit, so about 4.5 KB is left). Steps 2–3: **+208 B of RAM** (93,936 B; FM-1 92,368 B). The snapshot slots below need re-thinking against that.
 
 Estimated for the whole of v3:
 
@@ -128,8 +135,8 @@ Estimated for the whole of v3:
 ## Order of building
 
 1. **Built:** HELLO, NO, GET/SET/DESC on spaces 0–3, and the phone's **fader bank** (the page's knobs, plus up to 8 faders pinned to any parameter).
-2. Hands, with the keyboard's lock and the screen mark.
-3. WATCH, CHANGED, events.
+2. **Built:** hands, with the keyboard's lock (the lasting screen mark still to do).
+3. **Built:** WATCH, CHANGED, events. The phone's faders move live, and the SÉANCE shows the transport.
 4. Snapshots with the automatic slot.
 5. Space 4, favour, and space 5, the phone sources assignable in the mod matrix.
 6. Ask, SAY, LYRIC.
@@ -138,7 +145,7 @@ Each step is testable on the bench (the emulator and the node tests) before hard
 
 ## To agree
 
-1. The lock's key combination (SHIFT + STOP?) and whether it should also stop the mirror.
+1. ~~The lock's key combination~~: OCT- + OCT+ held a second (there is no SHIFT or STOP). It doesn't stop the mirror.
 2. Four snapshot slots in RAM, or fewer to save RAM.
 3. Whether *ask* times out as a refusal (proposed) or stays up until answered.
 4. Whether space 5 (phone sources) replaces the XY pad's CCs, or sits alongside them. Proposed: alongside. The CCs stay for other gear.

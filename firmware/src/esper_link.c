@@ -40,15 +40,29 @@
  *                        each (as many as fit: the rest shown as numbers)
  *   A place is three bytes: space, a, b. 0 a track's parameter (track, P_*); 1 a global (0, G_*); 2 a MENU setting (0,
  *   its id: editor_menu.c's, for good); 3 the page's knob (0, knob 0..3): the place it stands for now, and the reply
- *   names that place (a knob that is an action, or K5..K8: NO 4). */
+ *   names that place (a knob that is an action, or K5..K8: NO 4).
+ * 2026-12-07, link 3 steps 2 and 3:
+ *   90 HANDS [on]      -> hands (1: the link may write), lock (1: taken away on the keyboard). 0 takes them away; 1
+ *                        gives them back, unless the keyboard locked them. Also sent unasked when the lock changes.
+ *                        Hands off: SET and KNOB are refused (NO 3); reads, WATCH and the mirror go on. The lock:
+ *                        OCT- and OCT+ held together 0.6 .. 2 s, then let go (longer: UPDATE MODE's countdown, main.c);
+ *                        the same again gives them back. RAM only: a restart gives the hands back
+ *   87 WATCH place.. mask -> count, mask. Up to W_N places, then the events wanted (a bit each, below); none: stop.
+ *                        Then, unasked: 88 CHANGED place, v14 for each place at once and whenever it changes (by a
+ *                        knob, motion, a song, the link); a page's knob as the place it stands for now. And 89 EVENT
+ *                        kind, ..: 0 transport (playing, bpm v14), 1 page (its title 0), 2 the selected track, 3 the
+ *                        song (running, its section), 4 the position (track, step v14; while playing). Checked every
+ *                        W_MS; stops when the phone has sent nothing for W_TIMEOUT ms (MIRROR 2 counts)
+ *   A write from the link to a value on the page lights that knob, as if turned. */
 #define ED_HDR0 0x7D
 #define ED_HDR1 0x46
 #define ED_HDR2 0x4C
 enum { ED_INFO = 1, ED_HELLO, ED_NO, ED_PING = 25, ED_BACKUP_LIST = 65, ED_BACKUP_GET, ED_BACKUP_PUT, ED_MIRROR = 80,
-       ED_ROWS, ED_PAGE, ED_KNOB, ED_GET, ED_SET, ED_DESC };
+       ED_ROWS, ED_PAGE, ED_KNOB, ED_GET, ED_SET, ED_DESC, ED_WATCH, ED_CHANGED, ED_EVENT, ED_HANDS };
 enum { NO_UNKNOWN, NO_LENGTH, NO_BUSY, NO_HANDS, NO_RANGE };
 #define ESPER_LINK_VER 3u
-#define ESPER_LINK_CAPS 15u                              /* bit 0: the backup; 1: the mirror; 2: PAGE and KNOB; 3: places */
+#define ESPER_LINK_CAPS 63u                              /* bit 0: the backup; 1: the mirror; 2: PAGE and KNOB; 3: places;
+                                                          * 4: hands; 5: watch */
 #ifndef ED_FRAME_MAX
 #define ED_FRAME_MAX 640u                                /* usb.c sx_frame: the longest frame taken */
 #endif
@@ -519,8 +533,140 @@ static void ed_hello(void)
     ed_b(2), ed_b(1);
     ed_b(3), ed_b(1);
     ed_b(4), ed_b(1);
+    ed_b(5), ed_b(1);                                    /* (5 watch and events, 6 hands: ESPER_LINK.md) */
+    ed_b(6), ed_b(1);
     ed_b(0);
     ed_send();
+}
+
+/* ------------------------------------------------------------ hands --- */
+static uint8_t ed_hands = 1, ed_lock, ed_hands_due;
+static void hands_reply(void)
+{
+    ed_begin(ED_HANDS), ed_b(ed_hands), ed_b(ed_lock);
+}
+/* main loop: OCT- + OCT+ held together 0.6 .. 2 s and let go: the keyboard's lock on, or off again */
+static void hands_keys(void)
+{
+    static uint8_t held;
+    static uint32_t t0;
+    uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]), d;
+    if ((fm1_in.buttons & both) == both) {
+        if (!held)
+            held = 1, t0 = fm1_ms;
+        return;
+    }
+    if (!held)
+        return;
+    held = 0, d = fm1_ms - t0;
+    if (d < 600u || d >= 2000u)
+        return;                                          /* (a brush of both; or UPDATE MODE's countdown, let go) */
+    ed_lock = (uint8_t)!ed_lock, ed_hands = (uint8_t)!ed_lock, ed_hands_due = 1;
+    ui_message(ed_lock ? "PHONE HANDS OFF" : "PHONE HANDS ON");
+}
+/* a write from the link landed on place p: the page's knob showing it lit, as if turned */
+static void hands_lit(const place_t *p)
+{
+    place_t q;
+    uint32_t k;
+    for (k = 0; k < 4u; k++)
+        if (pl_knob(k, &q) && q.s == p->s && q.a == p->a && q.b == p->b) {
+            ui.hot_col = (uint8_t)k, ui.hot_t = 40;
+            return;
+        }
+}
+
+/* ------------------------------------------------------------ watch --- */
+#define W_N 16u
+#define W_MS 50u
+#define W_TIMEOUT 8000u
+enum { EV_TRANSPORT, EV_PAGE, EV_TRACK, EV_SONG, EV_POS, EV_N };
+static struct {
+    place_t p, at;                                       /* as asked; the place it stood for when last sent */
+    int16_t v;
+    uint8_t sent;
+} w_list[W_N];
+static uint8_t w_n, w_mask, w_due;                      /* (w_due: events to send at once, a bit each) */
+static uint32_t w_seen, w_t;
+static struct { uint8_t playing, sel, running, row; int16_t bpm; uint16_t step; const char *title; } w_last;
+static int ed_room(void) { return (ed_n + 3u) / 3u <= ED_SX_ROOM(); }
+static const char *w_title(void) { return ui.home ? "HOME" : ui.menu ? "MENU" : cur_page()->title; }
+static void w_start(const uint8_t *a, uint32_t na)       /* the places, then the mask (none: stop) */
+{
+    uint32_t i;
+    w_n = 0, w_mask = 0;
+    if (!na)
+        return;
+    for (i = 0; i + 3u < na && w_n < W_N; i += 3u, w_n++)
+        w_list[w_n].p.s = a[i], w_list[w_n].p.a = a[i + 1], w_list[w_n].p.b = a[i + 2], w_list[w_n].sent = 0;
+    w_mask = a[na - 1u] & ((1u << EV_N) - 1u);
+    w_due = w_mask;                                      /* (every event wanted: once now, as it stands) */
+    w_seen = fm1_ms;
+}
+/* an event into ed_out (0: nothing to say) */
+static int w_event(uint32_t kind)
+{
+    ed_begin(ED_EVENT), ed_b(kind);
+    switch (kind) {
+    case EV_TRANSPORT: ed_b(song.playing != 0), ed_v(song.g[G_BPM]); break;
+    case EV_PAGE: ed_str(w_title(), 12); break;
+    case EV_TRACK: ed_b(song.sel % NTRK); break;
+    case EV_SONG: ed_b(chain.running != 0), ed_b(chain.row); break;
+    default: ed_b(song.sel % NTRK), ed_v(TSEL->seq_idx); break;
+    }
+    return 1;
+}
+/* main loop: the watched places and the events, sent as they change and as USB has room (never waiting) */
+static void w_pump(void)
+{
+    uint32_t i, k;
+    if (!w_n && !w_mask)
+        return;
+    if (fm1_ms - w_seen > W_TIMEOUT) {                   /* (the phone has gone: stop) */
+        w_n = 0, w_mask = 0;
+        return;
+    }
+    if (fm1_ms - w_t < W_MS)
+        return;
+    w_t = fm1_ms;
+    for (i = 0; i < w_n; i++) {
+        place_t q = w_list[i].p;
+        int32_t v;
+        if (q.s == PL_KNOB ? !(!q.a && pl_knob(q.b, &q)) : !pl_of(&q.s, &q))
+            continue;                                    /* (no place now: a page's knob that is an action) */
+        v = pl_get(&q);
+        if (w_list[i].sent && v == w_list[i].v && !memcmp(&q, &w_list[i].at, sizeof q))
+            continue;
+        pl_reply(ED_CHANGED, &q), ed_v(v);
+        if (!ed_room())
+            return;                                      /* (the rest next time) */
+        ed_send();
+        w_list[i].at = q, w_list[i].v = (int16_t)v, w_list[i].sent = 1;
+    }
+    if ((w_mask >> EV_TRANSPORT & 1u) && ((song.playing != 0) != w_last.playing || song.g[G_BPM] != w_last.bpm))
+        w_due |= 1u << EV_TRANSPORT;
+    if ((w_mask >> EV_PAGE & 1u) && w_title() != w_last.title)
+        w_due |= 1u << EV_PAGE;
+    if ((w_mask >> EV_TRACK & 1u) && song.sel != w_last.sel)
+        w_due |= 1u << EV_TRACK;
+    if ((w_mask >> EV_SONG & 1u) && ((chain.running != 0) != w_last.running || chain.row != w_last.row))
+        w_due |= 1u << EV_SONG;
+    if ((w_mask >> EV_POS & 1u) && song.playing && TSEL->seq_idx != w_last.step)
+        w_due |= 1u << EV_POS;
+    for (k = 0; k < EV_N; k++) {
+        if (!((w_due >> k) & 1u))
+            continue;
+        w_event(k);
+        if (!ed_room())
+            return;
+        ed_send();
+        w_due &= (uint8_t)~(1u << k);
+        if (k == EV_TRANSPORT) w_last.playing = song.playing != 0, w_last.bpm = song.g[G_BPM];
+        if (k == EV_PAGE) w_last.title = w_title();
+        if (k == EV_TRACK) w_last.sel = song.sel;
+        if (k == EV_SONG) w_last.running = chain.running != 0, w_last.row = chain.row;
+        if (k == EV_POS) w_last.step = TSEL->seq_idx;
+    }
 }
 
 static void ed_handle(const uint8_t *f, uint32_t n)      /* f: the bytes between F0 and F7 */
@@ -550,7 +696,24 @@ static void ed_handle(const uint8_t *f, uint32_t n)      /* f: the bytes between
         return;
     }
     if (cmd == ED_KNOB && n == 6u) {
+        if (!ed_hands) {
+            ed_no(cmd, NO_HANDS);
+            return;
+        }
         ed_knob(a[0], (int32_t)a[1] - 64);
+        return;
+    }
+    if (cmd == ED_HANDS && (n == 4u || n == 5u)) {
+        if (n == 5u && !a[0])
+            ed_hands = 0;
+        else if (n == 5u && !ed_lock)
+            ed_hands = 1;
+        hands_reply(), ed_send();
+        return;
+    }
+    if (cmd == ED_WATCH && (n == 4u || (n - 5u) % 3u == 0u)) {
+        w_start(a, n - 4u);
+        ed_begin(cmd), ed_b(w_n), ed_b(w_mask), ed_send();
         return;
     }
     if (cmd == ED_HELLO && n == 4u) {
@@ -579,10 +742,15 @@ static void ed_handle(const uint8_t *f, uint32_t n)      /* f: the bytes between
             ed_no(cmd, NO_RANGE);
             return;
         }
+        if (!ed_hands) {
+            ed_no(cmd, NO_HANDS);
+            return;
+        }
         if ((why = pl_set(&p, ed_rv(a + 3), n == 10u ? a[5] : 0u)) != 255u) {
             ed_no(cmd, why);
             return;
         }
+        hands_lit(&p);
         pl_reply(cmd, &p);
         ed_v(pl_get(&p));
         ed_send();
@@ -598,7 +766,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)      /* f: the bytes between
         ed_send();
         return;
     }
-    ed_no(cmd, cmd == ED_INFO || cmd == ED_PING || cmd == ED_HELLO || (cmd >= ED_MIRROR && cmd <= ED_DESC) ? NO_LENGTH
+    ed_no(cmd, cmd == ED_INFO || cmd == ED_PING || cmd == ED_HELLO || (cmd >= ED_MIRROR && cmd <= ED_HANDS) ? NO_LENGTH
                                                                                                     : NO_UNKNOWN);
 }
 /* main loop: ESPER's frames; anything else stays for ota_service() */
@@ -607,8 +775,16 @@ static void ed_service(void)
     const uint8_t *p;
     uint32_t n;
     mir_pump();
+    hands_keys();
+    if (ed_hands_due) {                                  /* (the lock changed on the keyboard: the phone told) */
+        hands_reply();
+        if (ed_room())
+            ed_send(), ed_hands_due = 0;
+    }
+    w_pump();
     if (!ota_frame_get(&p, &n) || n < 4u || p[0] != ED_HDR0 || p[1] != ED_HDR1 || p[2] != ED_HDR2)
         return;
+    w_seen = fm1_ms;
     if (p[3] >= ED_BACKUP_LIST) {                        /* large frames: handled in place, then freed */
         ed_handle(p, n);
         ota_frame_done();

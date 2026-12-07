@@ -18,8 +18,9 @@ export const placeName = (p, d) => (p.s === SPACE.TRACK ? `T${p.a + 1} ` : "") +
 
 export class FaderBank {
   // root: the panel; state(): the saved {pins: [place], follow: bool}; save(): keep it; link(): the link or null
-  constructor(root, { state, save, link }) {
-    this.root = root; this.state = state; this.save = save; this.link = link;
+  // watched(places): the places now on faders, to WATCH (link 3, step 3: their changes come unasked)
+  constructor(root, { state, save, link, watched = null }) {
+    this.root = root; this.state = state; this.save = save; this.link = link; this.watched = watched; this.handsOn = true;
     this.descs = new Map(); this.rows = new Map(); this.lists = new Map();
     this.pagePlaces = []; this.busy = false; this.due = 0;
     this.build();
@@ -104,8 +105,14 @@ export class FaderBank {
     box.append(r.node);
     return r;
   }
+  // hands off (the phone's switch, or the keyboard's lock): the faders still show, and can't move
+  setHands(on) {
+    this.handsOn = on;
+    for (const r of this.rows.values()) r.input.disabled = !on || !r.d;
+  }
   // a fader moved: shown at once; SET at most every 40 ms, the last value always sent
   move(r, v) {
+    if (!this.handsOn) return;
     r.val.textContent = showValue(r.d, v);
     r.want = v;
     const send = () => { r.timer = 0; r.sent = performance.now(); const l = this.link(); if (l) l.set(r.p, r.want); };
@@ -117,6 +124,7 @@ export class FaderBank {
     r.name.textContent = placeName(r.p, d);
     r.input.min = d.min; r.input.max = d.max;
     r.input.setAttribute("aria-label", placeName(r.p, d));
+    r.input.disabled = !this.handsOn;
     if (!r.drag && !r.timer) { r.input.value = v; r.val.textContent = showValue(d, v); }
   }
   // everything read again: the page's knobs (which places they stand for now) and the pins' values
@@ -144,6 +152,7 @@ export class FaderBank {
         if (g.d) this.paint(r, g.d, g.value); else { r.name.textContent = "gone"; r.input.disabled = true; }
       }
       this.pagePlaces = page.map((g) => placeKey(g.place));
+      if (this.watched) this.watched([...page.map((g) => g.place), ...pins.filter((g) => g.d).map((g) => g.place)]);
       this.hint.textContent = s.follow && !page.length ? "this page's knobs aren't values (actions, steps). pin anything below."
         : s.pins.length >= MAX_PINS ? `${MAX_PINS} faders, the most.` : "pin any parameter: it stays whatever page is up.";
       this.pinBox.hidden = !pins.length;

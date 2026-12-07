@@ -5,10 +5,13 @@
 // (the bytes after F0 7D 46 4C cmd), and close(): Web MIDI (BackupConnection) or a simulated device (mockdevice.js).
 import { BackupConnection, captureBackup, restoreBackup, readBackup } from "../fm1backup.js";
 
-export const CMD = { INFO: 1, HELLO: 2, NO: 3, PING: 25, GET: 84, SET: 85, DESC: 86 };
-export const CAP = { BACKUP: 1, MIRROR: 2, KNOBS: 4, PLACES: 8 };  // INFO's capability bits
+export const CMD = { INFO: 1, HELLO: 2, NO: 3, PING: 25, GET: 84, SET: 85, DESC: 86, WATCH: 87, CHANGED: 88, EVENT: 89, HANDS: 90 };
+export const CAP = { BACKUP: 1, MIRROR: 2, KNOBS: 4, PLACES: 8, HANDS: 16, WATCH: 32 };  // INFO's capability bits
 // link v3 (web/ESPER_LINK.md): HELLO's features, by id; a place's spaces; NO's reasons
-export const FEATURE = { BACKUP: 1, MIRROR: 2, KNOBS: 3, PLACES: 4 };
+export const FEATURE = { BACKUP: 1, MIRROR: 2, KNOBS: 3, PLACES: 4, WATCH: 5, HANDS: 6 };
+// WATCH's events (a bit each in its mask; EVENT's first byte)
+export const EV = { TRANSPORT: 0, PAGE: 1, TRACK: 2, SONG: 3, POS: 4 };
+export const WATCH_MAX = 16;
 export const SPACE = { TRACK: 0, GLOBAL: 1, MENU: 2, KNOB: 3 };
 export const NO_WHY = ["unknown", "length", "busy", "hands off", "no such place"];
 export const FMT = { INT: 0, PCT: 1, BIPCT: 2, TIME: 3, LFOHZ: 4, CUTOFF: 5, DB: 6, SEMI: 7, ENUM: 8, BPM: 9, NOTE: 10, ONOFF: 11, OCT: 12, STEPS: 13, DTIME: 14 };
@@ -37,6 +40,16 @@ export function parseDesc(a) {
   d.label = cstr(a, at); d.unit = cstr(a, at); d.names = [];
   while (at.i < a.length) d.names.push(cstr(a, at));
   return d;
+}
+// EVENT's arguments: kind, then its own
+export function parseEvent(a) {
+  const k = a[0];
+  if (k === EV.TRANSPORT) return { kind: "transport", playing: !!a[1], bpm: r14(a, 2) };
+  if (k === EV.PAGE) { const at = { i: 1 }; return { kind: "page", title: cstr(a, at) }; }
+  if (k === EV.TRACK) return { kind: "track", track: a[1] };
+  if (k === EV.SONG) return { kind: "song", running: !!a[1], section: a[2] };
+  if (k === EV.POS) return { kind: "pos", track: a[1], step: r14(a, 2) };
+  return { kind: "?" };
 }
 // a value as the phone shows it (the keyboard's own formats are richer: its PAGE says them for the page's knobs)
 export function showValue(d, v) {
@@ -111,6 +124,14 @@ export class EsperLink {
   async desc(p) { return parseDesc(await this.ask(CMD.DESC, [p.s, p.a, p.b])); }
   async setWait(p, v, how = 0) { const a = await this.ask(CMD.SET, [p.s, p.a, p.b, ...v14(v), how]); return r14(a, 3); }
   set(p, v, how = 0) { this.sysex(CMD.SET, [p.s, p.a, p.b, ...v14(v), how]); }   // (no wait: its reply comes as a frame)
+  // hands: {hands, lock}. on: undefined asks; false takes them away; true gives them back (not past the keyboard's lock)
+  async hands(on) { const a = await this.ask(CMD.HANDS, on === undefined ? [] : [on ? 1 : 0]); return { hands: !!a[0], lock: !!a[1] }; }
+  // watch places (at most WATCH_MAX) and events (EV bits); none: stop. The keyboard then sends CHANGED and EVENT frames
+  async watch(places = [], events = []) {
+    if (!places.length && !events.length) { await this.ask(CMD.WATCH, []); return; }
+    const mask = events.reduce((m, e) => m | 1 << e, 0);
+    await this.ask(CMD.WATCH, [...places.slice(0, WATCH_MAX).flatMap((p) => [p.s, p.a, p.b]), mask]);
+  }
   async ping() { await this.request([CMD.PING, []], { timeout: 1000 }); return true; }
   can(cap) { return !!(this.device && this.device.caps & cap); }
   async backup(onProgress) {

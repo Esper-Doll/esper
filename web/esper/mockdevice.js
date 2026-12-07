@@ -32,6 +32,21 @@ export class MockEsper {
     this.staged = null;
     this.tp = [0, 1, 2, 3].map(() => MOCK_P.map((d) => d.def));
     this.gv = MOCK_G.map((d) => d.def); this.menu = { 23: 0 }; this.sel = 0;
+    this.handsOn = true; this.lock = false; this.watched = []; this.wmask = 0;
+  }
+  // the keyboard's lock (OCT- + OCT+ held a second), for tests and the demo
+  toggleLock() { this.lock = !this.lock; this.handsOn = !this.lock; this.emit(90, [this.handsOn ? 1 : 0, this.lock ? 1 : 0]); }
+  // a value changed: every watched place that is it, told
+  told() {
+    for (const w of this.watched) {
+      const q = this.place(...w);
+      if (!q) continue;
+      const v = q.h[0][q.h[1]], k = q.p.join();
+      if (this.wlast.get(w.join()) !== k + "=" + v) { this.wlast.set(w.join(), k + "=" + v); this.emit(88, [...q.p, ...v14(v)]); }
+    }
+  }
+  turnValue(t, b, d) {                                  // (a knob on the keyboard: the demo's "someone turned it")
+    const p = MOCK_P[b]; this.tp[t][b] = Math.max(p.min, Math.min(p.max, this.tp[t][b] + d)); this.told();
   }
   // link v3: a place's descriptor and its value's holder ([array, index]); the page's knob resolved (null: none)
   place(s, a, b) {
@@ -45,7 +60,21 @@ export class MockEsper {
     const no = (why) => this.emit(3, [cmd, why]);
     if (cmd === 2) {
       const t = [..."ESPER 0.1"].map((c) => c.charCodeAt(0));
-      return this.emit(2, [...t, 0, 3, 2, 8, 4, MOCK_P.length, 4, MOCK_G.length, 640 & 127, 640 >> 7, 1, 1, 2, 1, 3, 1, 4, 1, 0]);
+      return this.emit(2, [...t, 0, 3, 2, 8, 4, MOCK_P.length, 4, MOCK_G.length, 640 & 127, 640 >> 7, 1, 1, 2, 1, 3, 1, 4, 1, 5, 1, 6, 1, 0]);
+    }
+    if (cmd === 90) {
+      if (a.length && !a[0]) this.handsOn = false; else if (a.length && !this.lock) this.handsOn = true;
+      return this.emit(90, [this.handsOn ? 1 : 0, this.lock ? 1 : 0]);
+    }
+    if (cmd === 87) {
+      this.watched = []; this.wlast = new Map();
+      for (let i = 0; i + 3 < a.length; i += 3) this.watched.push([a[i], a[i + 1], a[i + 2]]);
+      this.wmask = a.length ? a[a.length - 1] : 0;
+      this.emit(87, [this.watched.length, this.wmask]);
+      this.told();
+      if (this.wmask & 1) this.emit(89, [0, this.playing ? 1 : 0, ...v14(this.gv[0])]);
+      if (this.wmask & 4) this.emit(89, [2, this.sel]);
+      return;
     }
     if (cmd !== 84 && cmd !== 85 && cmd !== 86) return no(0);
     if (a.length < 3) return no(1);
@@ -59,12 +88,14 @@ export class MockEsper {
     }
     if (cmd === 85) {
       if (a.length < 5) return no(1);
+      if (!this.handsOn) return no(3);
       if ((a[5] || 0) > 1) return no(0);
       const v = r14(a, 3) + (a[5] === 1 ? arr[i] : 0);
       arr[i] = Math.max(d.min, Math.min(d.max, v));
       if (a[0] === 3 || (a[0] === 0 && a[1] === this.sel && a[2] < 4)) this.knobMoved(a[0] === 3 ? a[2] : a[2]);
     }
     this.emit(cmd, [...q.p, ...v14(arr[i])]);
+    if (cmd === 85) { this.told(); if (a[0] === 1 && a[2] === 0 && this.wmask & 1) this.emit(89, [0, this.playing ? 1 : 0, ...v14(this.gv[0])]); }
   }
   knobMoved(k) {                                        // (a page's knob moved by a place: the page says so)
     if (!this.page || !this.page.knobs[k]) return;
@@ -73,7 +104,7 @@ export class MockEsper {
     this.page.knobs[k].val = String(v);
     this.emit(82, encodePage(this.page));
   }
-  info() { return [..."FELUCCA WEB ESPER ".split("").map((c) => c.charCodeAt(0)), ...[...this.version].map((c) => c.charCodeAt(0)), 0, 4, ...(this.recording ? [3, 15] : [1, 1])]; }
+  info() { return [..."FELUCCA WEB ESPER ".split("").map((c) => c.charCodeAt(0)), ...[...this.version].map((c) => c.charCodeAt(0)), 0, 4, ...(this.recording ? [3, 63] : [1, 1])]; }
   async request([cmd, a]) {
     if (this.latency) await new Promise((r) => setTimeout(r, this.latency));
     if (this.closed) throw new Error("closed");
@@ -120,6 +151,7 @@ export class MockEsper {
     const cmd = bytes[4], a = bytes.slice(5, -1);
     if (cmd === 80) this.mirror(a[0]);
     else if (cmd === 82 && this.page) this.emit(82, encodePage(this.page));
+    else if (cmd === 83 && !this.handsOn) this.emit(3, [83, 3]);
     else if (cmd === 83 && this.page) this.turn(a[0], a[1] - 64);
     else if (cmd === 2 || cmd >= 84 || (cmd > 25 && cmd < 65)) this.v3(cmd, a);
   }
