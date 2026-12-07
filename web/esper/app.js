@@ -2,7 +2,7 @@
 // ESPER companion: the page. The Toiler at home and the goddess's altar (ALTAR), the rites that tend them (RITES), the
 // keyboard's screen and the pad over it (SÉANCE), the keyboard's link, backups, colour and her keeping (KEEP). Her state: soul.js; her words: voice.js
 // and lines.json; her house: toiler.js; what the phone keeps: library.js.
-import { connect, EsperLink, CAP, readBackup } from "./esperlink.js";
+import { connect, EsperLink, CAP, readBackup, CMD, r14 } from "./esperlink.js";
 import { library, soulStore } from "./library.js";
 import { MockEsper } from "./mockdevice.js";
 import { THEMES, applyTheme, shades } from "./themes.js";
@@ -11,12 +11,13 @@ import * as S from "./soul.js";
 import { loadLines, say, lastLine, judge } from "./voice.js";
 import { XYPad, TARGETS, targetOf } from "./pad.js";
 import { Screen, parsePage, Follower, LINK, loadRecording } from "./seance.js";
+import { FaderBank } from "./faders.js";
 import { initCodex } from "./codex.js";
 import { markStore, zstore } from "./library.js";
 import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak, emptyVeil, glossVeiled } from "./study.js";
 import { Hearth } from "./hearth.js";
 
-export const APP_VERSION = "0.9.0";
+export const APP_VERSION = "0.10.0";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -641,6 +642,8 @@ function renderSeance() {
   if (touch) { pad.colors = colors; padToKnobs(); }
   renderKeys(); listeningLine();
   mirrorWanted();
+  if (!bank.show()) bank.forget();
+  else if (!$("v-seance").hidden) bankSoon();
 }
 $("sWatch").onclick = () => { sv().touch = false; chosen = -1; save(); renderSeance(); };
 $("sTouch").onclick = () => { sv().touch = true; save(); renderSeance(); };
@@ -663,12 +666,23 @@ function paintScreen() {
   if (screen.dirty) { screen.dirty = false; scx.putImageData(screen.img, 0, 0); }
   requestAnimationFrame(paintScreen);
 }
+// the fader bank (link v3): read again when the page changes, at most every 250 ms, while the SÉANCE is up
+const bank = new FaderBank($("fBody"), {
+  state: () => { const v = sv(); v.faders ||= { pins: [], follow: true }; return v.faders; }, save, link: () => link,
+});
+let bankT = 0;
+function bankSoon() {
+  if (bankT || $("v-seance").hidden) return;
+  bankT = setTimeout(() => { bankT = 0; bank.refresh(); }, 250);
+}
 function onFrame(cmd, a) {
   if (cmd === LINK.ROWS) { if (mirrorOn) screen.rows(a); return; }
+  if (cmd === CMD.SET && a.length >= 5) { bank.heard({ s: a[0], a: a[1], b: a[2] }, r14(a, 3)); return; }
   if (cmd !== LINK.PAGE) return;
   const was = page?.title;
   page = parsePage(a);
-  if (page.title !== was) { chosen = -1; $("sTitle").textContent = page.title; }
+  if (page.title !== was) { chosen = -1; $("sTitle").textContent = page.title; bank.descs.clear(); }
+  bankSoon();
   const ax = axes();
   if (ax.x >= 0) fx.heard(ax.x, page.knobs[ax.x].ratio);
   if (ax.y >= 0) fy.heard(ax.y, page.knobs[ax.y].ratio);
@@ -695,6 +709,7 @@ $("connectBtn").onclick = async () => {
   try {
     if (link) link.close();
     if (sxOff) { sxOff(); sxOff = null; }
+    bank.forget();
     mirrorOn = false; clearInterval(keepAlive); page = null; hear(false);
     link = DEMO ? new EsperLink(new MockEsper({ latency: 2, recording: loadRecording() }), "simulated SMK-37 Pro") : await connect();
     const d = await link.info();

@@ -3,6 +3,19 @@
 // backup, the objects in memory. For the tests and the companion's demo mode (no keyboard needed).
 import { BACKUP_IDS_ESPER, BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc } from "../fm1backup.js";
 import { parsePage, encodePage } from "./seance.js";
+import { v14, r14 } from "./esperlink.js";
+
+// link v3's places, simulated: a few parameters a track, the globals, a MENU setting; the page's K1..K4 are the
+// selected track's first four (as on HOME)
+const MOCK_P = [
+  { label: "LVL", fmt: 6, min: 0, max: 127, def: 100 }, { label: "PAN", fmt: 2, min: -64, max: 63, def: 0 },
+  { label: "CUT", fmt: 5, min: 0, max: 127, def: 90 }, { label: "RES", fmt: 1, min: 0, max: 127, def: 20 },
+  { label: "WAVE", fmt: 8, min: 0, max: 3, def: 0, names: ["SAW", "SQR", "TRI", "SIN"] },
+  { label: "ATK", fmt: 3, min: 0, max: 127, def: 4 }, { label: "REL", fmt: 3, min: 0, max: 127, def: 40 },
+  { label: "OCT", fmt: 12, min: -3, max: 3, def: 0 },
+];
+const MOCK_G = [{ label: "BPM", fmt: 9, min: 40, max: 240, def: 120 }, { label: "SWNG", fmt: 1, min: 0, max: 100, def: 0 }];
+const MOCK_MENU = { 23: { label: "TUNE", fmt: 0, min: -50, max: 50, def: 0, unit: "ct" } };
 
 const SIZES = { 0: 3840, 1: 572, 9: 3728 };               // the music now, the settings, the user presets' FM6 patches
 const fill = (n, seed) => Uint8Array.from({ length: n }, (_, i) => (i * 131 + seed * 17 + (i >> 3)) & 255);
@@ -17,8 +30,50 @@ export class MockEsper {
       this.objs.set(id, fill(n, id + 1));
     }
     this.staged = null;
+    this.tp = [0, 1, 2, 3].map(() => MOCK_P.map((d) => d.def));
+    this.gv = MOCK_G.map((d) => d.def); this.menu = { 23: 0 }; this.sel = 0;
   }
-  info() { return [..."FELUCCA WEB ESPER ".split("").map((c) => c.charCodeAt(0)), ...[...this.version].map((c) => c.charCodeAt(0)), 0, 4, ...(this.recording ? [2, 7] : [1, 1])]; }
+  // link v3: a place's descriptor and its value's holder ([array, index]); the page's knob resolved (null: none)
+  place(s, a, b) {
+    if (s === 3) return a === 0 && b < 4 ? this.place(0, this.sel, b) : null;
+    if (s === 0 && a < 4 && MOCK_P[b]) return { p: [0, a, b], d: MOCK_P[b], h: [this.tp[a], b] };
+    if (s === 1 && a === 0 && MOCK_G[b]) return { p: [1, 0, b], d: MOCK_G[b], h: [this.gv, b] };
+    if (s === 2 && a === 0 && MOCK_MENU[b]) return { p: [2, 0, b], d: MOCK_MENU[b], h: [this.menu, b] };
+    return null;
+  }
+  v3(cmd, a) {
+    const no = (why) => this.emit(3, [cmd, why]);
+    if (cmd === 2) {
+      const t = [..."ESPER 0.1"].map((c) => c.charCodeAt(0));
+      return this.emit(2, [...t, 0, 3, 2, 8, 4, MOCK_P.length, 4, MOCK_G.length, 640 & 127, 640 >> 7, 1, 1, 2, 1, 3, 1, 4, 1, 0]);
+    }
+    if (cmd !== 84 && cmd !== 85 && cmd !== 86) return no(0);
+    if (a.length < 3) return no(1);
+    const q = this.place(a[0], a[1], a[2]);
+    if (!q) return no(4);
+    const [arr, i] = q.h, d = q.d;
+    if (cmd === 86) {
+      const out = [...q.p, d.fmt, ...v14(d.min), ...v14(d.max), ...v14(d.def)], str = (s) => { for (const c of s || "") out.push(c.charCodeAt(0)); out.push(0); };
+      str(d.label); str(d.unit); for (const n of d.names || []) str(n);
+      return this.emit(86, out);
+    }
+    if (cmd === 85) {
+      if (a.length < 5) return no(1);
+      if ((a[5] || 0) > 1) return no(0);
+      const v = r14(a, 3) + (a[5] === 1 ? arr[i] : 0);
+      arr[i] = Math.max(d.min, Math.min(d.max, v));
+      if (a[0] === 3 || (a[0] === 0 && a[1] === this.sel && a[2] < 4)) this.knobMoved(a[0] === 3 ? a[2] : a[2]);
+    }
+    this.emit(cmd, [...q.p, ...v14(arr[i])]);
+  }
+  knobMoved(k) {                                        // (a page's knob moved by a place: the page says so)
+    if (!this.page || !this.page.knobs[k]) return;
+    const d = MOCK_P[k], v = this.tp[this.sel][k];
+    this.page.knobs[k].ratio = Math.round((v - d.min) / (d.max - d.min) * 1000);
+    this.page.knobs[k].val = String(v);
+    this.emit(82, encodePage(this.page));
+  }
+  info() { return [..."FELUCCA WEB ESPER ".split("").map((c) => c.charCodeAt(0)), ...[...this.version].map((c) => c.charCodeAt(0)), 0, 4, ...(this.recording ? [3, 15] : [1, 1])]; }
   async request([cmd, a]) {
     if (this.latency) await new Promise((r) => setTimeout(r, this.latency));
     if (this.closed) throw new Error("closed");
@@ -66,6 +121,7 @@ export class MockEsper {
     if (cmd === 80) this.mirror(a[0]);
     else if (cmd === 82 && this.page) this.emit(82, encodePage(this.page));
     else if (cmd === 83 && this.page) this.turn(a[0], a[1] - 64);
+    else if (cmd === 2 || cmd >= 84 || (cmd > 25 && cmd < 65)) this.v3(cmd, a);
   }
   // the SÉANCE (link v2), from a recorded session (seance.js loadRecording): MIRROR 1 plays it from the top, looping;
   // its pages say what the knobs are, and a KNOB moves the knob's number (the recorded screen does not follow)

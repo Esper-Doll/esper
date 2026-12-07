@@ -53,5 +53,46 @@ for (const clicks of [64, 200, 24]) {
   f.aim(3, 64, -1); f.aim(3, 76, -1); f.aim(3, 70, -1);
   check("follower: a knob with no ratio, relative", got.join() === "2,-1", got.join());
 }
+
+// link v3 (web/ESPER_LINK.md): HELLO, places, NO, against the simulated keyboard
+{
+  const { EsperLink, FEATURE, SPACE, v14, r14, parseDesc, showValue, placeKey } = await import("./esperlink.js");
+  const { MockEsper } = await import("./mockdevice.js");
+  const { placesOf } = await import("./faders.js");
+  const dev = new MockEsper({ recording: Promise.resolve([]) }), link = new EsperLink(dev, "mock");
+  const d = await link.info();
+  check("v3: INFO says link 3, then HELLO: the board, its counts, the places feature", d.link === 3 && link.hello && link.hello.board === "SMK-37" && link.hello.knobs === 8 && link.has(FEATURE.PLACES) && !link.has(9), JSON.stringify(link.hello.features));
+  check("v3: v14 both ways, low byte first", r14(v14(-5)) === -5 && r14(v14(8191)) === 8191 && v14(1)[0] === 1 && v14(0)[1] === 64);
+  const lvl = { s: SPACE.TRACK, a: 1, b: 0 };
+  let g = await link.get(lvl);
+  check("v3: GET a track's parameter", g.value === 100 && placeKey(g.place) === "0.1.0");
+  const now = await link.setWait(lvl, 999);
+  check("v3: SET past the top: clamped", now === 127 && dev.tp[1][0] === 127);
+  await link.setWait(lvl, -27, 1);
+  check("v3: SET add", dev.tp[1][0] === 100);
+  const wave = await link.desc({ s: SPACE.TRACK, a: 0, b: 4 });
+  check("v3: DESC of an F_ENUM, its names; shown by name", wave.label === "WAVE" && wave.names.join() === "SAW,SQR,TRI,SIN" && showValue(wave, 2) === "TRI");
+  const tune = await link.desc({ s: SPACE.MENU, a: 0, b: 23 });
+  check("v3: DESC of a MENU setting with a unit", tune.unit === "ct" && tune.min === -50 && showValue(tune, 12) === "12 ct");
+  g = await link.get({ s: SPACE.KNOB, a: 0, b: 2 });
+  check("v3: the page's K3 resolves to its place", placeKey(g.place) === "0.0.2" && g.value === 90);
+  let why = null;
+  try { await link.get({ s: SPACE.KNOB, a: 0, b: 7 }); } catch (e) { why = e.no; }
+  check("v3: a place that isn't: NO 4, at once (no timeout)", why === 4);
+  why = null;
+  try { await link.ask(99); } catch (e) { why = e.no; }
+  check("v3: an unknown command: NO 0", why === 0);
+  const t0 = Date.now(), all = await Promise.all([0, 1, 2, 3].map((b) => link.get({ s: SPACE.TRACK, a: 2, b })));
+  check("v3: requests in turn, each its own answer", all.map((x) => x.place.b).join() === "0,1,2,3" && Date.now() - t0 < 500);
+  const heard = [];
+  link.onSysex((c, a) => { if (c === 85) heard.push(r14(a, 3)); });
+  link.set({ s: SPACE.GLOBAL, a: 0, b: 0 }, 133);
+  check("v3: SET without waiting: its reply comes as a frame", heard[0] === 133 && dev.gv[0] === 133);
+  check("v3: the picker's places: a track's, the globals", placesOf("t3", link.hello).length === link.hello.pCount && placesOf("g", link.hello)[1].b === 1);
+  const old = new EsperLink(new MockEsper(), "old");
+  await old.info();
+  check("v3: an older keyboard (link 1): no HELLO asked, no places", !old.hello && !old.has(FEATURE.PLACES));
+}
+
 console.log(fails ? `SEANCE (companion): ${fails} FAILED` : "SEANCE (companion): all passed");
 process.exit(fails ? 1 : 0);

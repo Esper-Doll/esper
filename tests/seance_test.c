@@ -7,7 +7,9 @@
  * its own buttons); build/gen from the same board (tools/build.py --gen-only).
  *   cc -O1 -ffp-contract=off -w -DBOARD_SMK37=1 -Ibuild/gen -Ifirmware/src -Ifirmware/hal \
  *      -o build/seance_test tests/seance_test.c -lm && build/seance_test
- * RECORD=file: also writes a demo (the companion's ?demo SEANCE): the messages a session sends, timed. */
+ * RECORD=file: also writes a demo (the companion's ?demo SEANCE): the messages a session sends, timed.
+ * Link version 3 (web/ESPER_LINK.md): HELLO, NO, and places: GET / SET / DESC of a track's parameter, a global, a MENU
+ * setting and the page's knob. */
 #if BOARD_SMK37
 #define ESPER_BENCH_MAIN esper_test_main
 #include "esper_test.c"
@@ -191,6 +193,128 @@ static void link_ms(uint32_t ms)
     }
     phone_take();
 }
+/* ---- link v3: the last reply (its arguments, their count; 0: none since the request) */
+static const uint8_t *reply(uint32_t from, uint32_t cmd, uint32_t *na)
+{
+    const uint8_t *r = 0;
+    uint32_t at = from, n;
+    while (at < outn) {
+        n = out[at + 4] | out[at + 5] << 8;
+        if (out[at + 6 + 4] == cmd)
+            r = out + at + 6 + 5, *na = n - 6u;
+        at += n + 6u;
+    }
+    return r;
+}
+static const uint8_t *ask(uint32_t cmd, const uint8_t *a, uint32_t n, uint32_t want, uint32_t *na)
+{
+    uint32_t from = outn;
+    send(cmd, a, n);
+    return reply(from, want, na);
+}
+static int32_t v14(const uint8_t *p) { return (int32_t)(p[0] | p[1] << 7) - 8192; }
+static void places(void)
+{
+    uint8_t a[8];
+    const uint8_t *r;
+    uint32_t n, i;
+    int32_t v;
+    char note[200];
+    const param_desc_t *d;
+    track_t *t = &trk[1];
+    /* HELLO */
+    r = ask(ED_HELLO, a, 0, ED_HELLO, &n);
+    {
+        int ok = r && n > 12u && !memcmp(r, "ESPER ", 6), places = 0;
+        i = ok ? (uint32_t)strlen((const char *)r) + 1u : 0u;
+        ok = ok && r[i] == 3 && r[i + 2] == NKNOBS && r[i + 3] == NTRK && r[i + 4] == P_COUNT && r[i + 5] == P_E0 &&
+             r[i + 6] == G_COUNT;
+        for (i += 9; ok && i + 1u < n && r[i]; i += 2)
+            places |= r[i] == 4 && r[i + 1] == 1;
+        snprintf(note, sizeof note, "%u bytes", n);
+        result("LINK 3: HELLO: version 3, the board's knobs, the counts, the places feature", ok && places, note);
+    }
+    /* NO: an unknown command, a known one too short */
+    r = ask(99, a, 0, ED_NO, &n);
+    result("LINK 3: an unknown command is answered NO 0", r && n == 2 && r[0] == 99 && r[1] == NO_UNKNOWN, 0);
+    a[0] = 0;
+    r = ask(ED_GET, a, 1, ED_NO, &n);
+    result("LINK 3: a short GET is answered NO 1", r && n == 2 && r[0] == ED_GET && r[1] == NO_LENGTH, 0);
+    a[0] = 1, a[1] = 0, a[2] = G_COUNT;
+    r = ask(ED_GET, a, 3, ED_NO, &n);
+    result("LINK 3: no such place: NO 4", r && r[1] == NO_RANGE, 0);
+    /* a track's parameter, not the selected track's: GET, SET, SET clamped, SET add */
+    song.sel = 0;
+    a[0] = 0, a[1] = 1, a[2] = P_LEVEL;
+    r = ask(ED_GET, a, 3, ED_GET, &n);
+    result("LINK 3: GET track 2's LEVEL", r && n == 5 && r[0] == 0 && r[1] == 1 && r[2] == P_LEVEL && v14(r + 3) == t->p[P_LEVEL], 0);
+    a[3] = (uint8_t)((50 + 8192) & 127), a[4] = (uint8_t)((50 + 8192) >> 7);
+    r = ask(ED_SET, a, 5, ED_SET, &n);
+    snprintf(note, sizeof note, "reply %d, LEVEL %d, selected %u", r ? v14(r + 3) : -1, t->p[P_LEVEL], song.sel);
+    result("LINK 3: SET track 2's LEVEL 50; the selection unchanged", r && v14(r + 3) == 50 && t->p[P_LEVEL] == 50 && song.sel == 0, note);
+    d = param_desc_of(t->eng_req % NENGINES, P_LEVEL);
+    a[3] = (uint8_t)((8000 + 8192) & 127), a[4] = (uint8_t)((8000 + 8192) >> 7);
+    r = ask(ED_SET, a, 5, ED_SET, &n);
+    result("LINK 3: SET past the top: clamped to its max", r && v14(r + 3) == d->max && t->p[P_LEVEL] == d->max, 0);
+    a[3] = (uint8_t)((-10 + 8192) & 127), a[4] = (uint8_t)((-10 + 8192) >> 7), a[5] = 1;
+    r = ask(ED_SET, a, 6, ED_SET, &n);
+    result("LINK 3: SET add -10", r && v14(r + 3) == d->max - 10 && t->p[P_LEVEL] == d->max - 10, 0);
+    a[5] = 2;
+    r = ask(ED_SET, a, 6, ED_NO, &n);
+    result("LINK 3: SET ask (not built): NO 0, nothing changed", r && r[1] == NO_UNKNOWN && t->p[P_LEVEL] == d->max - 10, 0);
+    /* DESC */
+    r = ask(ED_DESC, a, 3, ED_DESC, &n);
+    snprintf(note, sizeof note, "fmt %u, %d..%d, label \"%s\"", r ? r[3] : 0, r ? v14(r + 4) : 0, r ? v14(r + 6) : 0,
+             r ? (const char *)r + 10 : "");
+    result("LINK 3: DESC of LEVEL: its format, range, default, label", r && r[3] == d->fmt && v14(r + 4) == d->min &&
+           v14(r + 6) == d->max && v14(r + 8) == d->def && !strcmp((const char *)r + 10, d->label), note);
+    /* an F_ENUM's names: the selected track's engine (a global) */
+    a[0] = 1, a[1] = 0, a[2] = G_ENGSEL;
+    r = ask(ED_DESC, a, 3, ED_DESC, &n);
+    {
+        uint32_t k = 10, names = 0;
+        if (r) {
+            k += (uint32_t)strlen((const char *)r + k) + 1u;
+            k += (uint32_t)strlen((const char *)r + k) + 1u;
+            for (; k < n; k += (uint32_t)strlen((const char *)r + k) + 1u)
+                names++;
+        }
+        snprintf(note, sizeof note, "%u names of %d", names, r ? v14(r + 6) - v14(r + 4) + 1 : 0);
+        result("LINK 3: DESC of the engine: an F_ENUM with every name", r && r[3] == F_ENUM &&
+               (int32_t)names == v14(r + 6) - v14(r + 4) + 1, note);
+    }
+    /* a MENU setting: TUNE (id 23), a number in cents, kept with the project */
+    a[0] = 2, a[1] = 0, a[2] = 23;
+    r = ask(ED_DESC, a, 3, ED_DESC, &n);
+    result("LINK 3: DESC of MENU TUNE: a number, -50..50, unit ct", r && r[3] == F_INT && v14(r + 4) == -50 &&
+           v14(r + 6) == 50 && !strcmp((const char *)r + 10, "TUNE") && !strcmp((const char *)r + 15, "ct"), 0);
+    a[3] = (uint8_t)((12 + 8192) & 127), a[4] = (uint8_t)((12 + 8192) >> 7);
+    r = ask(ED_SET, a, 5, ED_SET, &n);
+    snprintf(note, sizeof note, "reply %d, G_TUNE %d", r ? v14(r + 3) : -99, song.g[G_TUNE]);
+    result("LINK 3: SET MENU TUNE 12 cents", r && v14(r + 3) == 12 && song.g[G_TUNE] == 12, note);
+    a[3] = (uint8_t)(8192 & 127), a[4] = (uint8_t)(8192 >> 7);
+    (void)ask(ED_SET, a, 5, ED_SET, &n);
+    /* the page's knob: on HOME, K1 is the engine's first knob, named as its place */
+    go_home(), run_ms(200);
+    a[0] = 3, a[1] = 0, a[2] = 0;
+    r = ask(ED_GET, a, 3, ED_GET, &n);
+    {
+        uint32_t id = ENGINES[TSEL->eng_req % NENGINES]->knob[0];
+        snprintf(note, sizeof note, "place %u %u %u, want 0 %u %u", r ? r[0] : 9, r ? r[1] : 9, r ? r[2] : 99, song.sel, id);
+        result("LINK 3: GET the page's K1 on HOME: the engine's first knob, named as its place",
+               r && r[0] == 0 && r[1] == song.sel && r[2] == id && v14(r + 3) == TSEL->p[id], note);
+        v = TSEL->p[id];
+        a[3] = 1, a[4] = 64, a[5] = 1;                   /* (add +1 - 8192 + 8192: 1 << 0 in v14 is 1, 64 << 7) */
+        a[3] = (uint8_t)((1 + 8192) & 127), a[4] = (uint8_t)((1 + 8192) >> 7);
+        r = ask(ED_SET, a, 6, ED_SET, &n);
+        d = param_desc_of(TSEL->eng_req % NENGINES, id);
+        result("LINK 3: SET add 1 on the page's K1 moves its place", r && r[0] == 0 && TSEL->p[id] == (v < d->max ? v + 1 : v), 0);
+    }
+    a[2] = 7;
+    r = ask(ED_GET, a, 3, ED_NO, &n);
+    result("LINK 3: the page's K8: no place (NO 4)", r && r[1] == NO_RANGE, 0);
+}
+
 int main(void)
 {
     uint8_t a[4];
@@ -210,8 +334,10 @@ int main(void)
         (void)m;
         i = (uint32_t)strlen((const char *)r + 5) + 1u;
         snprintf(note, sizeof note, "link v%u caps %u", r[5 + i + 1], r[5 + i + 2]);
-        result("SEANCE: INFO says link 2, mirror and knobs", r[5 + i + 1] == 2 && r[5 + i + 2] == 7, note);
+        result("SEANCE: INFO says link 3, mirror, knobs and places", r[5 + i + 1] == 3 && r[5 + i + 2] == 15, note);
     }
+    rx_at = outn;
+    places();
     rx_at = outn;
 
     /* the mirror on, a fast link: the phone's screen is the keyboard's */

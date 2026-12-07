@@ -20,6 +20,7 @@ It builds on Felucca's own web tools, which have already proven themselves on th
 |---|---|
 | `esperlink.js` | Web MIDI (`BackupConnection` from `../fm1backup.js`): INFO, backups, the keys heard, CCs, link v2's frames (MIRROR, ROWS, PAGE, KNOB) |
 | `seance.js` | The SÉANCE's pure parts: ROWS into a screen, PAGE, the knob follower (the pad's position to knob clicks, closed on the knob's ratio), the demo recording |
+| `faders.js` | The SÉANCE's fader bank (link v3 places, `../ESPER_LINK.md`): the page's knobs as faders, and up to 8 pinned to any parameter, global or MENU setting |
 | `graph.js`, `stars.js`, `vault.js`, `zip.js` | The firmament (threads as stars, papers as points, drawn in ESPER's pixels); the Obsidian vault's ESPER/ folder, saved as a zip |
 | `hearth.js`, `HEARTH.md` | The Hearth, the owner's own PC over Tailscale: the phone's half, and the contract the PC's half must meet (PDFs, the vault, a local model; its security) |
 | `zotero.js`, `reader.js`, `codex.js` | The Zotero Web API client (sync, files, annotations), the PDF reader (vendor/pdfjs, loaded when a paper opens), the CODEX page |

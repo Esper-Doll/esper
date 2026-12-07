@@ -22,6 +22,7 @@ static void ota_wire_send(const uint8_t *p, uint32_t n)
     memcpy(lk_out, p, n);
     lk_outn = n;
 }
+#define ED_SX_ROOM() 100000u                             /* (no USB queue here: the mirror is never on) */
 #include "../firmware/src/esper_link.c"
 
 /* a request (cmd, args): its reply's arguments (after F0 7D 46 4C cmd), their count; -1: none */

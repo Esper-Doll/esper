@@ -28,14 +28,30 @@
  * The mirror never waits for USB: what is drawn goes into mir_q as complete messages, and only as many as fit; the
  * main loop hands them to USB as the SysEx queue empties. A piece that does not fit is lost; the 120-pixel strip it
  * was in is marked, sent again the next time it is drawn, and while anything is lost the screen is redrawn every
- * MIR_HEAL ms. Strips that come out as they were last sent are not sent again (a hash per strip). */
+ * MIR_HEAL ms. Strips that come out as they were last sent are not sent again (a hash per strip).
+ * 2026-12-06, link version 3 (web/ESPER_LINK.md): features asked for, not assumed; values reached by their place
+ *   2 HELLO           -> "ESPER <v>" 0, the link's version (3), board (1 FM-1, 2 SMK-37), knobs a page (4 / 8), NTRK,
+ *                        P_COUNT, P_E0, G_COUNT, the longest frame taken (v14), then the features: id, version .. 0
+ *   3 NO              (keyboard -> phone) a frame refused: its cmd, why (0 unknown, 1 its length, 2 busy, 3 hands
+ *                        off, 4 no such place / out of reach). Every frame of ours that is not answered otherwise
+ *   84 GET  place     -> place, v14 (v14: two bytes, low 7 bits first, value + 8192, as the editor's)
+ *   85 SET  place v14 [how: 0 set, 1 add] -> place, v14 (the value now: clamped, a fixed one unchanged)
+ *   86 DESC place     -> place, format (F_*), min, max, default (v14 each), label 0, unit 0, then an F_ENUM's names 0
+ *                        each (as many as fit: the rest shown as numbers)
+ *   A place is three bytes: space, a, b. 0 a track's parameter (track, P_*); 1 a global (0, G_*); 2 a MENU setting (0,
+ *   its id: editor_menu.c's, for good); 3 the page's knob (0, knob 0..3): the place it stands for now, and the reply
+ *   names that place (a knob that is an action, or K5..K8: NO 4). */
 #define ED_HDR0 0x7D
 #define ED_HDR1 0x46
 #define ED_HDR2 0x4C
-enum { ED_INFO = 1, ED_PING = 25, ED_BACKUP_LIST = 65, ED_BACKUP_GET, ED_BACKUP_PUT, ED_MIRROR = 80, ED_ROWS, ED_PAGE,
-       ED_KNOB };
-#define ESPER_LINK_VER 2u
-#define ESPER_LINK_CAPS 7u                               /* bit 0: the backup; 1: the mirror; 2: PAGE and KNOB */
+enum { ED_INFO = 1, ED_HELLO, ED_NO, ED_PING = 25, ED_BACKUP_LIST = 65, ED_BACKUP_GET, ED_BACKUP_PUT, ED_MIRROR = 80,
+       ED_ROWS, ED_PAGE, ED_KNOB, ED_GET, ED_SET, ED_DESC };
+enum { NO_UNKNOWN, NO_LENGTH, NO_BUSY, NO_HANDS, NO_RANGE };
+#define ESPER_LINK_VER 3u
+#define ESPER_LINK_CAPS 15u                              /* bit 0: the backup; 1: the mirror; 2: PAGE and KNOB; 3: places */
+#ifndef ED_FRAME_MAX
+#define ED_FRAME_MAX 640u                                /* usb.c sx_frame: the longest frame taken */
+#endif
 
 static uint8_t ed_out[400];                              /* (a BACKUP_GET's 256 bytes, 7-bit packed: ~300) */
 static uint32_t ed_n;
@@ -60,6 +76,17 @@ static void ed_send(void)
 {
     ed_out[ed_n++] = 0xF7;
     ota_wire_send(ed_out, ed_n);
+}
+static void ed_v(int32_t v)                              /* v14, as the editor's: low 7 bits first, + 8192 */
+{
+    uint32_t u = (uint32_t)(clamp(v, -8192, 8191) + 8192);
+    ed_b(u);
+    ed_b(u >> 7);
+}
+static int32_t ed_rv(const uint8_t *p) { return (int32_t)(p[0] | p[1] << 7) - 8192; }
+static void ed_no(uint32_t cmd, uint32_t why)
+{
+    ed_begin(ED_NO), ed_b(cmd), ed_b(why), ed_send();
 }
 static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t max)   /* (as editor.c) */
 {
@@ -335,6 +362,167 @@ static void ed_knob(uint32_t k, int32_t s)              /* KNOB k turned s click
     ESPER_ENC_ADD(e, s * dir);
 }
 
+/* ------------------------------------------------------------ places --- */
+#include "editor_menu.c"                                 /* (ED_MENU: the MENU settings' ids, for good; ed_menu_save) */
+enum { PL_TRACK, PL_GLOBAL, PL_MENU, PL_KNOB };
+typedef struct { uint8_t s, a, b; } place_t;
+static uint32_t pl_row(uint32_t id)                      /* MENU setting id: its row (MI_COUNT: none) */
+{
+    uint32_t i;
+    for (i = 0; i < ED_MENU_N; i++)
+        if (ED_MENU[i][1] == id)
+            return ED_MENU[i][0];
+    return MI_COUNT;
+}
+static int32_t pl_lo(uint32_t row) { return row == MI_TUNE ? TUNE_MIN : 0; }   /* (a number: its values from min) */
+/* the page's knob k: the place it stands for now, as a knob turned by hand moves it (ui_input.c mom_turn's pages) */
+static int pl_knob(uint32_t k, place_t *p)
+{
+    const page_t *pg = cur_page();
+    const param_desc_t *d;
+    int16_t *vp = 0;
+    if (k > 3u || ui.menu)
+        return 0;
+    if (ui.home)
+        d = home_param(k, &vp);
+    else {
+        if (((act_cols() >> k) & 1u) || !(pg->scope == SC_TRACK || pg->scope == SC_ENGINE || pg->scope == SC_GLOBAL) ||
+            pg->graph == GR_EVENTS || pg->graph == GR_SONG || pg->graph == GR_BROWSE || pg->graph == GR_USER ||
+            pg->graph == GR_PATS || pg->graph == GR_SLICES || pg->graph == GR_MOD)
+            return 0;
+        d = page_desc(pg, k, &vp);
+    }
+    if (!d || !vp)
+        return 0;
+    if (vp >= TSEL->p && vp < TSEL->p + P_COUNT)
+        p->s = PL_TRACK, p->a = (uint8_t)song.sel, p->b = (uint8_t)(vp - TSEL->p);
+    else if (vp >= song.g && vp < song.g + G_COUNT)
+        p->s = PL_GLOBAL, p->a = 0, p->b = (uint8_t)(vp - song.g);
+    else
+        return 0;
+    return 1;
+}
+/* a track's parameter or a global: its descriptor and value (0: no such place) */
+static const param_desc_t *pl_param(const place_t *p, int16_t **vp)
+{
+    if (p->s == PL_TRACK && p->a < NTRK && p->b < P_COUNT) {
+        *vp = &trk[p->a].p[p->b];
+        return param_desc_of(trk[p->a].eng_req % NENGINES, p->b);
+    }
+    if (p->s == PL_GLOBAL && !p->a && p->b < G_COUNT) {
+        *vp = &song.g[p->b];
+        return &GP[p->b];
+    }
+    return 0;
+}
+/* a place as asked (a[0..2]) into p, the page's knob resolved: 0 none */
+static int pl_of(const uint8_t *a, place_t *p)
+{
+    int16_t *vp;
+    p->s = a[0], p->a = a[1], p->b = a[2];
+    if (p->s == PL_KNOB)
+        return !p->a && pl_knob(p->b, p);
+    if (p->s == PL_MENU)
+        return !p->a && pl_row(p->b) < MI_COUNT;
+    return pl_param(p, &vp) != 0;
+}
+static int32_t pl_get(const place_t *p)
+{
+    int16_t *vp;
+    uint32_t row;
+    if (p->s == PL_MENU)
+        return (int32_t)menu_get(row = pl_row(p->b)) + pl_lo(row);
+    return pl_param(p, &vp) ? *vp : 0;
+}
+/* the value of p set (how 0) or moved by (how 1) v: NO_* why not, or 255 done */
+static uint32_t pl_set(const place_t *p, int32_t v, uint32_t how)
+{
+    const param_desc_t *d;
+    int16_t *vp;
+    uint32_t row;
+    if (how > 1u)
+        return NO_UNKNOWN;                               /* (2 ask: not yet) */
+    if (how)
+        v += pl_get(p);
+    if (p->s == PL_MENU) {
+        int32_t lo = pl_lo(row = pl_row(p->b));
+        menu_put(row, (uint32_t)(clamp(v, lo, lo + (int32_t)menu_n(row) - 1) - lo));
+        if (row == MI_SERIAL)
+            menu_serial_at = fm1_ms | 1u;               /* (applied 200 ms on: usb_serial_apply) */
+        if (!MI_PROJECT(row))
+            (void)ed_menu_save();
+        ui.force = 1;
+        return 255;
+    }
+    if (!(d = pl_param(p, &vp)))
+        return NO_RANGE;
+    if (p->s == PL_TRACK && chain_busy() && chain_owns(p->b))
+        return NO_BUSY;                                  /* (a song plays: its sections own LEN DIV SWING GATE QNTZ) */
+    if (p->s == PL_GLOBAL && p->b == G_ENGSEL) {         /* the selected track's engine: the safe path */
+        set_engine((uint32_t)clamp(v, 0, NENGINES - 1));
+    } else if (d->max > d->min) {
+        *vp = (int16_t)param_fit(d, enum_orig(d, clamp(v, d->min, d->max)));
+        if (p->s == PL_TRACK) {
+            (void)motion_capture(&trk[p->a], p->b, *vp);
+            if (p->a == song.sel)
+                load_extend(TSEL);                       /* (ui.c undo: an audition's values) */
+        }
+    }
+    ui.force = 1;
+    return 255;
+}
+static void pl_reply(uint32_t cmd, const place_t *p)
+{
+    ed_begin(cmd), ed_b(p->s), ed_b(p->a), ed_b(p->b);
+}
+static void pl_desc(const place_t *p)
+{
+    uint32_t i, n;
+    pl_reply(ED_DESC, p);
+    if (p->s == PL_MENU) {
+        uint32_t row = pl_row(p->b);
+        int32_t lo = pl_lo(row);
+        n = menu_n(row);
+        ed_b(row == MI_TUNE ? F_INT : F_ENUM);
+        ed_v(lo), ed_v(lo + (int32_t)n - 1), ed_v(lo);
+        ed_str(MI_NAME[row], 12);
+        ed_str(row == MI_TUNE ? "ct" : "", 4);
+        for (i = 0; row != MI_TUNE && i < n && ed_n + 14u < sizeof ed_out; i++)
+            ed_str(menu_vname(row, i), 12);
+        return;
+    }
+    {
+        int16_t *vp;
+        const param_desc_t *d = pl_param(p, &vp);
+        ed_b(d->fmt);
+        ed_v(d->min), ed_v(d->max), ed_v(d->def);
+        ed_str(d->label, 8);
+        ed_str(d->unit, 8);
+        if (d->fmt == F_ENUM && d->names)                /* (as many as fit; FM6's SLOT has 41) */
+            for (i = 0, n = (uint32_t)(d->max - d->min) + 1u; i < n && ed_n + 10u < sizeof ed_out; i++)
+                ed_str(d->names[i], 8);
+    }
+}
+static void ed_hello(void)
+{
+    ed_begin(ED_HELLO);
+    ed_str("ESPER " ESPER_VERSION, 16);
+    ed_b(ESPER_LINK_VER);
+#if BOARD_SMK37
+    ed_b(2), ed_b(8);
+#else
+    ed_b(1), ed_b(4);
+#endif
+    ed_b(NTRK), ed_b(P_COUNT), ed_b(P_E0), ed_b(G_COUNT);
+    ed_b(ED_FRAME_MAX & 127u), ed_b(ED_FRAME_MAX >> 7);
+    ed_b(1), ed_b(1);                                    /* the features: id, version (web/ESPER_LINK.md) */
+    ed_b(2), ed_b(1);
+    ed_b(3), ed_b(1);
+    ed_b(4), ed_b(1);
+    ed_b(0);
+    ed_send();
+}
+
 static void ed_handle(const uint8_t *f, uint32_t n)      /* f: the bytes between F0 and F7 */
 {
     uint32_t cmd;
@@ -365,6 +553,41 @@ static void ed_handle(const uint8_t *f, uint32_t n)      /* f: the bytes between
         ed_knob(a[0], (int32_t)a[1] - 64);
         return;
     }
+    if (cmd == ED_HELLO && n == 4u) {
+        ed_hello();
+        return;
+    }
+    if ((cmd == ED_GET || cmd == ED_DESC) && n == 7u) {
+        place_t p;
+        if (!pl_of(a, &p)) {
+            ed_no(cmd, NO_RANGE);
+            return;
+        }
+        if (cmd == ED_DESC) {
+            pl_desc(&p);
+        } else {
+            pl_reply(cmd, &p);
+            ed_v(pl_get(&p));
+        }
+        ed_send();
+        return;
+    }
+    if (cmd == ED_SET && (n == 9u || n == 10u)) {
+        place_t p;
+        uint32_t why;
+        if (!pl_of(a, &p)) {
+            ed_no(cmd, NO_RANGE);
+            return;
+        }
+        if ((why = pl_set(&p, ed_rv(a + 3), n == 10u ? a[5] : 0u)) != 255u) {
+            ed_no(cmd, why);
+            return;
+        }
+        pl_reply(cmd, &p);
+        ed_v(pl_get(&p));
+        ed_send();
+        return;
+    }
     if ((cmd == ED_INFO || cmd == ED_PING) && n == 4u) {
         ed_begin(cmd);
         if (cmd == ED_INFO) {
@@ -373,7 +596,10 @@ static void ed_handle(const uint8_t *f, uint32_t n)      /* f: the bytes between
         } else
             ed_b(0);
         ed_send();
-    }                                                    /* (anything else of the editor's: unanswered) */
+        return;
+    }
+    ed_no(cmd, cmd == ED_INFO || cmd == ED_PING || cmd == ED_HELLO || (cmd >= ED_MIRROR && cmd <= ED_DESC) ? NO_LENGTH
+                                                                                                    : NO_UNKNOWN);
 }
 /* main loop: ESPER's frames; anything else stays for ota_service() */
 static void ed_service(void)

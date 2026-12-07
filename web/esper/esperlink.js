@@ -5,8 +5,47 @@
 // (the bytes after F0 7D 46 4C cmd), and close(): Web MIDI (BackupConnection) or a simulated device (mockdevice.js).
 import { BackupConnection, captureBackup, restoreBackup, readBackup } from "../fm1backup.js";
 
-export const CMD = { INFO: 1, PING: 25 };
-export const CAP = { BACKUP: 1, MIRROR: 2, KNOBS: 4 };  // INFO's capability bits
+export const CMD = { INFO: 1, HELLO: 2, NO: 3, PING: 25, GET: 84, SET: 85, DESC: 86 };
+export const CAP = { BACKUP: 1, MIRROR: 2, KNOBS: 4, PLACES: 8 };  // INFO's capability bits
+// link v3 (web/ESPER_LINK.md): HELLO's features, by id; a place's spaces; NO's reasons
+export const FEATURE = { BACKUP: 1, MIRROR: 2, KNOBS: 3, PLACES: 4 };
+export const SPACE = { TRACK: 0, GLOBAL: 1, MENU: 2, KNOB: 3 };
+export const NO_WHY = ["unknown", "length", "busy", "hands off", "no such place"];
+export const FMT = { INT: 0, PCT: 1, BIPCT: 2, TIME: 3, LFOHZ: 4, CUTOFF: 5, DB: 6, SEMI: 7, ENUM: 8, BPM: 9, NOTE: 10, ONOFF: 11, OCT: 12, STEPS: 13, DTIME: 14 };
+
+// v14: two 7-bit bytes, low first, the value + 8192 (as Felucca's editor)
+export const v14 = (v) => { const u = Math.max(-8192, Math.min(8191, Math.round(v))) + 8192; return [u & 127, u >> 7]; };
+export const r14 = (a, i = 0) => (a[i] | a[i + 1] << 7) - 8192;
+export const placeKey = (p) => `${p.s}.${p.a}.${p.b}`;
+const cstr = (a, at) => { let s = ""; let i = at.i; while (i < a.length && a[i]) s += String.fromCharCode(a[i++]); at.i = i + 1; return s; };
+
+// HELLO's arguments: "ESPER <v>" 0, link, board, knobs, tracks, P_COUNT, P_E0, G_COUNT, frame max (v14 unsigned),
+// then the features: id, version .. 0
+export function parseHello(a) {
+  const at = { i: 0 }, text = cstr(a, at), i = at.i;
+  const h = {
+    text, esper: (/ESPER (\S+)/.exec(text) || [])[1] || null, link: a[i], board: a[i + 1] === 2 ? "SMK-37" : a[i + 1] === 1 ? "FM-1" : "?",
+    knobs: a[i + 2], tracks: a[i + 3], pCount: a[i + 4], pE0: a[i + 5], gCount: a[i + 6], frameMax: a[i + 7] | a[i + 8] << 7, features: {},
+  };
+  for (let j = i + 9; j + 1 < a.length && a[j]; j += 2) h.features[a[j]] = a[j + 1];
+  return h;
+}
+// DESC's arguments: place, format, min, max, default, label 0, unit 0, then an F_ENUM's names (as many as fit)
+export function parseDesc(a) {
+  const at = { i: 10 };
+  const d = { place: { s: a[0], a: a[1], b: a[2] }, fmt: a[3], min: r14(a, 4), max: r14(a, 6), def: r14(a, 8) };
+  d.label = cstr(a, at); d.unit = cstr(a, at); d.names = [];
+  while (at.i < a.length) d.names.push(cstr(a, at));
+  return d;
+}
+// a value as the phone shows it (the keyboard's own formats are richer: its PAGE says them for the page's knobs)
+export function showValue(d, v) {
+  if (!d) return String(v);
+  if (d.fmt === FMT.ENUM && d.names[v - d.min] !== undefined) return d.names[v - d.min];
+  if (d.fmt === FMT.ONOFF) return v ? "ON" : "OFF";
+  if (d.fmt === FMT.BIPCT || d.fmt === FMT.SEMI) return (v > 0 ? "+" : "") + v + (d.unit ? " " + d.unit : "");
+  return String(v) + (d.unit ? " " + d.unit : "");
+}
 
 // the ports a keyboard may show up as (other gear is never sent anything): the FM-1 / SMK models and firmwares
 export const PORT_RE = /fm-1|smk|elite|mke-p37|starry|felucca|esper|composite|usb-midi/i;
@@ -44,7 +83,34 @@ export class EsperLink {
   constructor(transport, name = "") { this.t = transport; this.name = name; this.device = null; }
   static midi(input, output) { return new EsperLink(new BackupConnection(input, output), portBase(input.name)); }
   request(r, o = {}) { return this.t.request(r, o); }
-  async info() { this.device = parseInfo(await this.request([CMD.INFO, []], { timeout: 1500, retries: 0 })); return this.device; }
+  async info() {
+    this.device = parseInfo(await this.request([CMD.INFO, []], { timeout: 1500, retries: 0 }));
+    this.hello = null;
+    if (this.device.link >= 3) try { this.hello = parseHello(await this.ask(CMD.HELLO)); } catch { /* (v3 without HELLO: none) */ }
+    return this.device;
+  }
+  has(feature) { return !!(this.hello && this.hello.features[feature]); }
+  // link v3: a request answered by its own cmd, or refused by NO naming it; one at a time, in turn
+  ask(cmd, args = [], timeout = 900) {
+    const go = () => new Promise((resolve, reject) => {
+      let timer = 0;
+      const off = this.onSysex((c, a) => {
+        if (c === cmd) done(() => resolve(Array.from(a)));
+        else if (c === CMD.NO && a[0] === cmd) done(() => reject(Object.assign(new Error(`refused: ${NO_WHY[a[1]] || a[1]}`), { no: a[1] })));
+      });
+      const done = (f) => { off(); clearTimeout(timer); f(); };
+      timer = setTimeout(() => done(() => reject(Object.assign(new Error("no answer"), { no: -1 }))), timeout);
+      this.sysex(cmd, args);
+    });
+    const p = (this.queue || Promise.resolve()).then(go, go);
+    this.queue = p.catch(() => {});
+    return p;
+  }
+  // places: {s, a, b}. get: {place (the page's knob: the place it stands for), value}; desc: parseDesc's
+  async get(p) { const a = await this.ask(CMD.GET, [p.s, p.a, p.b]); return { place: { s: a[0], a: a[1], b: a[2] }, value: r14(a, 3) }; }
+  async desc(p) { return parseDesc(await this.ask(CMD.DESC, [p.s, p.a, p.b])); }
+  async setWait(p, v, how = 0) { const a = await this.ask(CMD.SET, [p.s, p.a, p.b, ...v14(v), how]); return r14(a, 3); }
+  set(p, v, how = 0) { this.sysex(CMD.SET, [p.s, p.a, p.b, ...v14(v), how]); }   // (no wait: its reply comes as a frame)
   async ping() { await this.request([CMD.PING, []], { timeout: 1000 }); return true; }
   can(cap) { return !!(this.device && this.device.caps & cap); }
   async backup(onProgress) {
