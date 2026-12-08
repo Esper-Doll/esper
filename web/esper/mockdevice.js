@@ -150,10 +150,20 @@ export class MockEsper {
     if (bytes[0] !== 0xf0 || bytes[1] !== 0x7d || this.closed) return;
     const cmd = bytes[4], a = bytes.slice(5, -1);
     if (cmd === 80) this.mirror(a[0]);
-    else if (cmd === 82 && this.page) this.emit(82, encodePage(this.page));
+    else if (cmd === 82) this.askedPage();
     else if (cmd === 83 && !this.handsOn) this.emit(3, [83, 3]);
     else if (cmd === 83 && this.page) this.turn(a[0], a[1] - 64);
     else if (cmd === 2 || cmd >= 84 || (cmd > 25 && cmd < 65)) this.v3(cmd, a);
+  }
+  // PAGE asked (as the firmware, mirroring or not): the page now; none yet, the recording's first
+  askedPage() {
+    if (this.page) { this.emit(82, encodePage(this.page)); return; }
+    if (!this.recording) return;
+    this.recording.then((rec) => {
+      const m = rec.find((r) => r.cmd === 82);
+      if (!this.page && m) { this.over ||= new Map(); this.page = parsePage(m.args); this.apply(); }
+      if (this.page && !this.closed) this.emit(82, encodePage(this.page));
+    });
   }
   // the SÉANCE (link v2), from a recorded session (seance.js loadRecording): MIRROR 1 plays it from the top, looping;
   // its pages say what the knobs are, and a KNOB moves the knob's number (the recorded screen does not follow)

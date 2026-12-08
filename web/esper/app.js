@@ -17,7 +17,7 @@ import { markStore, zstore } from "./library.js";
 import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak, emptyGlass, fitGlass, glassedThreads, glossGlassed } from "./study.js";
 import { Hearth } from "./hearth.js";
 
-export const APP_VERSION = "0.13.0";
+export const APP_VERSION = "0.13.1";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -655,6 +655,13 @@ function renderSeance() {
     page = { title: "CC", track: 0, knobs: CC_KNOBS.map((t, k) => ({ used: true, label: t.name, val: String(ccVals[k]), ratio: Math.round(ccVals[k] / 127 * 1000) })) };
   $("sTitle").textContent = page ? (page.title === "CC" ? "Séance · CC" : page.title) : "Séance";
   $("sVeil").hidden = !!link && (m || touch);       // (link 1, touching: the pad over the dark)
+  // the keyboard's screen is a choice (off: the page's knobs say what it would, and the link is quieter); off and
+  // watching, the glass goes and the knobs and faders have the page
+  const glassOff = !!link && m && !sv().screen && !touch;
+  $("glass").hidden = glassOff;
+  $("v-seance").classList.toggle("noglass", glassOff);
+  $("sScreen").hidden = !m;
+  $("sScreen").setAttribute("aria-pressed", String(!!sv().screen));
   $("sConnect").hidden = !!link;
   $("sVeilText").textContent = !link ? "she's not here yet. connect the keyboard." : !m
     ? "this firmware can't show its screen. the pad still turns things (MIDI CC, track 1)." : "";
@@ -664,18 +671,26 @@ function renderSeance() {
   if (!bank.show()) bank.forget();
   else if (!$("v-seance").hidden) bankSoon();
   handsUI(); stateLine();
-  if (link && link.has(FEATURE.HANDS) && !$("v-seance").hidden && !handsAsked) {
-    handsAsked = true;
-    link.hands().then((h) => { hands = h; handsUI(); }).catch(() => {});
-  }
+  if (link && link.has(FEATURE.HANDS) && !$("v-seance").hidden && !handsAsked) askHands();
 }
+// what the keyboard says of the hands (never assumed: they stay off on it until given back, across reconnecting)
 let handsAsked = false;
+function askHands() {
+  handsAsked = true;
+  link.hands().then((h) => { hands = h; handsUI(); }).catch(() => { handsAsked = false; setTimeout(() => { if (link && !handsAsked) renderSeance(); }, 1500); });
+}
+$("sScreen").onclick = () => { sv().screen = !sv().screen; save(); renderSeance(); };
 $("sWatch").onclick = () => { sv().touch = false; chosen = -1; save(); renderSeance(); };
 $("sTouch").onclick = () => { sv().touch = true; save(); renderSeance(); };
 $("sConnect").onclick = () => $("connectBtn").click();
-// the mirror runs while the page is up and the phone awake; MIRROR 1 every 2 s keeps it going (it stops after 6 s)
+// the mirror runs while the page is up, the screen wanted and the phone awake; MIRROR 1 every 2 s keeps it going (it
+// stops after 6 s). The screen not wanted: the page (its knobs' names and values) asked for instead, a few times a second
+let pagePoll = 0;
 function mirrorWanted() {
-  const want = mirrored() && !$("v-seance").hidden && document.visibilityState === "visible";
+  const up = mirrored() && !$("v-seance").hidden && document.visibilityState === "visible";
+  const want = up && !!sv().screen;
+  if (up && !want) { if (!pagePoll) { link.askPage(); pagePoll = setInterval(() => link && link.askPage(), 150); } }
+  else { clearInterval(pagePoll); pagePoll = 0; }
   if (want === mirrorOn) return;
   mirrorOn = want;
   clearInterval(keepAlive);
@@ -712,7 +727,7 @@ function handsUI() {
   const b = $("sHands"), on = !!(link && link.has(FEATURE.HANDS));
   b.hidden = !on;
   if (!on) return;
-  b.textContent = hands.lock ? "hands off · locked on the keyboard" : hands.hands ? "✋ hands off" : "hands are off · give them back";
+  b.textContent = hands.lock ? "hands off · locked on the keyboard" : hands.hands ? "✋ take hands away" : "hands are off · give them back";
   b.classList.toggle("danger", !hands.hands);
   b.setAttribute("aria-pressed", String(!hands.hands));
   b.title = hands.lock ? "OCT- and OCT+ held together a second, on the keyboard, gives them back" : "";
@@ -738,6 +753,13 @@ function onFrame(cmd, a) {
   if (cmd === LINK.ROWS) { if (mirrorOn) screen.rows(a); return; }
   if ((cmd === CMD.SET || cmd === CMD.CHANGED) && a.length >= 5) { bank.heard({ s: a[0], a: a[1], b: a[2] }, r14(a, 3)); return; }
   if (cmd === CMD.HANDS && a.length >= 2) { hands = { hands: !!a[0], lock: !!a[1] }; handsUI(); return; }
+  // a fader's or a knob's write refused: said, and the faders put back to what the keyboard has
+  if (cmd === CMD.NO && a.length >= 2 && (a[0] === CMD.SET || a[0] === LINK.KNOB)) {
+    if (a[1] === 3) { if (hands.hands) toast("the keyboard has the hands off: give them back with the button above."); askHands(); }
+    else if (a[1] === 2) toast("a song is playing: its sections own that value.");
+    bankSoon();
+    return;
+  }
   if (cmd === CMD.EVENT) {
     const e = parseEvent(a);
     if (e.kind === "transport") transport = e;
@@ -778,7 +800,7 @@ $("connectBtn").onclick = async () => {
     if (link) link.close();
     if (sxOff) { sxOff(); sxOff = null; }
     bank.forget(); handsAsked = false; hands = { hands: true, lock: false }; transport = song = null; clearInterval(watchT);
-    mirrorOn = false; clearInterval(keepAlive); page = null; hear(false);
+    mirrorOn = false; clearInterval(keepAlive); clearInterval(pagePoll); pagePoll = 0; page = null; hear(false);
     link = DEMO ? new EsperLink(new MockEsper({ latency: 2, recording: loadRecording() }), "simulated SMK-37 Pro") : await connect();
     const d = await link.info();
     sxOff = link.onSysex(onFrame); hear(true);
