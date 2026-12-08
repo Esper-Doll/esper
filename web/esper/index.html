@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="esper-version" content="0.12.0">
+<meta name="esper-version" content="0.13.0">
 <meta name="description" content="ESPER's companion: the Toiler, her goddess, the keyboard's screen and an XY pad over it, and backups.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -94,7 +94,7 @@
   .chips button { width: auto; min-height: 40px; padding: 6px 12px; border-color: var(--line); color: var(--rose1); }
   .chips button[aria-pressed="true"] { border-color: var(--fr); background: var(--fr); color: var(--bg); }
   label { display: block; font-size: 13px; letter-spacing: .14em; color: var(--mid); text-transform: uppercase; margin: 10px 0 4px; }
-  input[type=text], textarea, select {
+  input[type=text], input[type=url], textarea, select {
     width: 100%; font: 17px/1.35 "Pixelify Sans", sans-serif; color: var(--tx); background: var(--surf);
     border: 2px solid var(--line); padding: 10px; border-radius: 0;
   }
@@ -343,6 +343,59 @@
   .workshop { border-color: var(--t2); box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 6px var(--t2); }
   footer { font-size: 12px; color: var(--mid); text-align: center; margin: 18px 0 0; }
   a { color: var(--t2); }
+
+  /* a computer, touch screen or not. With a mouse, things answer the pointer. Wider than a phone: the tabs go down the
+     side, a page's panels in two columns (.cols > .col; one column on a phone), the séance's glass beside its knobs, the
+     reader's contents and search at its side. Targets stay touch-sized: the screen may still be touched. */
+  .col { min-width: 0; }
+  @media (hover: hover) {
+    button:not(:disabled):hover, label.button:hover, label.btn:hover { border-color: var(--hot); }
+    button.ghost:not(:disabled):hover { color: var(--tx); }
+    button.primary:not(:disabled):hover { background: var(--hot); border-color: var(--hot); }
+    button.paper:not(:disabled):hover, ul.plist button:hover, ul.marks button:hover { background: var(--surf); }
+    nav button:not([aria-current="page"]):hover { color: var(--rose1); background: var(--surf); }
+  }
+  @media (min-width: 900px) {
+    :root { --side: 188px; }
+    body { max-width: none; margin: 0; padding: 26px 32px 32px calc(var(--side) + 32px); }
+    main { max-width: 1240px; margin: 0 auto; }
+    header { position: fixed; left: 0; top: 0; width: var(--side); z-index: 6; flex-wrap: wrap; margin: 0; padding: 22px 16px 0 18px; }
+    .link { margin-left: 0; }
+    nav { top: 0; right: auto; bottom: 0; width: var(--side); height: auto; max-width: none; margin: 0; padding: 124px 0 16px;
+      border-top: 0; border-right: 2px solid var(--fr); display: flex; flex-direction: column; gap: 2px; }
+    nav button { flex: none; min-height: 56px; justify-content: flex-start; padding: 0 22px; font-size: 16px; letter-spacing: .12em; }
+    nav button[aria-current="page"]::after { left: 0; right: auto; top: 12px; bottom: 12px; width: 4px; height: auto; }
+    .toast { left: auto; right: 24px; bottom: 24px; width: 440px; max-width: calc(100vw - var(--side) - 48px); margin: 0; }
+
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
+    .cols > .col > :first-child, .zside > .panel { margin-top: 0 !important; }
+    /* the codex: the library wide, threads and a PDF of your own beside it */
+    #zHome.cols { grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr); }
+    ul.papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; }
+    ul.papers li + li { margin-top: 0; }
+    ul.papers button.paper { height: 100%; justify-content: flex-start; }
+    #zThread { max-width: 860px; }
+    /* the séance: the glass as big as the screen's height allows, the knobs and faders beside it */
+    #v-seance { display: grid; grid-template-columns: minmax(300px, min(calc(100vh - 150px), 600px)) minmax(0, 1fr); gap: 0 22px; align-items: start; }
+    #v-seance > .sbar, #v-seance > .sstate { grid-column: 1 / -1; }
+    #v-seance > .glass { grid-column: 1; }
+    #v-seance > .sside { grid-column: 2; }
+    #v-seance .keys { margin-top: 0; }
+    #v-seance .sside > .panel:first-of-type { margin-top: 10px; }
+    /* the reader: its foot in one row; contents, search and marks a panel at the right, the pages beside it */
+    .rfoot { display: flex; gap: 12px; align-items: center; padding-left: 14px; padding-right: 14px; }
+    .rfoot .rrow { flex: 1; }
+    .rfoot .rrow + .rrow { flex: none; margin-top: 0; }
+    .rfoot .rrow + .rrow button { flex: none; padding: 4px 12px; }
+    #rAlong { bottom: 70px; }
+    #rHitNav { bottom: 72px; }
+    #rPanel { left: auto; top: 0; width: 380px; max-width: none; max-height: none; margin: 0; border-top: 0; border-left: 2px solid var(--fr);
+      padding-top: max(14px, env(safe-area-inset-top)); }
+    #v-reader:has(#rPanel:not([hidden])) #rd { right: 380px; }
+    #v-reader:has(#rPanel:not([hidden])) :is(.rbar, .rfoot) { right: 380px; }
+    #v-reader:has(#rPanel:not([hidden])) #rHitNav { left: calc(50% - 190px); }
+    #rMenu, #stMenu { right: 16px; }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -360,16 +413,22 @@
 <main>
 <!-- ALTAR: the Toiler at home, what she says, the goddess's altar, the reading streak -->
 <section class="view" id="v-altar" aria-label="Altar">
+ <div class="cols">
+ <div class="col">
   <div class="panel bare">
     <canvas class="px" id="house" width="120" height="52" aria-label="The Toiler in her dollhouse"></canvas>
     <div class="caption" id="caption" aria-live="polite"></div>
   </div>
   <div class="says" id="toilerSays" aria-live="polite"><span id="toilerLine">…</span><span class="who">THE TOILER<span class="taste" id="taste" hidden><button id="tKindle" aria-label="Kindle this line: she says it more">✶ kindle</button><button id="tSnuff" aria-label="Snuff this line: she never says it again">snuff</button></span></span></div>
-  <div class="panel" style="margin-top:14px">
+ </div>
+ <div class="col">
+  <div class="panel" id="altarPanel" style="margin-top:14px">
     <canvas class="px" id="altar" width="120" height="52" aria-label="The goddess's altar"></canvas>
     <div class="oracle" id="oracle" aria-live="polite"></div>
     <div class="moodword" id="moodWord"></div>
   </div>
+ </div>
+ </div>
   <div class="panel">
     <div class="streak" id="streak" role="img" style="margin-top:0"><span>read</span><div class="wk" id="streakWk"></div><b id="streakN"></b></div>
     <p class="small quiet" id="tomorrow" style="margin:12px 0 0" hidden></p>
@@ -378,6 +437,8 @@
 
 <!-- RITES -->
 <section class="view" id="v-rites" aria-label="Rites" hidden>
+ <div class="cols">
+ <div class="col">
   <div class="panel" id="readingCard">
     <h2>The Reading</h2>
     <div id="readingIdle">
@@ -410,6 +471,8 @@
     </div>
   </div>
 
+ </div>
+ <div class="col">
   <div class="panel">
     <h2>The Gloss</h2>
     <p class="quiet small">In your own words: what you read and what it meant.</p>
@@ -434,6 +497,8 @@
     <p class="quiet small" id="glossEmpty">None yet.</p>
     <button class="ghost" id="glossExport" style="margin-top:10px">Save as Markdown</button>
   </div>
+ </div>
+ </div>
 </section>
 
 <!-- SEANCE: the keyboard's screen, its knobs, the pad laid over it -->
@@ -451,6 +516,7 @@
     <span class="ax ax-x" id="axXName" hidden></span><span class="ax ax-y" id="axYName" hidden></span>
     <div class="veil" id="sVeil"><p id="sVeilText"></p><button class="primary" id="sConnect">Connect keyboard</button></div>
   </div>
+  <div class="sside">
   <div class="keys" id="keys" role="group" aria-label="The page's knobs"></div>
   <div class="assign" id="assign" hidden>
     <span id="assignName"></span><button id="toX">X</button><button id="toY">Y</button><button class="ghost" id="toNone">Off</button>
@@ -469,14 +535,16 @@
   </details>
   <p class="listening" id="listening"></p>
   <button class="ghost" id="offerDemo" hidden>Play a phrase (demo)</button>
+  </div>
 </section>
 
-<!-- CODEX: the Zotero library, papers on this phone; the reader over everything -->
+<!-- CODEX: the Zotero library, papers on this device; the reader over everything -->
 <section class="view" id="v-codex" aria-label="Codex" hidden>
- <div id="zHome">
+ <div id="zHome" class="cols">
+ <div class="col zmain">
   <div class="panel" id="zConnect">
     <h2>The Codex</h2>
-    <p class="small">Your Zotero library, read here, highlighted here, the highlights sent back. Make a key on zotero.org (Settings, Security: “Create new private key”, with library access, notes and write access) and paste it here. It stays on this phone.</p>
+    <p class="small">Your Zotero library, read here, highlighted here, the highlights sent back. Make a key on zotero.org (Settings, Security: “Create new private key”, with library access, notes and write access) and paste it here. It stays on this device.</p>
     <input type="password" id="zKey" autocomplete="off" spellcheck="false" placeholder="Zotero API key" aria-label="Zotero API key">
     <button class="primary" id="zConnectBtn" style="margin-top:8px">Connect Zotero</button>
     <div class="status" id="zStatus" role="status" aria-live="polite"></div>
@@ -490,6 +558,8 @@
     <p class="quiet small" id="zEmpty" hidden>Nothing here.</p>
     <button class="ghost" id="zMore" hidden style="margin-top:8px">More</button>
   </div>
+ </div>
+ <div class="col zside">
   <div class="panel" id="zThreadBox" hidden style="margin-top:14px">
     <h2>Threads</h2>
     <p class="quiet small" id="zThreadLead">Names you've tied to highlights, across papers.</p>
@@ -499,12 +569,13 @@
     <p class="quiet small" id="zVaultNote" style="margin:6px 0 0">Saved as a zip: unzip it into your vault (it makes an ESPER folder). With the Hearth, it goes straight in.</p>
   </div>
   <div class="panel" style="margin-top:14px">
-    <h2>A Paper on This Phone</h2>
-    <p class="quiet small">Any PDF from this phone's files: read and highlighted here, its notes saved as Markdown.</p>
+    <h2>A Paper on This Device</h2>
+    <p class="quiet small">Any PDF from this device's files: read and highlighted here, its notes saved as Markdown.</p>
     <label class="button" for="localPdf">Open a PDF</label>
     <input type="file" id="localPdf" accept="application/pdf,.pdf" hidden>
   </div>
   <p class="quiet small" id="zAccount"><span id="zWho"></span> <button class="ghost" id="zForget" style="width:auto;min-height:32px;padding:2px 8px;font-size:12px">Forget key</button></p>
+ </div>
  </div>
  <div id="zThread" hidden>
   <button class="ghost" id="ztBack" style="width:auto;margin-bottom:10px">‹ The codex</button>
@@ -518,6 +589,8 @@
  </div>
  <div id="zPaper" hidden>
   <button class="ghost" id="zpBack" style="width:auto;margin-bottom:10px">‹ The library</button>
+ <div class="cols">
+ <div class="col">
   <div class="panel">
     <h2 id="zpTitle"></h2>
     <p id="zpBy"></p>
@@ -526,7 +599,7 @@
     <button class="primary" id="zpOpen">Read it</button>
     <p class="quiet small" id="zpFile" style="margin:8px 0 0"></p>
     <div class="status" id="zpStatus" role="status" aria-live="polite" hidden></div>
-    <label class="button" for="zpPick" id="zpPickL" hidden style="margin-top:8px">Choose its PDF from this phone</label>
+    <label class="button" for="zpPick" id="zpPickL" hidden style="margin-top:8px">Choose its PDF from this device</label>
     <input type="file" id="zpPick" accept="application/pdf,.pdf" hidden>
     <button class="ghost" id="zpLinkBtn" hidden style="margin-top:8px">Link to a paper in Zotero</button>
     <div id="zpLinkBox" hidden style="margin-top:10px">
@@ -541,6 +614,8 @@
     <button class="ghost" id="zpGistBtn">Ask your PC</button>
   </div>
   <div class="panel" id="zpAbsBox"><details class="zd"><summary>Abstract</summary><div id="zpAbs"></div></details></div>
+ </div>
+ <div class="col">
   <div class="panel">
     <h3 style="margin-top:0">Highlights <span id="zpN"></span></h3>
     <ul class="marks" id="zpMarks"></ul>
@@ -551,6 +626,8 @@
   <p class="quiet small" id="zpCite"></p>
   <button class="ghost" id="zpGlass" style="margin-top:4px"></button>
   <p class="quiet small" id="zpGlassNote" hidden>under glass: read it, mark it, study it, ask the librarian about it. it never becomes the minds' material: no oracle, no faint lines, no night.</p>
+ </div>
+ </div>
  </div>
 </section>
 
@@ -624,9 +701,11 @@
 
 <!-- KEEP: the keyboard, backups, theme, her settings -->
 <section class="view" id="v-keep" aria-label="Keep" hidden>
+ <div class="cols">
+ <div class="col">
   <div class="panel">
     <h2>The Shrine</h2>
-    <p class="small" id="connectLead">Plug the SMK-37 or FM-1 into this phone with a USB OTG cable, then connect.</p>
+    <p class="small" id="connectLead">Plug the SMK-37 or FM-1 into this device by USB (a phone needs an OTG cable), then connect. Chrome or Edge.</p>
     <button class="primary" id="connectBtn">Connect keyboard</button>
     <div class="status" id="connectStatus" role="status" aria-live="polite"></div>
     <p class="small quiet" id="device" hidden></p>
@@ -638,14 +717,15 @@
     <button id="backupBtn" disabled>Back up now</button>
     <progress id="backupProg" max="1" value="0" hidden></progress>
     <div class="status" id="backupStatus" role="status" aria-live="polite"></div>
-    <h3>On this phone</h3>
+    <h3>On this device</h3>
     <ul class="list" id="lib"></ul>
     <p class="quiet small" id="libEmpty">No backups yet.</p>
     <label class="btn ghost" style="margin-top:8px"><input type="file" id="fileIn" accept=".json,application/json" hidden>Add a backup file…</label>
     <progress id="restoreProg" max="1" value="0" hidden></progress>
     <div class="status" id="libStatus" role="status" aria-live="polite"></div>
   </div>
-
+ </div>
+ <div class="col">
   <div class="panel" id="hearthPanel">
     <h2>The Hearth</h2>
     <p class="quiet small">Your own PC at home, reached over your private network (Tailscale): PDFs from Zotero desktop, your Obsidian vault written, your own language model. Nothing is opened to the internet. ESPER works without it; set it up when you're ready.</p>
@@ -681,7 +761,7 @@
 
   <div class="panel">
     <h2>Her Keeping</h2>
-    <p class="quiet small">Her state lives only on this phone. Save a copy now and then.</p>
+    <p class="quiet small">Her state lives only on this device. Save a copy now and then.</p>
     <div class="row"><button id="soulSave">Save her</button>
       <label class="btn"><input type="file" id="soulIn" accept=".json,application/json" hidden>Bring her back</label></div>
     <div class="status" id="soulStatus"></div>
@@ -699,16 +779,18 @@
     <div class="row"><select id="wsClip"></select><button id="wsPlay" style="flex:0 0 96px">Show</button></div>
     <div class="chips"><button id="wsFill">Favour high</button><button id="wsEmpty">Favour low</button><button id="wsDue">Glosses due</button><button class="danger" id="wsReset">Start over</button></div>
   </div>
+ </div>
+ </div>
   <footer>ESPER · GPL-3.0 · <span id="version"></span> <button class="ghost" id="repairBtn" style="width:auto;min-height:28px;padding:2px 8px;font-size:11px">Repair</button><br>Pixelify Sans and Jacquard 12 (SIL OFL)</footer>
 </section>
 </main>
 
 <nav aria-label="Pages">
-  <button data-view="altar" aria-current="page">Altar</button>
-  <button data-view="rites">Rites</button>
-  <button data-view="codex">Codex</button>
-  <button data-view="seance">Séance</button>
-  <button data-view="keep">Keep</button>
+  <button data-view="altar" aria-current="page" title="Altar (1)">Altar</button>
+  <button data-view="rites" title="Rites (2)">Rites</button>
+  <button data-view="codex" title="Codex (3)">Codex</button>
+  <button data-view="seance" title="Séance (4)">Séance</button>
+  <button data-view="keep" title="Keep (5)">Keep</button>
 </nav>
 <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button id="toastBtn" hidden></button></div>
 

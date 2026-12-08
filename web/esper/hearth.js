@@ -2,7 +2,7 @@
 // ESPER companion: the Hearth, the owner's own PC at home, reached over their private network (Tailscale): PDFs
 // from Zotero desktop's storage, the Obsidian vault's ESPER/ folder written, their own language model asked set
 // questions. The phone's half; the PC's half follows HEARTH.md. Nothing here works until the owner pairs a Hearth
-// (an https address and a secret, kept on this phone); everything here is optional and fails quietly to the rest.
+// (an https address and a secret, kept on this device); everything here is optional and fails quietly to the rest.
 const KEY = "esper.hearth";
 export const JOBS = ["faint", "gist"];                     // the questions the phone may put to the model (HEARTH.md)
 
@@ -40,7 +40,7 @@ export class Hearth {
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch (e) {
-      throw new HearthError(e?.name === "AbortError" ? "Your PC took too long to answer." : "Can't reach your PC. Is it on, and is Tailscale on on this phone?");
+      throw new HearthError(e?.name === "AbortError" ? "Your PC took too long to answer." : "Can't reach your PC. Is it on, and is Tailscale on on this device?");
     } finally { clearTimeout(t); }
     if (r.status === 401 || r.status === 403) throw new HearthError("Your PC refused the pairing secret.", r.status);
     if (!r.ok) { let m = ""; try { m = (await r.json()).error || ""; } catch { /* (no reason given) */ } throw new HearthError(`Your PC said no (${r.status}${m ? `: ${m}` : ""}).`, r.status); }

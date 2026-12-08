@@ -17,7 +17,7 @@ import { markStore, zstore } from "./library.js";
 import { askOf, near, highlightAskable, dueOf, pairOf, sentenceOf, streak, emptyGlass, fitGlass, glassedThreads, glossGlassed } from "./study.js";
 import { Hearth } from "./hearth.js";
 
-export const APP_VERSION = "0.12.0";
+export const APP_VERSION = "0.13.0";
 let codex = null;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -25,7 +25,7 @@ const DEMO = params.has("demo");
 const plain = (e) => (e && e.message) || String(e);
 const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-// the clock: real time, or moved on in the workshop (kept on this phone only)
+// the clock: real time, or moved on in the workshop (kept on this device only)
 let offset = Number(localStorage.getItem("esper.offset") || 0);
 const now = () => Date.now() + offset;
 
@@ -61,6 +61,14 @@ function show(view) {
   scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.view);
+// on a computer: 1 to 5 for the pages (not while typing, nor over the reader or the firmament)
+addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || !/^[1-5]$/.test(e.key)) return;
+  if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (!$("v-reader").hidden || !$("v-stars").hidden) return;
+  e.preventDefault();
+  show(document.querySelectorAll("nav button")[Number(e.key) - 1].dataset.view);
+});
 
 /* ---------------------------------------------------------------- theme */
 let colors = null;
@@ -511,7 +519,7 @@ $("soulIn").onchange = async () => {
   try {
     const s = JSON.parse(await f.text());
     if (!s || !s.settings || typeof s.favour !== "number") throw new Error("not one of hers");
-    if (!confirm("Bring her back from this file? Her state on this phone is replaced.")) return;
+    if (!confirm("Bring her back from this file? Her state on this device is replaced.")) return;
     soul = S.migrate(s, now()); save(); boot2(false);
     status($("soulStatus"), "She's back.", "good");
   } catch (e) { status($("soulStatus"), "That file is not her: " + plain(e), "err"); }
@@ -793,7 +801,7 @@ $("backupBtn").onclick = async () => {
     const file = await link.backup((done, total) => { $("backupProg").value = total ? done / total : 1; });
     const d = new Date();
     await library.add(`Backup ${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`, file);
-    status($("backupStatus"), "Backed up and kept on this phone.", "good");
+    status($("backupStatus"), "Backed up and kept on this device.", "good");
     await refreshLib();
   } catch (e) { status($("backupStatus"), plain(e), "err"); }
   $("backupProg").hidden = true;
@@ -826,7 +834,7 @@ async function refreshLib() {
       mk("Restore", "", () => restore(e), "link"),
       mk("Save", "ghost", () => download(new Blob([JSON.stringify(e.file)], { type: "application/json" }), `${e.name.replace(/[^\w .-]+/g, "_")}.esper.json`)),
       mk("Rename", "ghost", async () => { const n = prompt("Name", e.name); if (n && n.trim()) { await library.rename(e.id, n.trim()); refreshLib(); } }),
-      mk("Delete", "danger", async () => { if (confirm(`Delete "${e.name}" from this phone? This cannot be undone.`)) { await library.remove(e.id); refreshLib(); } }),
+      mk("Delete", "danger", async () => { if (confirm(`Delete "${e.name}" from this device? This cannot be undone.`)) { await library.remove(e.id); refreshLib(); } }),
     );
     li.append(nm, meta, row);
     ul.append(li);

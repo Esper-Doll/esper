@@ -52,7 +52,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
   };
   $("zKey").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("zConnectBtn").click(); } };
   $("zForget").onclick = async () => {
-    if (!confirm("Forget the Zotero key on this phone? The synced library is cleared here; your highlights stay.")) return;
+    if (!confirm("Forget the Zotero key on this device? The synced library is cleared here; your highlights stay.")) return;
     localStorage.removeItem(CRED); cred = null; z = null;
     await zstore.clear(); items = []; cols = [];
     paintAccount(); render();
@@ -120,7 +120,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       b.innerHTML = `<b></b><span class="by"></span><span class="tags"></span>`;
       b.querySelector("b").textContent = it.title || "(untitled)";
       b.querySelector(".by").textContent = [authors(it), year(it)].filter(Boolean).join(" · ");
-      b.querySelector(".tags").textContent = [att ? (stored(att) ? (cached.has(att.key) ? "PDF · ON PHONE" : "PDF") : "PDF ON COMPUTER") : "", n ? `${n} MARK${n > 1 ? "S" : ""}` : ""].filter(Boolean).join(" · ");
+      b.querySelector(".tags").textContent = [att ? (stored(att) ? (cached.has(att.key) ? "PDF · HERE" : "PDF") : "PDF ON COMPUTER") : "", n ? `${n} MARK${n > 1 ? "S" : ""}` : ""].filter(Boolean).join(" · ");
       b.onclick = () => { thread = null; showPaper(docOf(it, att), it); };
       li.append(b); ul.append(li);
     }
@@ -192,7 +192,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     $("zpPickL").hidden = here || !(d.linked || d.noPdf);
     $("zpLinkBtn").hidden = !(local && cred && items.length); $("zpLinkBox").hidden = true;
     $("zpOpen").textContent = d.page ? `Go on reading · p. ${d.label || d.page + 1}` : "Read it";
-    $("zpFile").textContent = !here && viaPC && !local ? "The PDF will come from your PC." : (d.linked || d.noPdf) && here ? "Its PDF, chosen from this phone." : local ? (here ? "A PDF from this phone." : "That file is no longer kept here: open it again from the phone's files.") : d.noPdf ? "No PDF in Zotero for this one." : d.linked && !here ? "The PDF is a linked file on your computer, not in Zotero's storage: open it from this phone's files on the Codex page." : here ? "The PDF is on this phone." : "The PDF will be fetched from Zotero.";
+    $("zpFile").textContent = !here && viaPC && !local ? "The PDF will come from your PC." : (d.linked || d.noPdf) && here ? "Its PDF, chosen from this device." : local ? (here ? "A PDF from this device." : "That file is no longer kept here: open it again from this device's files.") : d.noPdf ? "No PDF in Zotero for this one." : d.linked && !here ? "The PDF is a linked file on your computer, not in Zotero's storage: open it from this device's files on the Codex page." : here ? "The PDF is on this device." : "The PDF will be fetched from Zotero.";
     const notes = it ? items.filter((i) => i.itemType === "note" && i.parentItem === it.key && !i.deleted) : [];
     $("zpNotesBox").hidden = !notes.length;
     $("zpNotesN").textContent = notes.length ? `(${notes.length})` : "";
@@ -362,7 +362,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     ctx.toast($("dLibrarian").checked ? "The librarian is awake." : "The librarian is back on its shelf.");
   };
   $("hForget").onclick = () => {
-    if (!confirm("Unpair your PC? This phone forgets its address and secret. (Also make a new secret on the PC if the phone was lost.)")) return;
+    if (!confirm("Unpair your PC? This device forgets its address and secret. (Also make a new secret on the PC if the phone was lost.)")) return;
     Hearth.forget(); hearth = null; status("hStatus", ""); paintHearth(); render(); ctx.hearthChanged?.();
   };
 
@@ -390,7 +390,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
       const h = document.createElement("h3"), ul = document.createElement("ul");
       h.textContent = [d.title, d.year].filter(Boolean).join(", ");
       ul.className = "marks";
-      markList(ul, marks.filter((m) => m.doc === id), async (m) => { const bytes = await bytesOf(d); if (bytes) openDoc(d, bytes, m); else ctx.toast("That PDF is not on this phone."); });
+      markList(ul, marks.filter((m) => m.doc === id), async (m) => { const bytes = await bytesOf(d); if (bytes) openDoc(d, bytes, m); else ctx.toast("That PDF is not on this device."); });
       box.append(h, ul);
     }
   }
@@ -427,7 +427,7 @@ export function initCodex(ctx) {          // ctx: {soul(), save(), speak(), toas
     ctx.toast(v.docs.includes(paper.d.id) ? "Under glass. Study it as ever; it won't shape the minds." : "Out of glass.");
     showPaper(paper.d, paper.it);
   };
-  // a PDF Zotero has no copy of (a linked file on the computer, or none): this phone's own copy, kept for the paper
+  // a PDF Zotero has no copy of (a linked file on the computer, or none): this device's own copy, kept for the paper
   $("zpPick").onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = "";
